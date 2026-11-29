@@ -118,6 +118,7 @@ class Mappings(unittest.TestCase):
     def check_item(self, it):
         with self.subTest(item=it["id"]):
             self.assertEqual(set(it), ITEM_KEYS)
+            self.assertIsInstance(it["ref"], dict)
             self.assertLessEqual(set(it["ref"]), {"section", "table", "page", "note"})
             self.assertIn(it["status"], STATUSES)
             self.assertTrue(it["ref"] and it["about_en"] and it["about_ko"] and it["note_en"] and it["note_ko"])
