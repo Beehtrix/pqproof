@@ -19,10 +19,7 @@ class Mappings(unittest.TestCase):
     def test_there_are_mappings(self):
         self.assertTrue(MAPS)
         readme = (PROOF / "mappings" / "README.md").read_text(encoding="utf-8")
-        for p in MAPS:
-            self.assertIn(p.name, readme, "mappings/README.md lists every mapping")
-
-        rows = {}
+        names, rows = [], {}
         for line in readme.splitlines():
             if not line.startswith("|"):
                 continue
@@ -31,18 +28,19 @@ class Mappings(unittest.TestCase):
                 continue
             fname = cells[0].strip("`")
             if fname.endswith(".json"):
+                names.append(fname)
                 rows[fname] = cells[-1]
 
-        self.assertEqual(set(rows), {p.name for p in MAPS})
+        want = sorted(p.name for p in MAPS)
+        extra = sorted({n for n in names if names.count(n) > 1 or n not in want})
+        self.assertEqual(sorted(names), want, "mappings/README.md: one row per mapping file "
+                         f"(add {sorted(set(want) - set(names))}, remove duplicates or unknown rows {extra})")
         for p in MAPS:
             with self.subTest(mapping=p.name):
                 d = json.loads(p.read_text(encoding="utf-8"))
                 actual = len(d["items"])
-                self.assertEqual(
-                    int(rows[p.name]),
-                    actual,
-                    f"mappings/README.md: set the Items cell of the {p.name} row to {actual}",
-                )
+                self.assertEqual(rows[p.name], str(actual),
+                                 f"mappings/README.md: set the Items cell of the {p.name} row to {actual}")
 
     def test_each_mapping(self):
         for p in MAPS:
