@@ -9,7 +9,7 @@ I aim to give a first reply to every issue and pull request within three days. Q
 ## First contribution
 
 - Pick an issue labelled `good first issue`. Each one names the files to change and how to check the change.
-- To take an issue, leave a comment on it ("I'll take this" is enough) and I will assign it to you. If no pull request comes within two weeks, the issue is open to others again.
+- To take an issue, leave a comment on it ("I'll take this" is enough) and I will assign it to you. If no pull request comes within two weeks, the issue is open to others again. An issue that nobody takes within 30 days of being opened may be done by the maintainer, except the mapping reviews that need PQC experience, which stay open.
 - Docs, examples, mappings and tests need no rule change. Run `bash prove.sh --unit`, and `python3 -I tests/test_mappings.py` for a mapping.
 - A change to a rule file (the list under "Changing a rule") moves the ruleset and needs the steps there.
 - Not sure where something goes? Open an issue first, in English or Korean.
