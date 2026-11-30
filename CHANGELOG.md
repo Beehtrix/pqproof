@@ -19,6 +19,7 @@ Tool unreleased, ruleset 11 (new), evidence format 4 (unchanged), `tls_probe` 0.
 ### Changed
 
 - `scan/cbom-scan.sh`: twelve SLH-DSA OIDs map to their parameter sets, the way the ML-DSA and ML-KEM OIDs already did. A 192 or 256 parameter set is safe at category 3; a 128 set is below it.
+- E-SLHDSA, the SLH-DSA 128 alternative of G-WEAK-PQC and the inventory also read a dot between `dsa` and the hash family (`slhdsa.SHA2_192s`), as #36 reported. A tree with such a name can move: a 192 or 256 name now counts as expected SLH-DSA (`c-expect` from fail to pass), a 128 name blocks as below category 3 (`c-classic` from pass to fail).
 - `scan/fixtures/gen-128s.crt`, `gen-192s.crt`: two SLH-DSA certificates (public certificates only, no keys) committed under `scan/fixtures/`, where the selftest already scans, so both rows are checked on every OpenSSL, not just 3.5 and later, and the old `skip 2` below OpenSSL 3.5 is gone. Nothing is generated into `gen/` for them, so a `gen/` left behind by an earlier run cannot make the rows fail.
 
 ## [0.10.0] - 2026-11-29

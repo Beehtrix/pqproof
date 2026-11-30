@@ -181,6 +181,20 @@ class BlindSpots(unittest.TestCase):
         self.assertEqual([r.algorithm for r in rows], ["unrecognized image reference", "unrecognized", "unrecognized, unrecognized"])
 
 
+class SlhDsaDottedNames(unittest.TestCase):
+    """A dot between dsa and the hash family (slhdsa.SHA2_192s) names the FIPS 205 parameter set too (#36)."""
+
+    def test_dotted_names_get_their_category(self):
+        from pqlite import scan as scanmod
+        with tempfile.TemporaryDirectory() as d:
+            p = pathlib.Path(d) / "Sig.java"
+            p.write_text("class Sig {\n  Object a = slhdsa.SHA2_192s;\n  Object b = slhdsa.SHAKE_128f;\n}\n", encoding="utf-8")
+            rows = {r.line: r for r in scan(pathlib.Path(d)) if r.path.endswith("Sig.java")}
+        self.assertEqual(rows[2].threat, scanmod.PQC, rows)
+        self.assertIn("SLH-DSA-192", rows[2].detail)
+        self.assertEqual(rows[3].threat, scanmod.WEAK_PQC, rows)
+
+
 class SlhDsaOidNames(unittest.TestCase):
     """pkname() names the FIPS 205 parameter set from its OID (ruleset 11).
 
