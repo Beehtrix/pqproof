@@ -10,6 +10,14 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [Unreleased]
+
+**Verdict impact (판정 영향): none.**
+
+### Added
+
+- `tools/rejudge.py`: re-run the trees from a past evidence folder under another algorithm profile (`--profile`), after checking that the trees are unchanged. A zip input uses the unpacked copy under `in/`. Usage is in [guide/outputs.md](guide/outputs.md#re-judge-under-another-profile).
+
 ## [0.10.0] - 2026-11-29
 
 Tool 0.10.0, ruleset 10 (new), evidence format 4 (unchanged), `tls_probe` 0.7.0 (new).
@@ -375,7 +383,7 @@ First public release: tool 0.1.0, ruleset 1, evidence format 2. The comparison p
 - Every TLS target in `receipt.json` now has `openssl_agrees`. Without OpenSSL 3.5 (Ubuntu's 3.0, macOS LibreSSL) it is `null` and `openssl_note` says 교차 확인 불가 (cross-check not possible). Before, the field was missing and code that read it failed.
 - `--verify` checks that the residue script hash in `tools[]` matches the copy in `artifacts/` (`java.script_sha256`). Before, the two could differ and the evidence still verified.
 
-[Unreleased]: https://github.com/g1mn/pqproof/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/g1mn/pqproof/compare/v0.10.0...HEAD
 [0.2.0]: https://github.com/g1mn/pqproof/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/g1mn/pqproof/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/g1mn/pqproof/releases/tag/v0.1.0

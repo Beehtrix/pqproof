@@ -23,6 +23,18 @@ Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with 
 
 Re-check with `pqproof --verify <folder>`. It fails on any file that is not listed, and on a changed `README.txt`, so keep notes outside the folder.
 
+
+## Re-judge under another profile
+
+To run the same trees again under a different algorithm profile (for example from `nist-cat3` to `cnsa2`) without repeating the original command by hand, use `tools/rejudge.py`. It reads each evidence folder's `receipt.json`, checks that the input trees still hash to the recorded values (a zip input uses the unpacked copy under `in/`), and writes a new evidence folder. It does not change the old folder or any rule file.
+
+```bash
+python3 -I tools/rejudge.py <evidence folder> --profile cnsa2
+python3 -I tools/rejudge.py <evidence folder>... --profile cnsa2 --out <folder>
+```
+
+Each line of output names the old and new profile and verdict, and the new folder. A folder whose tree is missing or has changed is skipped.
+
 ## Before you share it
 
 - Absolute paths on your machine: the input folders, the tools and the output folder in `receipt.json` and `receipt.html`, and the scanned folder and command line at the top of each CBOM report.
