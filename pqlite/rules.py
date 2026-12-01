@@ -749,7 +749,7 @@ def expect_count(jf, ids):
 # EXPECT 규칙 이름 → 파이썬 정규식(EXPECT_FROM=api 가 CBOM 행 알고리즘에 맞춘다)
 EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768", "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024",
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
-             "E-SLHDSA": r"(?i)slh[-_]?dsa[-_]?(sha2|shake)[-_]?(192|256)",
+             "E-SLHDSA": r"(?i)slh[-_]?dsa[-_.]?(sha2|shake)[-_]?(192|256)",
              "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])"}
 API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange", "key-encryption"}  # scan.py 의 API 행(이름 상수 pqc-parameter 는 뺀다)
 

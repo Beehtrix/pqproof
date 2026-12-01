@@ -69,8 +69,7 @@ class ResidueAndProve(unittest.TestCase):
         samples = ["ML-KEM-768", "mlkem768", "ML_KEM_1024", "ml-dsa-65", "MLDSA87", "SMAUG-T3", "NTRU+576", "ntruplus", "HAETAE3",
                    "AIMer128f", "disclaimer", "ML-KEM-512", "MLDSA44", "SLH-DSA-SHA2-192s", "slh_dsa_shake_256f",
                    "SLHDSA-SHA2-256s", "SLH-DSA-SHA2-128s", "SPHINCS+-SHA2-192s-simple", "SLH-DSA",
-                   # 점(.) 구분자는 셸 규칙과 파이썬 규칙 모두 못 잡는다(이 시험은 두 규칙이 같은지만 본다)
-                   "SLHDSA_SHA2_192s", "slhdsa.SHA2_192s"]
+                   "SLHDSA_SHA2_192s", "slhdsa.SHA2_192s", "slhdsa.SHAKE_256f", "slhdsa.SHA2_128s"]
         self.assertEqual(set(res), set(rules.EXPECT_RE), sync("EXPECT rules", "scan/residue.sh and pqlite/rules.py EXPECT_RE"))
         for rid in res:
             for s in samples:
