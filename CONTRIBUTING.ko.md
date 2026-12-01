@@ -9,7 +9,7 @@
 ## 첫 기여
 
 - `good first issue` 라벨이 붙은 이슈에서 하나를 고르세요. 이슈마다 고칠 파일과 확인 방법을 적어 두었습니다.
-- 이슈를 맡으려면 그 이슈에 댓글을 남겨 주세요("I'll take this"면 충분합니다). 담당자로 지정해 드립니다. 2주 안에 풀 리퀘스트가 없으면 다른 분도 맡을 수 있게 다시 엽니다.
+- 이슈를 맡으려면 그 이슈에 댓글을 남겨 주세요("I'll take this"면 충분합니다). 담당자로 지정해 드립니다. 2주 안에 풀 리퀘스트가 없으면 다른 분도 맡을 수 있게 다시 엽니다. 올라온 지 30일 동안 아무도 맡지 않은 이슈는 메인테이너가 처리할 수 있습니다. 다만 PQC 경험이 필요한 대응표 검토는 계속 열어 둡니다.
 - 문서, 예제, 대응표, 시험은 규칙을 바꾸지 않습니다. `bash prove.sh --unit`을 돌리고, 대응표를 고쳤다면 `python3 -I tests/test_mappings.py`도 돌리세요.
 - 규칙 파일('규칙 바꾸기'의 목록)을 고치면 규칙 묶음이 바뀌므로 그 절의 순서를 따라야 합니다.
 - 어디에 넣을지 모르겠다면 먼저 이슈를 열어 주세요. 영어도 한국어도 괜찮습니다.
@@ -87,7 +87,7 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 
 ## 릴리스
 
-1. `src/pqproof/__init__.py`의 `__version__`을 정하고, `CHANGELOG.md`의 `[Unreleased]`를 판정 영향을 적은 날짜 붙은 절로 바꿉니다.
+1. `src/pqproof/__init__.py`의 `__version__`을 정하고, `README.md`와 `README.ko.md` 맨 위 PyPI 배지도 같은 판으로 맞춥니다(`img.shields.io/badge/pypi-vX.Y.Z-blue`. PyPI를 그때그때 읽는 배지는 GitHub 이미지 캐시 때문에 몇 시간 옛 판으로 보이고, 둘이 다르면 `tests/version_policy.py`가 실패합니다). 그리고 `CHANGELOG.md`의 `[Unreleased]`를 판정 영향을 적은 날짜 붙은 절로 바꿉니다.
 2. 새 판에 맞춰 `docs/index.html`을 다시 만들고 판 변경과 함께 커밋합니다. README는 짧고 나머지는 모두 사이트에 있으므로, 사이트의 숫자, 예시 출력, 릴리스 항목, 한계, 자주 묻는 질문도 새 판에 맞게 검토합니다. 사이트 생성기는 이 저장소에 없고 관리자가 돌립니다. 사이트가 다른 판, 규칙 묶음, 증적 형식, KAT 목록을 가리키는 동안에는 `tests/version_policy.py`가 실패하므로 CI, 릴리스 워크플로, Pages 배포가 멈춥니다.
 3. `main`을 push하고 CI를 기다린 뒤 그 커밋에 `vX.Y.Z` 태그를 답니다. 릴리스 워크플로는 CI를 다시 돌리고, `main`에 없는 태그는 받지 않습니다.
 4. 릴리스 뒤에는 `examples/`의 고정값을 옮깁니다: `examples/github-actions/pqproof-sarif.yml`의 `g1mn/pqproof@<commit>` 줄(커밋 SHA와 주석), GitHub·GitLab·Jenkins 예시의 `pqproof==` 버전.
@@ -104,3 +104,5 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 판정이 바뀔 수 있는지 설명에 적어 주세요(템플릿이 묻습니다). 커밋은 작게, 시험과 함께 올려 주세요. 원칙: 새 기능과 버그 수정에는 `tests/` 아래 자동 시험을 함께 넣고, 큰 기능을 시험 없이 더하는 풀 리퀘스트는 병합하지 않습니다. 커밋 제목 끝에는 지금까지의 기록처럼 `Verdict impact: none`이나 `Verdict impact: yes`를 붙여, `git log`만 봐도 판정이 바뀔 수 있는 커밋이 보이게 합니다. 문서는 사용법이면 `guide/`에, 규칙과 형식이면 `DESIGN.md`에 둡니다.
 
 같은 리뷰 지적이 두 번 나오면, 기억해 달라는 주석을 다는 대신 무엇을 고칠지 실패 메시지로 알려 주는 시험이나 린트 규칙으로 바꿉니다. 주석은 이유와 표준 근거(FIPS, RFC, KpqC 절)에 씁니다.
+
+병합을 막는 것은 보안과 정확성 문제뿐입니다. 그보다 작은 지적은 그렇다고 표시하고, 병합한 뒤 메인테이너가 고칠 수 있습니다. 리뷰 뒤 48시간 동안 작성자 응답이 없으면 메인테이너가 풀 리퀘스트를 마무리할 수 있습니다. 병합하고 나머지는 뒤따르는 커밋으로 고치거나, 리베이스나 재작성이 필요하면 작성자를 그대로 둔 채 커밋을 새 풀 리퀘스트로 옮기고 원래 것은 링크를 남겨 닫습니다. 풀 리퀘스트를 열면 이에 동의하는 것으로 봅니다.
