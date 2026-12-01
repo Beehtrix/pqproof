@@ -34,7 +34,7 @@ USAGE = """usage:
   pqproof --verify <out dir>                       re-check an evidence folder (schema, receipt_id, file hashes, HTML)
   pqproof --unit [name]                            unit tests (standard library unittest)
   pqproof --selftest                               offline self-test on the bundled examples
-  pqproof sarif <out dir> [-o file] [--uri-prefix path/] [--anchor file] [--lang en|ko]
+  pqproof sarif <out dir> [-o file] [--uri-prefix path/] [--anchor file] [--lang en|ko] [--include-notes]
   pqproof doctor                                   list the external programs PQ-Proof uses and what is missing
   pqproof examples                                 print the folder of the bundled example trees (classic, pqc, ...)
   pqproof build-probe                              build tls_probe into the user cache (Go 1.27+, offline)

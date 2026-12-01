@@ -520,7 +520,7 @@ def main(argv=None):
     ap.add_argument("-o", "--output", default="-", help="SARIF file to write (default: stdout)")
     ap.add_argument("--uri-prefix", default="", help="path of the converted tree inside the repository, e.g. services/app/")
     ap.add_argument("--anchor", default=None, help="repository file for checks that have no file position (c-expect, b-tls, a-input)")
-    ap.add_argument("--lang", choices=("en", "ko"), default="en")
+    ap.add_argument("--lang", choices=("en", "ko"), default="en", help="language of the rule descriptions (default en)")
     ap.add_argument("--include-notes", action="store_true", help="also emit note-level results for checks that passed")
     a = ap.parse_args(argv)
     try:
