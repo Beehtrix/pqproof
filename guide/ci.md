@@ -52,7 +52,7 @@ When you move to a new release, change the Action SHA and the pip pin together.
 
 ## SARIF
 
-`pqproof sarif <output folder> [-o file] [--uri-prefix path/] [--anchor file]` turns the evidence into SARIF 2.1.0. It first recomputes `receipt_id` and the hash of every file it reads; on a mismatch it writes nothing and exits 2.
+`pqproof sarif <output folder> [-o file] [--uri-prefix path/] [--anchor file] [--lang en|ko] [--include-notes]` turns the evidence into SARIF 2.1.0. It first recomputes `receipt_id` and the hash of every file it reads; on a mismatch it writes nothing and exits 2. `--lang` sets the language of the rule descriptions (`en`, the default, or `ko`). `--include-notes` also writes note-level results for the checks that passed.
 
 | Rule | Source | Level |
 |---|---|---|

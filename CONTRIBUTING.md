@@ -9,7 +9,7 @@ I aim to give a first reply to every issue and pull request within three days. Q
 ## First contribution
 
 - Pick an issue labelled `good first issue`. Each one names the files to change and how to check the change.
-- To take an issue, leave a comment on it ("I'll take this" is enough) and I will assign it to you. If no pull request comes within two weeks, the issue is open to others again.
+- To take an issue, leave a comment on it ("I'll take this" is enough) and I will assign it to you. If no pull request comes within two weeks, the issue is open to others again. An issue that nobody takes within 30 days of being opened may be done by the maintainer, except the mapping reviews that need PQC experience, which stay open.
 - Docs, examples, mappings and tests need no rule change. Run `bash prove.sh --unit`, and `python3 -I tests/test_mappings.py` for a mapping.
 - A change to a rule file (the list under "Changing a rule") moves the ruleset and needs the steps there.
 - Not sure where something goes? Open an issue first, in English or Korean.
@@ -87,7 +87,7 @@ A field added, removed, renamed or changed in meaning raises `format_version` in
 
 ## Releases
 
-1. Set `__version__` in `src/pqproof/__init__.py` and turn `[Unreleased]` in `CHANGELOG.md` into a dated section with its verdict impact.
+1. Set `__version__` in `src/pqproof/__init__.py`, set the PyPI badge at the top of `README.md` and `README.ko.md` to the same version (`img.shields.io/badge/pypi-vX.Y.Z-blue`; a live PyPI badge stays stale for hours behind GitHub's image cache, and `tests/version_policy.py` fails when they differ), and turn `[Unreleased]` in `CHANGELOG.md` into a dated section with its verdict impact.
 2. Rebuild `docs/index.html` for the new version and commit it with the version change. The README is short and the site carries everything else, so review its numbers, example output, release entry, limits and FAQ for the new version too. The maintainer runs the site generator, which is not in this repository. While the site names another version, ruleset, evidence format or KAT list, `tests/version_policy.py` fails, so CI, the release workflow and the Pages deploy stop.
 3. Push `main` and wait for CI, then tag `vX.Y.Z` on that commit. The release workflow runs CI again and refuses a tag that is not on `main`.
 4. After the release, move the pins in `examples/`: the `g1mn/pqproof@<commit>` line in `examples/github-actions/pqproof-sarif.yml` (commit SHA and comment) and the `pqproof==` versions in the GitHub, GitLab and Jenkins examples.
@@ -104,3 +104,5 @@ A field added, removed, renamed or changed in meaning raises `format_version` in
 Say in the description whether a verdict can move (the template asks). Keep commits small, with tests. Policy: new functionality and bug fixes come with tests in the automated suite under `tests/`; a pull request that adds major functionality without tests is not merged. End each commit subject with `Verdict impact: none` or `Verdict impact: yes`, as the history does, so `git log` shows which commits can move a verdict. Documentation: usage goes in `guide/`, rules and formats in `DESIGN.md`.
 
 When the same review comment comes up twice, turn it into a test or a lint rule whose failure message says what to change, instead of a code comment that asks people to remember. Keep comments for reasons and for standard references (FIPS, RFC, KpqC sections).
+
+Only security and correctness problems block a merge; smaller points are marked as such, and the maintainer may fix them after merging. If a pull request waits on its author for 48 hours after a review, the maintainer may finish it: merge it and fix the rest in a follow-up commit, or, when it needs a rebase or a rewrite, carry your commits into a new pull request with you still as their author and close the original with a link. Opening a pull request means you agree to this.

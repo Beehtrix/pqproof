@@ -498,6 +498,16 @@ def site_html(info):
             + '</script><script type="application/json" id="data-kat">{}</script></body></html>')
 
 
+class ReadmeBadge(unittest.TestCase):
+    def test_the_pypi_badge_names_this_version(self):
+        version = VP.V.tool_version()
+        self.assertEqual(VP.readme_problems(version), [])
+        bad = VP.readme_problems("9.9.9")
+        self.assertEqual(len(bad), 2, bad)
+        self.assertIn(f"says v{version}", bad[0])
+        self.assertIn("pypi-v9.9.9-blue", bad[0])
+
+
 class SiteCheck(unittest.TestCase):
     """tests/version_policy.py check_site: 판을 올렸는데 docs/index.html 을 다시 만들지 않으면 CI·릴리스·Pages 가 멈춘다."""
 

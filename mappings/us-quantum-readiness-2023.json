@@ -55,7 +55,7 @@
     "section": "Prepare a Cryptographic Inventory",
     "page": 2
    },
-   "quote": "Assets on end user systems and servers, including applications and associated libraries, both within application functionality and for firmware and software updates, and o Cryptographic code or dependencies in the continuous integration/continuous delivery development pipeline.",
+   "quote": "Assets on end user systems and servers, including applications and associated libraries, both within application functionality and for firmware and software updates, and Cryptographic code or dependencies in the continuous integration/continuous delivery development pipeline.",
    "about_en": "Look in applications and libraries, their update mechanisms, and cryptographic code or dependencies in the CI/CD pipeline.",
    "about_ko": "응용과 라이브러리, 그 업데이트 방식, CI/CD 파이프라인의 암호 코드·의존성을 살핀다.",
    "status": "partial",

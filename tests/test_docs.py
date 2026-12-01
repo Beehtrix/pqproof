@@ -54,6 +54,12 @@ class Links(unittest.TestCase):
         site = (PROOF / "docs" / "index.html").read_text(encoding="utf-8")
         self.assertIn(f'id="{anchor}"', site)
 
+    def test_every_setting_is_in_the_configuration_guide(self):
+        import prove
+        guide = (PROOF / "guide" / "configuration.md").read_text(encoding="utf-8")
+        missing = [s for s in prove.SETTINGS if f"`{s}`" not in guide]
+        self.assertEqual(missing, [], "add a row for each setting prove.py reads (prove.SETTINGS) to guide/configuration.md")
+
     def test_pages_the_tool_prints_exist(self):
         import prove
         for page in ("guide/allowlist.md", "guide/configuration.md"):

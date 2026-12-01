@@ -38,6 +38,9 @@ SITE_BLOCK = re.compile(r'<script type="application/json" id="data-build">(.*?)<
 SITE_CHIP = re.compile(r'<a class="ver-chip"[^>]*>(?:\s*<span[^>]*>)?\s*v([^\s<]+) · ([^<]*?)\s*(?:</span>\s*)?</a>')
 SITE_STAMP = re.compile(r'\bpqproof ([^\s<]+) · ruleset ([^\s<]+) · format ([^\s<]+) · tests ([^\s<]+)')
 SITE_SCHEMA = "pqproof-site-build 1"
+# README 머리의 PyPI 배지는 판을 주소에 적는다. shields.io 의 동적 PyPI 배지는 GitHub camo 가 6시간까지 붙잡아 두어 0.10.0 배포 뒤에도
+# 0.9.0 을 보였다(2026-11-29). 주소가 판마다 바뀌면 GitHub 가 새 그림을 바로 받는다
+README_BADGE = re.compile(r'https://img\.shields\.io/badge/pypi-v([0-9][0-9A-Za-z.]*)-blue')
 REBUILD = "rebuild docs/index.html in the same commit as the version change (CONTRIBUTING.md, Releases)"
 REBUILD_SAME = ("rebuild docs/index.html for this version (the maintainer runs the site generator, CONTRIBUTING.md, Releases); "
                 "a rule change for the next release gets its own ruleset entry whose since is that release (CONTRIBUTING.md, Changing a rule)")
@@ -311,6 +314,19 @@ def site_problems(notes=None):
     return check_site(version, expect, fmt, reads, site_info(text=text), kat, release_date=(date or "").strip(), visible=site_visible(text))
 
 
+def readme_problems(version):
+    """README.md·README.ko.md 의 PyPI 배지 판이 지금 판과 같은가(README 가 없으면 건너뛴다)."""
+    bad = []
+    for name in ("README.md", "README.ko.md"):
+        if not os.path.isfile(os.path.join(ROOT, name)):
+            continue
+        found = README_BADGE.findall(read(name))
+        if found != [version]:
+            bad.append(f"{name}: the PyPI badge says {', '.join('v' + v for v in found) or 'no version'}; "
+                       f"set it to img.shields.io/badge/pypi-v{version}-blue in the same commit as the version change")
+    return bad
+
+
 def git_show(ref, path):
     r = subprocess.run(["git", "-C", ROOT, "show", f"{ref}:{path}"], capture_output=True, text=True, errors="replace")
     if r.returncode != 0:
@@ -359,7 +375,7 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print(f"version policy: cannot read {e}", file=sys.stderr)
         return 2
-    bad = check_tree(version, changelog, raw_rules)
+    bad = check_tree(version, changelog, raw_rules) + readme_problems(version)
     notes = list(site_notes)
     if a.base:
         try:
