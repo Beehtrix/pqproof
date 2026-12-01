@@ -10,9 +10,9 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
-## [Unreleased]
+## [0.11.0] - 2026-12-02
 
-Tool unreleased, ruleset 11 (new), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
+Tool 0.11.0, ruleset 11 (new), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
 
 **Verdict impact (판정 영향): yes, for SLH-DSA keys and certificates read from their OID.** `pkname()` maps each SLH-DSA OID (2.16.840.1.101.3.4.3.20 to .31) to its parameter set name instead of plain `SLH-DSA`. Before, OpenSSL 3.5 and later already printed the name in `x509 -text` and `pkey -text`, but OpenSSL before 3.5 and LibreSSL print the raw OID (`cert_row`, `scan/cbom-scan.sh:599-600`), so `pkname` is reached and the row was plain `SLH-DSA`. With LibreSSL 3.3.6 an SLH-DSA-SHA2-128s certificate moves from `SLH-DSA / 안전(PQC) / 참고` to `SLH-DSA-SHA2-128s / 보안레벨 3 미만(PQC) / P2`, because a 128s parameter set is below category 3. `prove.sh --check` on that tree moves from undecided to fail. The 42 golden tree cases keep every verdict, check status and count: none reaches `pkname` with an SLH-DSA OID (0 of 42 moved).
 

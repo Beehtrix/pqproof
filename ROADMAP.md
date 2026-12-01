@@ -35,6 +35,10 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 - On macOS a TLS target without a CA file is verified by Go's own verifier against Apple's system roots (`tls_probe` 0.7.0, ruleset 10), the same way as on Linux: the operating system no longer fills in a missing intermediate or trusts keychain roots, so the same target gets the same answer on every Mac.
 
+## 0.11.0
+
+- SLH-DSA names are judged by their parameter set when read only from an OID (OpenSSL before 3.5, LibreSSL) and when written with a dot (`slhdsa.SHA2_192s`), ruleset 11. The OID part was an outside contribution (#34, carried in #43).
+
 ## When the KISA PQC migration guide is published
 
 KISA's plan to publish a PQC migration guide in 2026 was [reported in January 2026](https://byline.network/2026/01/28-578/). It is not out yet, so nothing here assumes what it will say. The draft PQC migration guidebook for national and public institutions from NIS and NSR (posted 2026-11-16) is already mapped, and that table follows its final version. When it is published:
