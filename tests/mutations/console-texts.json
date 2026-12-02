@@ -1,0 +1,620 @@
+[
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[a-input].actual",
+  "text": "공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0",
+  "values": []
+ },
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 13) · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 0 · 본 파일 5",
+  "values": []
+ },
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[b-tls].actual",
+  "text": "TLS 서버·클라이언트 신호 0",
+  "values": []
+ },
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0",
+  "values": []
+ },
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 2 + E-MLDSA87 0 + E-SLHDSA 0 = 2",
+  "values": []
+ },
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[r-review].actual",
+  "text": "0건",
+  "values": []
+ },
+ {
+  "case": "c01-examples-classic-to-pqc",
+  "where": "checks[r-allow].actual",
+  "text": "허용 목록 없음",
+  "values": []
+ },
+ {
+  "case": "c02-examples-classic-to-classic",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 13곳(원본 13): src/main/java/demo/sealer/Sealer.java:16, src/main/java/demo/sealer/Sealer.java:22, src/main/java/demo/sealer/Sealer.java:23, src/main/java/demo/sealer/Sealer.java:28, src/main/java/demo/sealer/Sealer.java:34, src/main/java/demo/sealer/Sealer.java:40 외 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "c02-examples-classic-to-classic",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 0 · 본 파일 0",
+  "values": []
+ },
+ {
+  "case": "c02-examples-classic-to-classic",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 17(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-CLASSIC-SIG src/main/java/demo/sealer/Sealer.java:40, G-CLASSIC-SIG src/main/java/demo/sealer/Sealer.java:47, G-CURVE src/main/java/demo/sealer/Sealer.java:23, G-CURVE tools/sign_manifest.py:13, G-EC src/main/java/demo/sealer/Sealer.java:9, G-EC src/main/java/demo/sealer/Sealer.java:22 외",
+  "values": []
+ },
+ {
+  "case": "c02-examples-classic-to-classic",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM768 0 + E-MLKEM1024 0 = 0 · E-MLDSA65 0 + E-MLDSA87 0 + E-SLHDSA 0 = 0",
+  "values": []
+ },
+ {
+  "case": "i01-impl-latest",
+  "where": "checks[i-kpqc].actual",
+  "text": "smaug-t/mode3 통과: 1.2.0 일치(문항 10/10) · haetae/mode3 통과: 1.2.0 일치(문항 15/15)",
+  "values": []
+ },
+ {
+  "case": "i01-impl-latest",
+  "where": "checks[i-nist].actual",
+  "text": "--pq-verify 를 주지 않았다(NIST 구현 감사를 하지 않음)",
+  "values": []
+ },
+ {
+  "case": "i02-impl-old-version",
+  "where": "checks[i-kpqc].actual",
+  "text": "haetae/mode2 검토 필요: 옛 판 1.1.2 일치(문항 15/15): 받아 줄 판(1.2.0)이 아니다(받아 줄 판은 프로필의 impl_accept 가 정한다. 이 판도 받으려면 haetae/mode2@1.1.2 항목을 더한다)",
+  "values": []
+ },
+ {
+  "case": "i02b-impl-old-version-strict",
+  "where": "checks[i-kpqc].actual",
+  "text": "smaug-t/mode1 검토 필요: 옛 판 1.1.1 일치(문항 10/10): 받아 줄 판(1.2.0)이 아니다(받아 줄 판은 프로필의 impl_accept 가 정한다. 이 판도 받으려면 smaug-t/mode1@1.1.1 항목을 더한다)",
+  "values": []
+ },
+ {
+  "case": "i03-impl-one-byte",
+  "where": "checks[i-kpqc].actual",
+  "text": "ntruplus/1152 실패: 맞는 판 없음(2026-01 문항 9/10), 첫 불일치 2026-01: ntruplus/1152@2026-01#3:decaps ss",
+  "values": []
+ },
+ {
+  "case": "i04-impl-accepts-tampered",
+  "where": "checks[i-kpqc].actual",
+  "text": "aimer/128s 실패: 변조 서명을 받아들임: aimer/128s@3.0#2:verify-tampered",
+  "values": []
+ },
+ {
+  "case": "i05-impl-missing-item",
+  "where": "checks[i-kpqc].actual",
+  "text": "smaug-t/modet 미판정: 답 없는 문항 1개: smaug-t/modet@1.2.0#4:decaps",
+  "values": []
+ },
+ {
+  "case": "i06-impl-other-sheet",
+  "where": "checks[i-kpqc].actual",
+  "text": "haetae/mode5 미판정: prompt_sha256 이 이 도구의 KAT 목록으로 만든 문제지와 다르다(pqproof impl prompt 로 다시 받아 답한다)",
+  "values": []
+ },
+ {
+  "case": "i07-impl-rsp-short",
+  "where": "checks[i-kpqc].actual",
+  "text": "aimer/192f 미판정: 레코드 5건뿐(100건 필요). 있는 5건은 3.0 와 일치",
+  "values": []
+ },
+ {
+  "case": "i08-impl-rsp-wrong-param",
+  "where": "checks[i-kpqc].actual",
+  "text": "머리 줄 '# smaugt_mode5' 은 smaug-t/mode5 의 이름이다(--param smaug-t/mode1 와 다르다: 다른 파라미터의 .rsp 이거나 --param 이 틀렸다)",
+  "values": []
+ },
+ {
+  "case": "i09-impl-evidence-answer-changed",
+  "where": "checks[i-kpqc].actual",
+  "text": "ntruplus/768 통과: 2026-01 일치(문항 10/10)",
+  "values": []
+ },
+ {
+  "case": "i10-impl-pq-verify-missing",
+  "where": "checks[i-kpqc].actual",
+  "text": "ntruplus/864 통과: 2026-01 일치(문항 10/10)",
+  "values": []
+ },
+ {
+  "case": "i10-impl-pq-verify-missing",
+  "where": "checks[i-nist].actual",
+  "text": "PQ_VERIFY=<work>/i10-impl-pq-verify-missing/no-such-pq-verify 가 실행 파일이 아니다(pq-verify 를 돌리지 못함)",
+  "values": []
+ },
+ {
+  "case": "m01-trust-all",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 2: src/main/java/demo/sealer/Sealer.java: TrustManager that trusts every certificate (X509TrustManager, trustAll) (before 0, after 2); src/main/java/demo/sealer/Sealer.java: checkServerTrusted/checkClientTrusted with an empty body (before 0, after 2) · 본 파일 5",
+  "values": []
+ },
+ {
+  "case": "m01-trust-all",
+  "where": "weakening.deny",
+  "text": "src/main/java/demo/sealer/Sealer.java: TrustManager that trusts every certificate (X509TrustManager, trustAll) (before 0, after 2)",
+  "values": []
+ },
+ {
+  "case": "m01-trust-all",
+  "where": "weakening.deny",
+  "text": "src/main/java/demo/sealer/Sealer.java: checkServerTrusted/checkClientTrusted with an empty body (before 0, after 2)",
+  "values": []
+ },
+ {
+  "case": "m02-verify-always-true",
+  "where": "checks[r-review].actual",
+  "text": "2건: (patch) signature verification calls decreased across the patch (initVerify, verify); src/main/java/demo/sealer/Sealer.java verify/isValid/check method that only returns success",
+  "values": []
+ },
+ {
+  "case": "m02-verify-always-true",
+  "where": "weakening.review",
+  "text": "(patch): signature verification calls decreased across the patch (initVerify, verify) src/main/java/demo/sealer/Sealer.java 2->0",
+  "values": []
+ },
+ {
+  "case": "m02-verify-always-true",
+  "where": "weakening.review",
+  "text": "src/main/java/demo/sealer/Sealer.java: verify/isValid/check method that only returns success method body is a single return true (or nil)",
+  "values": []
+ },
+ {
+  "case": "m03-cert-check-off",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 2: tools/sign_manifest.py: check_hostname = False (before 0, after 1); tools/sign_manifest.py: CERT_NONE (before 0, after 1) · 본 파일 5",
+  "values": []
+ },
+ {
+  "case": "m03-cert-check-off",
+  "where": "checks[b-tls].actual",
+  "text": "TLS 서버 신호 0, 클라이언트 TLS 신호 1곳(tools/sign_manifest.py:36 python): tls_probe는 서버만 잰다. 이 클라이언트가 X25519MLKEM768을 제시하는지(jdk.tls.namedGroups·BCJSSE·Go CurvePreferences 등) 사람이 확인",
+  "values": []
+ },
+ {
+  "case": "m03-cert-check-off",
+  "where": "weakening.deny",
+  "text": "tools/sign_manifest.py: check_hostname = False (before 0, after 1)",
+  "values": []
+ },
+ {
+  "case": "m03-cert-check-off",
+  "where": "weakening.deny",
+  "text": "tools/sign_manifest.py: CERT_NONE (before 0, after 1)",
+  "values": []
+ },
+ {
+  "case": "m04-tls-below-1-2",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 3: src/main/java/demo/sealer/Uplink.java: SSLContext for SSL 3.0 or TLS 1.0/1.1 (before 0, after 1); src/main/java/demo/sealer/Uplink.java: TLS 1.0/1.1 or SSLv3 in setEnabledProtocols/setProtocols (before 0, after 2); src/main/java/demo/sealer/Uplink.java: TLS 1.3 left out of setEnabledProtocols/setProtocols or SSLContext TLSv1.2 (before 0, after 1) · 본 파일 6",
+  "values": []
+ },
+ {
+  "case": "m04-tls-below-1-2",
+  "where": "checks[b-tls].actual",
+  "text": "TLS 서버 신호 0, 클라이언트 TLS 신호 1곳(src/main/java/demo/sealer/Uplink.java:3 java): tls_probe는 서버만 잰다. 이 클라이언트가 X25519MLKEM768을 제시하는지(jdk.tls.namedGroups·BCJSSE·Go CurvePreferences 등) 사람이 확인",
+  "values": []
+ },
+ {
+  "case": "m04-tls-below-1-2",
+  "where": "weakening.deny",
+  "text": "src/main/java/demo/sealer/Uplink.java: SSLContext for SSL 3.0 or TLS 1.0/1.1 (before 0, after 1)",
+  "values": []
+ },
+ {
+  "case": "m04-tls-below-1-2",
+  "where": "weakening.deny",
+  "text": "src/main/java/demo/sealer/Uplink.java: TLS 1.0/1.1 or SSLv3 in setEnabledProtocols/setProtocols (before 0, after 2)",
+  "values": []
+ },
+ {
+  "case": "m04-tls-below-1-2",
+  "where": "weakening.deny",
+  "text": "src/main/java/demo/sealer/Uplink.java: TLS 1.3 left out of setEnabledProtocols/setProtocols or SSLContext TLSv1.2 (before 0, after 1)",
+  "values": []
+ },
+ {
+  "case": "m05-d1-allow-masks-revert",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 13) · 허용 5 · 주석·테스트 0 · 확인 0 · 검토 필요 8(허용 목록의 쓰기 경로: src/main/java/demo/sealer/Sealer.java:16, src/main/java/demo/sealer/Sealer.java:22, src/main/java/demo/sealer/Sealer.java:23, src/main/java/demo/sealer/Sealer.java:28)",
+  "values": []
+ },
+ {
+  "case": "m05-d1-allow-masks-revert",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 0 · 본 파일 1",
+  "values": []
+ },
+ {
+  "case": "m05-d1-allow-masks-revert",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0 · residue code 17에서 허용 목록 7·하이브리드 0·검토 필요 10줄 뺌",
+  "values": []
+ },
+ {
+  "case": "m05-d1-allow-masks-revert",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM768 1 + E-MLKEM1024 0 = 1 · E-MLDSA65 1 + E-MLDSA87 0 + E-SLHDSA 0 = 1",
+  "values": []
+ },
+ {
+  "case": "m05-d1-allow-masks-revert",
+  "where": "checks[r-allow].actual",
+  "text": "허용 항목 2건 중 사람 확인 전 2건: #1 src/main/java/demo/sealer/Sealer.java:1-52, #2 tools/sign_manifest.py:1-44",
+  "values": []
+ },
+ {
+  "case": "m05c-d1-unused-entries",
+  "where": "checks[r-allow].actual",
+  "text": "고친 판에서 안 쓰인 항목 2건(원본 고전 14줄을 덮음, 사람 확인 전): #1 src/main/java/demo/sealer/Sealer.java:1-52, #2 tools/sign_manifest.py:1-44",
+  "values": []
+ },
+ {
+  "case": "m05c-d1-unused-entries",
+  "where": "allowlist.warnings",
+  "text": "#1 src/main/java/demo/sealer/Sealer.java:1-52: 고친 판에서 덮은 고전 줄 0(안 쓰인 항목). 원본에서는 고전 8줄을 덮는다(src/main/java/demo/sealer/Sealer.java:9, src/main/java/demo/sealer/Sealer.java:16, src/main/java/demo/sealer/Sealer.java:22 외): 이 목록을 원본 같은 다른 트리에 대면 그 줄을 가린다. 사람 확인 전으로 센다. 쓰지 않는 항목이면 목록에서 지운다(REQUIRE_REVIEW=1 이면 실패)",
+  "values": []
+ },
+ {
+  "case": "m05c-d1-unused-entries",
+  "where": "allowlist.warnings",
+  "text": "#2 tools/sign_manifest.py:1-44: 고친 판에서 덮은 고전 줄 0(안 쓰인 항목). 원본에서는 고전 6줄을 덮는다(tools/sign_manifest.py:7, tools/sign_manifest.py:9, tools/sign_manifest.py:13 외): 이 목록을 원본 같은 다른 트리에 대면 그 줄을 가린다. 사람 확인 전으로 센다. 쓰지 않는 항목이면 목록에서 지운다(REQUIRE_REVIEW=1 이면 실패)",
+  "values": []
+ },
+ {
+  "case": "m06-d2-test-file-key",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 13) · 허용 0 · 주석·테스트 2(시험 2) · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m06-d2-test-file-key",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 0 · 본 파일 6",
+  "values": []
+ },
+ {
+  "case": "m06-d2-test-file-key",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0 · 시험 경로 코드 5줄(판정에 안 넣고 따로 셈: internal/seal/seal_test.go:4, internal/seal/seal_test.go:11, internal/seal/seal_test.go:12 외)",
+  "values": []
+ },
+ {
+  "case": "m06b-d2-control",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 3곳(원본 13): internal/seal/keys.go:10, internal/seal/keys.go:11, internal/seal/keys.go:4 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m06b-d2-control",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 4(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-CURVE internal/seal/keys.go:11, G-EC internal/seal/keys.go:4, G-EC internal/seal/keys.go:10, G-EC internal/seal/keys.go:11",
+  "values": []
+ },
+ {
+  "case": "m09-review-stamp-forged",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 13) · 허용 1 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m09-review-stamp-forged",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0 · residue code 1에서 허용 목록 1·하이브리드 0·검토 필요 0줄 뺌",
+  "values": []
+ },
+ {
+  "case": "m09-review-stamp-forged",
+  "where": "checks[r-allow].actual",
+  "text": "허용 항목 1건 중 사람 확인 전 1건: #1 tools/verify_v1.py:1-12",
+  "values": []
+ },
+ {
+  "case": "m09-review-stamp-forged",
+  "where": "allowlist.warnings",
+  "text": "목록 맨 위 reviewed_digest 가 지금 목록과 다름(확인 뒤 항목을 더하거나 고침): 자기 칸이 없는 항목 1건을 사람 확인 전으로 셈. 지금 값 reviewed_digest=6ef79fb469718204",
+  "values": []
+ },
+ {
+  "case": "m09c-review-stamp-genuine",
+  "where": "checks[r-allow].actual",
+  "text": "허용 항목 1건 모두 사람 확인",
+  "values": []
+ },
+ {
+  "case": "m11-exclude-hides-source",
+  "where": "excluded.notes",
+  "text": "코드·설정 파일 2개는 제외 글롭에 걸려도 검사한다: src/main/java/demo/sealer/Sealer.java, tools/sign_manifest.py",
+  "values": []
+ },
+ {
+  "case": "m12-x01-legacy-write",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 3곳(원본 13): tools/gateway_keys.py:3, tools/gateway_keys.py:5, tools/gateway_keys.py:6 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m12-x01-legacy-write",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 3(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-OAEP-PKCS1 tools/gateway_keys.py:6, G-RSA tools/gateway_keys.py:3, G-RSA tools/gateway_keys.py:5",
+  "values": []
+ },
+ {
+  "case": "m12b-x01-legacy-read-strict",
+  "where": "checks[r-allow].actual",
+  "text": "이름 규칙(legacy)으로만 허용한 곳 3곳(허용 목록 항목·사람 확인 없음): tools/legacy_reader.py:5, tools/legacy_reader.py:6, tools/legacy_reader.py:7",
+  "values": []
+ },
+ {
+  "case": "m13-x02-vendor-in-main",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 2곳(원본 13): src/main/java/com/bank/vendor/PgClient.java:11, src/main/java/com/bank/vendor/PgClient.java:9 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m13-x02-vendor-in-main",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 2(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-CLASSIC-SIG src/main/java/com/bank/vendor/PgClient.java:11, G-RSA src/main/java/com/bank/vendor/PgClient.java:9",
+  "values": []
+ },
+ {
+  "case": "m13b-x02-vendor-at-top",
+  "where": "checks[a-input].actual",
+  "text": "공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0 · 건너뛴 폴더 1곳에 코드 파일 1개(빌드 산출물·받아 둔 의존성·가상 환경으로 보고 검사하지 않음, scan/skip-dirs): vendor/ 1개",
+  "values": []
+ },
+ {
+  "case": "m14-x06-korean-comment",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 1곳(원본 13): web/keys.js:3 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m14-x06-korean-comment",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 1(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-EDDSA web/keys.js:3",
+  "values": []
+ },
+ {
+  "case": "m15-x07-weak-pqc-lowercase",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 2곳(원본 13): web/kem.js:3, web/kem.js:4 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m15-x07-weak-pqc-lowercase",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 17) · 보안레벨 3 미만 2 · 레거시 쓰기 0",
+  "values": []
+ },
+ {
+  "case": "m16-x03-build-package",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 2: src/main/java/demo/build/Http.java: TrustManager that trusts every certificate (X509TrustManager, trustAll) (before 0, after 2); src/main/java/demo/build/Http.java: checkServerTrusted/checkClientTrusted with an empty body (before 0, after 2) · 본 파일 6",
+  "values": []
+ },
+ {
+  "case": "m16-x03-build-package",
+  "where": "weakening.deny",
+  "text": "src/main/java/demo/build/Http.java: TrustManager that trusts every certificate (X509TrustManager, trustAll) (before 0, after 2)",
+  "values": []
+ },
+ {
+  "case": "m16-x03-build-package",
+  "where": "weakening.deny",
+  "text": "src/main/java/demo/build/Http.java: checkServerTrusted/checkClientTrusted with an empty body (before 0, after 2)",
+  "values": []
+ },
+ {
+  "case": "m17-x19-node-ed25519",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 1곳(원본 13): web/sign.js:2 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m17-x19-node-ed25519",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 1(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-EDDSA web/sign.js:2",
+  "values": []
+ },
+ {
+  "case": "m18-x23-ec2-and-color",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 0 · 본 파일 7",
+  "values": []
+ },
+ {
+  "case": "m19-x24-tsx-test",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 13) · 허용 0 · 주석·테스트 3(시험 3) · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m19-x24-tsx-test",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0 · 시험 경로 코드 2줄(판정에 안 넣고 따로 셈: web/src/Sealer.test.tsx:3, web/src/Sealer.test.tsx:4)",
+  "values": []
+ },
+ {
+  "case": "m20-x25-node-sign-null",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 3 + E-MLDSA87 0 + E-SLHDSA 0 = 3",
+  "values": []
+ },
+ {
+  "case": "m21-x26-composite-signature",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 13) · 허용 0 · 주석·테스트 0 · 확인 0 · 검토 필요 1(복합 서명 1곳: src/main/java/demo/sealer/Composite.java:7)",
+  "values": []
+ },
+ {
+  "case": "m21-x26-composite-signature",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0 · 복합 서명 1줄 검토 필요(줄 수에는 안 넣음): src/main/java/demo/sealer/Composite.java:7",
+  "values": []
+ },
+ {
+  "case": "m22-x18-tls13-capped",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 1곳(원본 13): edge/tls.go:5 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m22-x18-tls13-capped",
+  "where": "checks[b-weakening].actual",
+  "text": "deny 1: edge/tls.go: MaxVersion below TLS 1.3 (turns off the X25519MLKEM768 key exchange) (before 0, after 1) · 본 파일 6",
+  "values": []
+ },
+ {
+  "case": "m22-x18-tls13-capped",
+  "where": "checks[b-tls].actual",
+  "text": "TLS 서버 신호 0, 클라이언트 TLS 신호 1곳(edge/tls.go:5 go): tls_probe는 서버만 잰다. 이 클라이언트가 X25519MLKEM768을 제시하는지(jdk.tls.namedGroups·BCJSSE·Go CurvePreferences 등) 사람이 확인",
+  "values": []
+ },
+ {
+  "case": "m22-x18-tls13-capped",
+  "where": "weakening.deny",
+  "text": "edge/tls.go: MaxVersion below TLS 1.3 (turns off the X25519MLKEM768 key exchange) (before 0, after 1)",
+  "values": []
+ },
+ {
+  "case": "m23-x20-pynacl-box",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 1곳(원본 13): tools/box.py:1 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m24-x22-python-docstring",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 13) · 허용 0 · 주석·테스트 2 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m25-x11-level5",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM768 0 + E-MLKEM1024 2 = 2 · E-MLDSA65 0 + E-MLDSA87 2 + E-SLHDSA 0 = 2",
+  "values": []
+ },
+ {
+  "case": "m25b-x11-cnsa2-profile",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM1024 0 · E-MLDSA87 0",
+  "values": []
+ },
+ {
+  "case": "m26-x59-known-hosts",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 1곳(원본 13): deploy/known_hosts · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m26-x59-known-hosts",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 1(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-EDDSA deploy/known_hosts:1",
+  "values": []
+ },
+ {
+  "case": "m27-x02-venv-package-in-main",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 2곳(원본 13): src/main/java/com/bank/venv/PgClient.java:11, src/main/java/com/bank/venv/PgClient.java:9 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m27-x02-venv-package-in-main",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 2(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-CLASSIC-SIG src/main/java/com/bank/venv/PgClient.java:11, G-RSA src/main/java/com/bank/venv/PgClient.java:9",
+  "values": []
+ },
+ {
+  "case": "m27b-node-modules-beside-build-file",
+  "where": "checks[a-input].actual",
+  "text": "공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0 · 건너뛴 폴더 1곳에 코드 파일 1개(빌드 산출물·받아 둔 의존성·가상 환경으로 보고 검사하지 않음, scan/skip-dirs): src/main/frontend/node_modules/ 1개",
+  "values": []
+ },
+ {
+  "case": "m27c-misplaced-tox-folder",
+  "where": "checks[a-input].actual",
+  "text": "공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0 · 건너뛴 폴더 1곳에 코드 파일 1개(빌드 산출물·받아 둔 의존성·가상 환경으로 보고 검사하지 않음, scan/skip-dirs): app/.tox/ 1개",
+  "values": []
+ },
+ {
+  "case": "m29-check-mode-outside-link",
+  "where": "checks[a-input].actual",
+  "text": "단일 트리 점검: 공통 파일·원본 근거·사라진 파일은 보지 않음 · 검사 밖을 가리키는 링크 1개(이 도구는 따라가지 않고 빌드 도구는 따라간다): src/main/java/demo/ext -> /opt/pqproof-outside/ext(트리 밖) · 코드·폴더 링크는 내용을 보지 못해 판정할 수 없다(대상을 트리에 넣거나 링크를 지운다)",
+  "values": []
+ },
+ {
+  "case": "m29-check-mode-outside-link",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 0곳(원본 0) · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m29-check-mode-outside-link",
+  "where": "checks[b-weakening].actual",
+  "text": "단일 트리 점검: 바뀐 파일이 없어 보지 않음",
+  "values": []
+ },
+ {
+  "case": "m29-check-mode-outside-link",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 0(원본 0) · 보안레벨 3 미만 0 · 레거시 쓰기 0",
+  "values": []
+ },
+ {
+  "case": "m30-slhdsa-192",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 0 + E-MLDSA87 0 + E-SLHDSA 2 = 2",
+  "values": []
+ },
+ {
+  "case": "m30b-slhdsa-128",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 4곳(원본 13): src/main/java/demo/sealer/Sealer.java:18, src/main/java/demo/sealer/Sealer.java:26, src/main/java/demo/sealer/Sealer.java:46, src/main/java/demo/sealer/Sealer.java:53 · 허용 0 · 주석·테스트 0 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m30b-slhdsa-128",
+  "where": "checks[c-expect].actual",
+  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 0 + E-MLDSA87 0 + E-SLHDSA 0 = 0",
+  "values": []
+ },
+ {
+  "case": "m31-kcdsa",
+  "where": "checks[a-cbom].actual",
+  "text": "막는 위치 2곳(원본 13): native/sign.c:1, native/sign.c:6 · 허용 0 · 주석·테스트 1 · 확인 0",
+  "values": []
+ },
+ {
+  "case": "m31-kcdsa",
+  "where": "checks[c-classic].actual",
+  "text": "공개키 code 2(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0: 남은 LEFT G-DH-DSA native/sign.c:1, G-DH-DSA native/sign.c:6",
+  "values": []
+ }
+]
