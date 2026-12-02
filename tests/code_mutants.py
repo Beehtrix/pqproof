@@ -19,7 +19,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COPY = ("prove.sh", "prove.py", "pqlite", "scan", "src", "tests", "examples", "CHANGELOG.md")
+COPY = ("prove.sh", "prove.py", "pqlite", "scan", "src", "tests", "tools", "examples", "CHANGELOG.md")
 TESTS = ("test_rules", "test_rule_sync", "test_testpaths")  # 모듈 이름(run_unit.py 에는 "이름.*" 로 넘긴다)
 MUTANTS = [
     ("m01", "scan/residue.sh", "|[Bb][Rr][Aa][Ii][Nn][Pp][Oo][Oo][Ll]|", "|", "G-CURVE 에서 brainpool 대안 삭제"),
