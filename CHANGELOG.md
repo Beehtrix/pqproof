@@ -10,9 +10,9 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
-## [Unreleased]
+## [0.12.0] - 2026-12-04
 
-Tool unreleased (a new option, so the next release is MINOR: 0.12.0), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
+Tool 0.12.0 (a new option, so MINOR), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
 
 **Verdict impact (판정 영향): none.** Only the screen output can change language. The result folder, `receipt_id` included, is byte-identical in Korean and in English, and no rule file changed.
 
