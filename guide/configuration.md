@@ -29,6 +29,7 @@ Settings are environment variables, the same for `pqproof` and `bash prove.sh`. 
 | `PQ_VERIFY` | `pq-verify` on `PATH` | the pq-verify program that `pqproof impl judge --pq-verify` runs; without one, `i-nist` stays undecided |
 | `PQ_VERIFY_TIMEOUT` | `1800` | time limit in seconds for one pq-verify audit; past it the process group is stopped and `i-nist` stays undecided |
 | `EV_NAME` | `<output folder>.txt` | name of the file where you save the console output yourself (PQ-Proof does not write it); recorded as `ev` in `deck.json` and, when set, in `tables/report.md` |
+| `PQPROOF_LANG` | `ko` | language of the screen output of the judging commands (two trees, `check`, `inventory`, `impl`): `ko` (Korean) or `en` (English). The flag `--lang en` or `--lang ko` does the same and wins over the variable. Only the screen changes: the result folder, `receipt_id` included, is byte-identical in both languages. `--verify` and `--version` do not read the value, and `sarif` has its own `--lang` (default `en`, the language of the SARIF text) |
 
 Tool settings: `PYTHON` (the interpreter `prove.sh` uses), `STRICT=1` (tests fail on any skipped case), `PQPROOF_HOME` (another checkout of the tool files).
 

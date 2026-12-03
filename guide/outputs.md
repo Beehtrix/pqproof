@@ -23,6 +23,8 @@ Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with 
 
 Re-check with `pqproof --verify <folder>`. It fails on any file that is not listed, and on a changed `README.txt`, so keep notes outside the folder.
 
+The screen output is in Korean by default and in English with `--lang en` or `PQPROOF_LANG=en` (from 0.12.0). The language changes only the screen: the folder, `receipt_id` included, is byte-identical, and the check text in `receipt.json` (`actual`) stays Korean. A screen line is printed in Korean as a whole when the English table does not know one of its phrases yet, or when a path or other value you gave is spelled like a tool phrase at that place in the line (a file named `TLS 서버·클라이언트 신호 0`, for example). One case is not caught: a value spelled exactly like a tool phrase the table does not know yet stays in an English line as if it were your value.
+
 ## Before you share it
 
 - Absolute paths on your machine: the input folders, the tools and the output folder in `receipt.json` and `receipt.html`, and the scanned folder and command line at the top of each CBOM report.
