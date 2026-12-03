@@ -107,7 +107,7 @@ def env_warnings(env, lang="ko"):
         if near:
             k = near[0]
             if en:
-                what = (" The strict mode (a person's review required) is off for this run." if k == "REQUIRE_REVIEW" else
+                what = (" The strict mode (human review required) is off for this run." if k == "REQUIRE_REVIEW" else
                         f" {k} keeps its default.")
                 out.append(f"environment variable {name}: not a setting name. Did you mean {k}?{what}")
                 continue
@@ -469,7 +469,7 @@ def csv_text(head, rows):
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(head)
     w.writerows(rows)
-    return "﻿" + buf.getvalue()
+    return "\ufeff" + buf.getvalue()
 
 
 # 발췌에 실린 비밀 값을 가린다(교차 리뷰 X33): keytool·jarsigner 의 -storepass·-keypass 값, OpenSSL pass:값, password=·token= 같은
@@ -1248,7 +1248,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                        f"allowlist: {allow_path or 'none'}{' (auto)' if allow_auto else ''} · entries {len(allow.entries)}"
                        f" (allowed {st.get('allowed', 0)} · needs review {st.get('review', 0)} · no classical line {st.get('unused', 0)}"
                        f" · invalid {st.get('invalid', 0)} · excluded file {st.get('excluded', 0)} · outside the tree {st.get('outside', 0)})"
-                       + (f" · not yet reviewed by a person {len(pending)}{' (REQUIRE_REVIEW=1)' if params.require_review else ''}"
+                       + (f" · without human review {len(pending)}{' (REQUIRE_REVIEW=1)' if params.require_review else ''}"
                           if live else "")
                        + (f" · write paths in an allowed scope that need review {len(allow.write_review())}"
                           if allow.write_review() else "")))
@@ -1258,7 +1258,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         if top_pending and allow.top_state == "none":  # 맨 위 칸이 아직 없다: 사람이 읽은 뒤 옮겨 적을 값을 알려 준다
             lines.append(T(f"  사람 확인: 자기 칸이 없는 항목 {len(allow.inherit)}건을 읽었으면 목록을 {{\"unconverted\": [...]}} 꼴로 두고 맨 위에 "
                            f"reviewed_by·reviewed_at 과 reviewed_digest=\"{allow.top_digest}\" 를 적는다",
-                           f"  review by a person: once the entries without their own review fields ({len(allow.inherit)}) are read, put the "
+                           f"  human review: once the entries without their own review fields ({len(allow.inherit)}) are read, put the "
                            f"list in the form {{\"unconverted\": [...]}} and write reviewed_by, reviewed_at and "
                            f"reviewed_digest=\"{allow.top_digest}\" at the top"))
     if hyb_locs:
@@ -1269,7 +1269,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         lines.append(T(f"이름 규칙(legacy)으로만 허용 {len(legacy_locs)}곳(허용 목록 밖, 쓰기 경로 아님, 사람 확인 전): {', '.join(legacy_locs[:4])}"
                        f"{' 외' if len(legacy_locs) > 4 else ''}",
                        f"allowed only by the name rule (legacy), locations {len(legacy_locs)} (outside the allowlist, not a write path, "
-                       f"not yet reviewed by a person): {', '.join(legacy_locs[:4])}{' and more' if len(legacy_locs) > 4 else ''}"))
+                       f"without human review): {', '.join(legacy_locs[:4])}{' and more' if len(legacy_locs) > 4 else ''}"))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
     for d in deny:
@@ -1370,7 +1370,7 @@ def inventory(tree, params, out=None, quiet=False):
               + ("" if ok else " · cbom-scan failed"))
         if fams:
             print("public-key code (9 families): " + " · ".join(f"{k} {v['code']}" for k, v in fams.items() if v["code"])
-                  + f" (total {summary['classic_code_lines']}) · PQC below category 3: {summary['weak_pqc']}")
+                  + f" (total {summary['classic_code_lines']}) · PQC below NIST level 3: {summary['weak_pqc']}")
             print("PQC name lines: " + " · ".join(f"{k} {v}" for k, v in (summary["expect"] or {}).items()))
         print(f"TLS server signals {len(sig[0])} · client signals {len(sig[1])} · ruleset {summary['ruleset_version']}")
         print(f"output: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
@@ -1822,7 +1822,8 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
                        + (f" · 보고서 {nist['report']}" if nist["report"] else " · 보고서 없음"),
                        f"pq-verify: {nist['executable'] or 'none'}" + (f" ({pqv_tool['version'] or 'version unknown'})" if pqv_tool else "")
                        + f" · {spec['audit']} {nist['library']['path']} {spec['param_set']}"
-                       + (f" · extra options {' '.join(impl.shown(a, 200) for a in extra)}" if extra else "") + f" · exit {nist['exit_code']}"
+                       + (f" · extra options {' '.join(impl.shown(a, 200) for a in extra)}" if extra else "")
+                       + (f" · exit {nist['exit_code']}" if nist["exit_code"] is not None else " · not run" if nist["not_run"] else " · no exit code")
                        + (f" · report {nist['report']}" if nist["report"] else " · no report")))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
@@ -1956,7 +1957,7 @@ def next_steps(r, fixed_items, out, lang="ko"):
     elif any(v == "review" for v in st.values()):  # 0.7.0: 통과지만 사람이 볼 것이 남았을 때도 어디를 볼지 적는다
         rev = [k for k, v in st.items() if v == "review"]
         lines.append(T(f"사람이 볼 것(판정은 통과, FAIL_ON_REVIEW=1 이면 종료 5): {', '.join(rev)}",
-                       f"for a person to review (the verdict is pass; exit 5 with FAIL_ON_REVIEW=1): {', '.join(rev)}"))
+                       f"for human review (the verdict is pass; exit 5 with FAIL_ON_REVIEW=1): {', '.join(rev)}"))
         if "r-allow" in rev:
             lines.append(T("  r-allow: 허용 항목마다 사람이 읽고 reviewed_by·reviewed_at 을 적는다(목록 맨 위면 reviewed_digest 도). "
                            "안 쓰인 항목은 지운다. 설명 " + doc_url("guide/allowlist.md"),

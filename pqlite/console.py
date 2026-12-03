@@ -8,7 +8,7 @@
 #     않고, '확인'·'검토 필요' 같은 짧은 값이 같은 글자의 도구 문구를 가려 영어 줄에 한국어가 섞인다. 도구 낱말로만 된 값도 같은 까닭으로 뺀다.
 # (2) 문구 표의 규칙이 도구가 사용자 값을 끼워 넣는 자리를 무리(group)로 받으면(규칙의 셋째 칸) 그 무리를 자리표로 바꾼다.
 # 번역 뒤 한글이 남았는지는 자리표를 뺀 글에서만 본다. 그래서 사용자 값을 도구 문구로 잘못 옮기지 않고, 표에 없는 도구 문구는 한글로
-# 남아 그 줄이 한국어로 돌아간다.
+# 남아 그 줄이 한국어로 돌아간다. (1)의 값이 그 자리에서 도구 문구로도 읽히면 둘을 가를 수 없어 그 줄도 한국어로 둔다(en).
 # 다른 pqlite 모듈을 가져오지 않는다: 변이 시험 실행기(tests/mutations/run_mutations.py)가 이 파일만 읽어 증적의 글을 옮겨 본다.
 """Console language for PQ-Proof judging commands: Korean by default, English with --lang en or PQPROOF_LANG=en."""
 import re
@@ -21,9 +21,11 @@ HANGUL = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]")  # src/pqproof/sarif.py HANGUL �
 STATUS_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정", "na": "해당 없음", "review": "검토 필요", "check": "확인"}
 STATUS_EN = {"pass": "pass", "fail": "fail", "na": "not applicable", "review": "needs review", "undecided": "undecided", "check": "check"}
 KO_TO_EN = {STATUS_KO[k]: STATUS_EN[k] for k in STATUS_KO}
-CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏‪-‮⁠-⁩﻿]")  # pqlite/allowlist.py CONTROL 과 같다
+# 이름에 넣으면 안 되는 글자. pqlite/allowlist.py CONTROL 의 사본이다(이 모듈은 다른 pqlite 모듈을 가져오지 않는다)
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 # 도구가 사용자 값을 잘라 적는 길이(허용 목록 where 는 48·60·80자, 링크 대상 60·200자 등). 잘린 값도 사용자 값으로 알아본다
 CUTS = (40, 48, 60, 80, 120, 160, 200)
+MAX_TEXT = 8000
 OPEN, CLOSE = "\ue000", "\ue001"  # 자리표 테두리(유니코드 사용자 정의 영역 글자). 파일 이름에 들어 있을 수 있어 en() 은 이 글자가 든 글을 옮기지 않는다
 
 
@@ -32,18 +34,17 @@ class LangError(ValueError):
 
 
 def choose(cli=None, env=None):
-    """--lang 값(cli)과 환경 변수 PQPROOF_LANG 값(env) → 'ko' 또는 'en'. 둘 다 있으면 --lang 이 이긴다. 그 밖의 값은 LangError."""
+    """--lang 값(cli)과 환경 변수 PQPROOF_LANG 값(env) → 'ko' 또는 'en'. 둘 다 있으면 --lang 이 이긴다. 값은 글자 그대로 'en'·'ko'
+    만 받고(대문자·앞뒤 공백도 LangError, 문서와 sarif 의 --lang 과 같게), 비어 있는 환경 변수는 주지 않은 것으로 본다."""
     if cli is not None:
-        v = cli.strip().lower()
-        if v not in LANGS:
+        if cli not in LANGS:
             raise LangError(f"--lang 은 en 또는 ko: {cli!r} (--lang takes en or ko)")
-        return v
-    v = (env or "").strip().lower()
-    if not v:
+        return cli
+    if not env:
         return DEFAULT
-    if v not in LANGS:
+    if env not in LANGS:
         raise LangError(f"{ENV} 는 en 또는 ko: {env!r} ({ENV} takes en or ko)")
-    return v
+    return env
 
 
 def split_arg(argv):
@@ -180,8 +181,8 @@ RULES = [
     (r"원본에서 고전 (키 교환을|공개키를) 하나도 못 찾았고 TLS 실측도 없다: 도구가 이 언어·프레임워크를 못 보는 것일 수 있다"
      r"\(tables/cbom-orig\.csv 와 artifacts/cbom-orig/ 를 사람이 확인하거나 SCOPE·TLS_TARGETS를 맞춘다\)",
      lambda m: (f"no classical {'key exchange' if m[1] == '키 교환을' else 'public key'} found in the original and no TLS measurement: "
-                "the tool may not see this language or framework (a person checks tables/cbom-orig.csv and artifacts/cbom-orig/, "
-                "or sets SCOPE and TLS_TARGETS)")),
+                "the tool may not see this language or framework (check tables/cbom-orig.csv and artifacts/cbom-orig/ by hand, "
+                "or set SCOPE and TLS_TARGETS)")),
     (r"원본 막는 위치가 있던 파일 중 고친 판에서 사라진 것 " + N + r"개: ",
      r"files with blocking locations in the original that are gone from the converted tree \1: "),
     (r"\(기능을 지워서 0이 된 것이 아닌지 확인\)", " (check that the count is not 0 because a feature was deleted)"),
@@ -222,11 +223,11 @@ RULES = [
     # b-tls
     (r"원본 TLS 서버 신호 " + N + r"곳\((.*?)\)이 고친 판에서 0: TLS를 걷어 냈는지 사람이 확인\(TLS 제거는 약화다\. 일부러 앞단으로 "
      r"옮겼으면 그 앞단 주소를 TLS_TARGETS로\)",
-     r"TLS server signals in the original \1 (\2), 0 in the converted tree: a person checks whether TLS was taken out (removing TLS "
+     r"TLS server signals in the original \1 (\2), 0 in the converted tree: check by hand whether TLS was taken out (removing TLS "
      r"is a weakening; if TLS moved to a front end on purpose, give that front end's address in TLS_TARGETS)"),
     (r"TLS 서버 신호 0, 클라이언트 TLS 신호 " + N + r"곳\((.*?)\): tls_probe는 서버만 잰다\. 이 클라이언트가 X25519MLKEM768을 "
      r"제시하는지\(jdk\.tls\.namedGroups·BCJSSE·Go CurvePreferences 등\) 사람이 확인",
-     r"TLS server signals 0, client TLS signals \1 (\2): tls_probe measures servers only. A person checks whether this client offers "
+     r"TLS server signals 0, client TLS signals \1 (\2): tls_probe measures servers only. Check by hand whether this client offers "
      r"X25519MLKEM768 (jdk.tls.namedGroups, BCJSSE, Go CurvePreferences and similar)"),
     (r"TLS 서버·클라이언트 신호 0", "TLS server and client signals 0"),
     (r"TLS 서버 신호 " + N + r"곳인데 TLS_TARGETS 없음", r"TLS server signals \1 but no TLS_TARGETS"),
@@ -237,6 +238,7 @@ RULES = [
      "cannot be trusted here):"),
     (r"음성 대조 실패\(고전 X25519 핸드셰이크가 나와야 한다\):", "negative control failed (a classical X25519 handshake is expected):"),
     (r"참조 인증서를 못 만듦: ", "could not make the reference certificate: "),
+    (r"컨테이너 모드 준비 실패: docker inspect (\S+) 실패:", r"container mode setup failed: docker inspect \1 failed:", (1,)),
     (r"컨테이너 모드 준비 실패: ", "container mode setup failed: "),
     (r"tls_probe 도구 오류\((.*?)\), 핸드셰이크 결과로 읽지 않음", r"tls_probe tool error (\1), not read as a handshake result"),
     (r"tls_probe 바이너리 판이 (알 수 없음|\S+?)인데 이 도구는 (\S+) 이 필요하다\. 다시 빌드하거나\(pqproof build-probe, 소스에서는 bash "
@@ -257,7 +259,7 @@ RULES = [
     (r" / 옛 클라이언트 거부", " / old client refused"),
     (r" / 옛 클라이언트 ", " / old client "),
     (r"잰 대상 " + N + r"개, 고친 판 TLS 서버 신호 " + N + r"곳\(신호마다 대상이 있는지 사람이 확인\)",
-     r"targets measured \1, TLS server signals in the converted tree \2 (a person checks that each signal has a target)"),
+     r"targets measured \1, TLS server signals in the converted tree \2 (check by hand that each signal has a target)"),
     (r"클라이언트 TLS 신호 " + N + r"곳은 재지 않음", r"client TLS signals \1 not measured"),
     (r"OpenSSL 교차 확인 불가\(3\.5 미만이거나 컨테이너 모드, tls_probe 결과만\)",
      "no OpenSSL cross-check (OpenSSL below 3.5 or container mode, tls_probe result only)"),
@@ -266,14 +268,14 @@ RULES = [
      "trusted)"),
     (r"tls_probe 릴리스 빌드\(해시 일치\)", "tls_probe release build (hash matches)"),
     (r"tls_probe 릴리스 빌드 아님\(직접 빌드했거나 바뀐 바이너리, 사람이 확인\)",
-     "tls_probe not a release build (built locally or a changed binary, a person checks)"),
+     "tls_probe not a release build (built locally or a changed binary, needs a manual check)"),
     (r"tls_probe 릴리스 해시 목록 없음\(소스에서 실행\)", "tls_probe without a release hash list (run from source)"),
     # c-classic
     (r"범위 밖 · 참고로 공개키 code " + NN + r"\(원본 " + NN + r"\)", r"out of scope · for reference, public-key code \1 (original \2)"),
     (r"residue를 못 돌림", "residue did not run"),
     (r"공개키 code " + NN + r"\(원본 " + NN + r"\)", r"public-key code \1 (original \2)"),
-    (r"보안레벨 3 미만 " + N, r"PQC below category 3: \1"),
-    (r"범주 3 미만 " + N, r"PQC below category 3: \1"),  # 옛 증적(tests/golden/evidence/f1-public-a)의 말
+    (r"보안레벨 3 미만 " + N, r"PQC below NIST level 3: \1"),
+    (r"범주 3 미만 " + N, r"PQC below NIST level 3: \1"),  # 옛 증적(tests/golden/evidence/f1-public-a)의 말
     (r"레거시 쓰기 " + N, r"legacy writes \1"),
     (r"residue code " + N + r"에서 허용 목록 " + N + r"·하이브리드 " + N + r"·검토 필요 " + N + r"줄 뺌",
      r"residue code \1 minus allowlist \2, hybrid \3 and needs review \4 lines"),
@@ -282,25 +284,25 @@ RULES = [
      r"comment, write paths) counted again"),
     (r"복합 서명 " + N + r"줄 검토 필요\(줄 수에는 안 넣음\): ", r"composite signature lines that need review \1 (not in the line count): "),
     (r": 남은 LEFT ", ": LEFT "),
-    (r"시험 경로 코드 " + N + r"줄\(판정에 안 넣고 따로 셈: ", r"test path code lines \1 (counted apart, not judged: "),
+    (r"시험 경로 코드 " + N + r"줄\(판정에 안 넣고 따로 셈: ", r"test path code lines \1 (counted separately, not judged: "),
     # c-expect
     (r"API (\S+) " + N + "곳", lambda m: f"API {m[1]} at {_pl(m[2], 'location')}"),
     (r" → b-tls (통과|실패|미판정|해당 없음|검토 필요|확인)", lambda m: " → b-tls " + KO_TO_EN[m[1]]),
     # r-allow
     (r"줄을 허용한 항목 0", "entries that allow a line 0"),
     (r"허용 목록 없음", "no allowlist"),
-    (r"허용 항목 " + N + r"건 중 사람 확인 전 " + N + r"건: ", r"allowed entries \1, not yet reviewed by a person \2: "),
-    (r"허용 항목 " + N + r"건 모두 사람 확인", r"allowed entries \1, all reviewed by a person"),
+    (r"허용 항목 " + N + r"건 중 사람 확인 전 " + N + r"건: ", r"allowed entries \1, without human review \2: "),
+    (r"허용 항목 " + N + r"건 모두 사람 확인", r"allowed entries \1, all with human review"),
     (r"예외 항목 " + N + r"건 중 잔여 위험·보완통제·교체 계획을 다 적은 것 " + N + "건",
      r"exception entries \1, with residual risk, compensating control and replacement plan all written \2"),
     (r"고친 판에서 안 쓰인 항목 " + N + r"건\(원본 고전 " + N + r"줄을 덮음, 사람 확인 전\): ",
-     r"entries unused in the converted tree \1 (covering \2 classical lines in the original, not yet reviewed by a person): "),
+     r"entries unused in the converted tree \1 (covering \2 classical lines in the original, without human review): "),
     (r" \(고친 판에서 무효\)", " (invalid in the converted tree)"),
     (r" \(고친 판에서 제외 파일\)", " (excluded file in the converted tree)"),
     (r" \(고친 판에서 트리 밖\)", " (outside the converted tree)"),
     (r"만료된 항목 " + N + "건: ", r"expired entries \1: "),
     (r"이름 규칙\(legacy\)으로만 허용한 곳 " + N + r"곳\(허용 목록 항목·사람 확인 없음\): ",
-     lambda m: f"{_pl(m[1], 'location')} allowed by the name rule (legacy) alone (no allowlist entry, no review by a person): "),
+     lambda m: f"{_pl(m[1], 'location')} allowed by the name rule (legacy) alone (no allowlist entry, no human review): "),
     # 허용 목록 경고(pqlite/allowlist.py, rules.judge 의 예외 칸 경고)
     (r"^허용 목록 파일 없음: (.+)$", r"allowlist file not found: \1", (1,)),
     (r"^허용 목록을 못 읽음\((\w+)\): (.*)$", r"the allowlist cannot be read (\1): \2", (2,)),
@@ -310,7 +312,7 @@ RULES = [
     (r"^(#[0-9]+) 모르는 칸 (.*) 은 읽지 않는다\(guide/allowlist\.md\)$", r"\1 unknown fields \2 are not read (guide/allowlist.md)", (2,)),
     (r"^(#[0-9]+) (\w+) 가 비었거나 글이 아니거나 제어 문자가 있다: 읽지 않는다",
      r"\1 \2 is empty, not text or has control characters: not read"),
-    (r"^(#[0-9]+) kind (.*) 은 정해 둔 낱말이 아니다\(([a-z, ]*)\)$", r"\1 kind \2 is not one of the known kinds (\3)", (2,)),
+    (r"^(#[0-9]+) kind (.*) 은 정해 둔 낱말이 아니다\(([a-z, -]*)\)$", r"\1 kind \2 is not one of the known kinds (\3)", (2,)),
     (r"^(#[0-9]+) expires_at 이 YYYY-MM-DD 날짜가 아니다\((.*)\): 만료를 보지 않는다$",
      r"\1 expires_at is not a YYYY-MM-DD date (\2): expiry is not checked", (2,)),
     (r": ([0-9]{4}-[0-9]{2}-[0-9]{2}) 에 만료됨\(r-allow 검토 필요, REQUIRE_REVIEW=1 이면 실패\)$",
@@ -318,17 +320,17 @@ RULES = [
     (r": " + N + r"일 뒤\(([0-9]{4}-[0-9]{2}-[0-9]{2})\) 만료$", _days),
     (r"^(#[0-9]+) reviewed_at 이 미래 날짜\(([^)]*)\)$", r"\1 reviewed_at is a future date (\2)", (2,)),
     (r"^(#[0-9]+) 사람 확인 칸을 받지 않음\(", r"\1 review fields not accepted ("),
-    (r"\): 사람 확인 전으로 셈$", "): counted as not yet reviewed by a person"),
+    (r"\): 사람 확인 전으로 셈$", "): counted as still needing human review"),
     (r"reviewed_by 가 없거나 비었음\(사람 이름·계정을 reviewed_at 과 함께 적는다\)",
      "reviewed_by is missing or empty; write a person's name or account together with reviewed_at"),
     (r"reviewed_by 에 줄바꿈·제어 문자", "reviewed_by has a line break or control character"),
     (r"reviewed_at 없음\(reviewed_by 와 함께 적는다\)", "no reviewed_at; write it together with reviewed_by"),
     (r"reviewed_at 이 ISO 8601 날짜·시각이 아님: (.*?)(?=\)(?::|$))", r"reviewed_at is not an ISO 8601 date and time: \1", (1,)),
     (r"^(#[0-9]+) reviewed_digest 가 지금 항목과 다름\(확인 뒤 where·what·why·kind 가 바뀜\): 사람 확인 전으로 셈\. 지금 값 ",
-     r"\1 reviewed_digest does not match the entry (where, what, why or kind changed after the review): counted as not yet reviewed "
-     r"by a person. Current value "),
+     r"\1 reviewed_digest does not match the entry (where, what, why or kind changed after the review): counted as still needing "
+     r"human review. Current value "),
     (r"^(#[0-9]+) reviewed_at (\S+) 이 REVIEW_MAX_AGE_DAYS=" + N + r" 보다 오래됨: 사람 확인 전으로 셈$",
-     r"\1 reviewed_at \2 is older than REVIEW_MAX_AGE_DAYS=\3: counted as not yet reviewed by a person", (2,)),
+     r"\1 reviewed_at \2 is older than REVIEW_MAX_AGE_DAYS=\3: counted as still needing human review", (2,)),
     (r"^목록 맨 위 사람 확인 칸을 받지 않음\(", "the review fields at the top of the list are not accepted ("),
     (r"^목록 맨 위 사람 확인 칸에 reviewed_digest 가 없음\(어느 항목을 확인했는지 묶이지 않음\)",
      "the review fields at the top of the list have no reviewed_digest (not tied to the entries that were reviewed)"),
@@ -337,7 +339,7 @@ RULES = [
     (r"^목록 맨 위 reviewed_at (\S+) 이 REVIEW_MAX_AGE_DAYS=" + N + r" 보다 오래됨",
      r"reviewed_at \1 at the top of the list is older than REVIEW_MAX_AGE_DAYS=\2"),
     (r": 자기 칸이 없는 항목 " + N + r"건을 사람 확인 전으로 셈\. 지금 값 reviewed_digest=",
-     r": entries without their own review fields, counted as not yet reviewed by a person: \1. Current value reviewed_digest="),
+     r": entries without their own review fields, counted as still needing human review: \1. Current value reviewed_digest="),
     (r"^허용 무효 (#[0-9]+) \(where 없음\): ", r"allowlist entry invalid \1 (no where): "),
     (r"^허용 무효 (#[0-9]+) ", r"allowlist entry invalid \1 "),
     (r": 항목이 객체가 아님$", ": the entry is not an object"),
@@ -362,7 +364,7 @@ RULES = [
      ": outside the converted tree, so it allows nothing (counted as unused)"),
     (r"\. 원본에서는 고전 " + N + r"줄을 덮는다\(", lambda m: f". In the original it covers {_pl(m[1], 'classical line')} ("),
     (r"\): 이 목록을 원본 같은 다른 트리에 대면 그 줄을 가린다\. 사람 확인 전으로 센다",
-     "): put on another tree such as the original, this list hides those lines. Counted as not yet reviewed by a person"),
+     "): applied to another tree, such as the original, this list would hide those lines. Counted as still needing human review"),
     (r"\. 쓰지 않는 항목이면 목록에서 지운다\(REQUIRE_REVIEW=1 이면 실패\)$",
      ". Remove the entry from the list when it is not used (fails with REQUIRE_REVIEW=1)"),
     (r"^(#[0-9]+) kind exception 인데 (.*?) 칸이 없다\(남겨 둔 곳의 잔여 위험·보완통제·교체 계획, guide/allowlist\.md\)$",
@@ -566,18 +568,35 @@ def _apply(rx, repl, users, text, slots):
     return rx.sub(one, text)
 
 
+def _translate(text, slots):
+    for rx, repl, users in RULES:
+        text = _apply(rx, repl, users, text, slots)
+    return text
+
+
 def en(text, keep=()):
     """한국어 도구 글 → 영어. 도구 문구가 하나라도 남으면 None(부르는 쪽은 그 줄을 한국어로 찍는다). keep: keep_values() 결과."""
     if text is None:
         return None
     text = str(text)
+    # 몇몇 규칙은 글 길이의 제곱으로 느려진다. 트리에서 온 값이 아주 긴 줄은 옮기지 않고 한국어로 둔다
+    if len(text) > MAX_TEXT:
+        return None
     if OPEN in text or CLOSE in text:  # 자리표 글자가 든 이름(받은 소스의 파일 이름일 수 있다)은 자리표와 가를 수 없다
         return None
     masked, slots = _mask(text, keep)
-    for rx, repl, users in RULES:
-        masked = _apply(rx, repl, users, masked, slots)
+    kept = list(slots)
+    masked = _translate(masked, slots)
     if HANGUL.search(masked):
         return None
+    if kept:
+        # 가린 사용자 값이 그 자리에서 도구 문구로도 읽히면(가리지 않고 옮기면 그 값이 바뀌면) 사용자 값인지 도구 문구인지 가를 수
+        # 없다. 트리의 파일 이름이 도구 문구와 같은 글자일 때('TLS 서버·클라이언트 신호 0') 그 문구를 사용자 값으로 지켜 영어 줄에
+        # 도구 한국어가 섞이는 것을 막는다. 그런 줄은 통째로 한국어로 둔다
+        bare_slots = []
+        bare = _unmask(_translate(text, bare_slots), bare_slots)
+        if any(bare.count(v) < text.count(v) for v in kept):
+            return None
     return _unmask(masked, slots)
 
 

@@ -42,6 +42,7 @@ USAGE = """usage:
   pqproof --version | --help | --env               (--env prints the environment variables prove.sh reads)
 --lang en|ko with the judging commands (two trees, check, inventory, impl) picks the language of the screen output: Korean by
 default, English with --lang en or PQPROOF_LANG=en (--lang wins). The result folder is byte-identical in both languages.
+--lang only changes the screen of the judging commands (--verify and --version do not read it); sarif has its own --lang (default en).
 exit codes: 0 pass, 1 fail, 2 usage or input error, 3 undecided, 4 tool error, 5 pass with checks that need review
 (only with FAIL_ON_REVIEW=1). A skipped check is never counted as passed.
 --verify, sarif, impl, --env and --version need only Python; judging trees needs bash, grep, awk and OpenSSL (on Windows, use WSL)."""

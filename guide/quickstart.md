@@ -57,7 +57,7 @@ The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). Open
 
 ## When it fails
 
-The console ends with "다음 할 일" (what to do next, "next steps:" with `--lang en`): the full list of blocking locations in `tables/cbom-fixed.csv`, the classical lines left in `artifacts/residue-fixed.txt`, any weakened TLS setting in `artifacts/weakening.json`, and the allowlist example. Fix the code, or record a line that must stay in an allowlist ([allowlist.md](allowlist.md)). Undecided usually means a TLS server with no address to measure ([configuration.md](configuration.md#tls-targets)).
+The console ends with "다음 할 일" (what to do next, "next steps:" with `--lang en`): the full list of blocking locations in `tables/cbom-fixed.csv` (its columns are in Korean; with `--lang en` the console points to the same rows in `tables/cbom-fixed.cdx.json`, the occurrences with status=block), the classical lines left in `artifacts/residue-fixed.txt`, any weakened TLS setting in `artifacts/weakening.json`, and the allowlist example. Fix the code, or record a line that must stay in an allowlist ([allowlist.md](allowlist.md)). Undecided usually means a TLS server with no address to measure ([configuration.md](configuration.md#tls-targets)).
 
 ## Re-check the evidence
 
