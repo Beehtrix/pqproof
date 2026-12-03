@@ -1,6 +1,6 @@
 """화면 글 언어(--lang en|ko, PQPROOF_LANG, pqlite/console.py): 고르는 규칙과 우선순위, 사용자 값과 도구 문구 가르기, 옮기지 못한
 줄은 통째로 한국어, examples/·변이 사례·golden 증적의 영어 줄에 도구 한국어가 없는지, 언어가 결과 폴더를 바꾸지 않는지(같은 바이트·
-같은 receipt_id), 기본(한국어) 화면이 증적 글을 그대로 찍는지.
+같은 receipt_id), 기본(한국어) 화면이 언어 옵션 전 판과 같은지(tests/console_ko.py, tests/fixtures/console-ko.json).
 변이 사례의 도구 글은 tests/mutations/console-texts.json 에 모아 두었다(변이 시험 실행기가 사례마다 같은 검사를 살아 있는 증적으로도
 한다). 다시 모으기: run_mutations.py --work <폴더> --keep 뒤 python3 tests/test_console.py harvest <폴더>."""
 import contextlib
@@ -18,6 +18,8 @@ from unittest import mock
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
 sys.path.insert(0, str(PROOF / "src"))
+sys.path.insert(0, str(PROOF / "tests"))
+import console_ko  # noqa: E402
 import prove  # noqa: E402
 from pqlite import console as con  # noqa: E402
 from pqlite import impl  # noqa: E402
@@ -27,13 +29,28 @@ from pqproof import cli  # noqa: E402
 CLASSIC = str(PROOF / "examples" / "classic")
 PQC = str(PROOF / "examples" / "pqc")
 TEXTS = PROOF / "tests" / "mutations" / "console-texts.json"
+KO_SCREENS = PROOF / "tests" / "fixtures" / "console-ko.json"
 HAS_TOOLS = bool(shutil.which("bash") and prove.default_openssl())
 
 
-def tool_hangul(text, keep):
-    """사용자 값(keep)을 가린 뒤 남은 한글. 빈 글이면 그 줄에 도구 한국어가 없다."""
+def tool_hangul(text, keep, paths=()):
+    """사용자 값(keep)을 가리고 경로(paths: 저장소·임시 폴더, 한글 이름 폴더에 받았을 수 있다)를 지운 뒤 남은 한글.
+    빈 글이면 그 줄에 도구 한국어가 없다."""
+    for path in sorted({x for p in paths for x in (p, os.path.realpath(p))}, key=len, reverse=True):
+        text = text.replace(path, "")
     masked, _ = con._mask(text, keep)
     return "".join(con.HANGUL.findall(masked))
+
+
+def fixed_date(folder):
+    """시각을 고정해 찍는 date 대역을 folder 에 만들고 그 폴더를 돌려준다. residue.sh·cbom-scan.sh 가 결과 파일 머리에 벽시계 시각을
+    적어, 두 실행이 초 경계를 넘으면 언어와 상관없이 receipt_id 가 갈린다(규칙 묶음 파일이라 스크립트는 고치지 않는다)."""
+    real = shutil.which("date") or "/bin/date"
+    path = os.path.join(folder, "date")
+    with open(path, "w", encoding="utf-8") as f:  # BSD date 는 -r 초, GNU date 는 -d @초
+        f.write(f'#!/bin/sh\n"{real}" -u -r 1767225600 "$@" 2>/dev/null || exec "{real}" -u -d @1767225600 "$@"\n')
+    os.chmod(path, 0o755)
+    return folder
 
 
 class Choose(unittest.TestCase):
@@ -75,6 +92,14 @@ class Choose(unittest.TestCase):
                 self.assertEqual(prove.main(["--check", PQC]), 2)
         self.assertIn("--lang", err.getvalue())
 
+    def test_missing_value_in_pqproof(self):
+        with self.assertRaises(ValueError):
+            cli.split_lang(["check", "x", "--lang"])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(cli.main(["check", PQC, "--lang"]), 2)
+        self.assertIn("--lang needs en or ko", err.getvalue())
+
     @unittest.skipUnless(shutil.which("bash"), "bash 없음")
     def test_prove_sh_passes_lang(self):
         env = {k: v for k, v in os.environ.items() if k != "PQPROOF_LANG"}
@@ -92,6 +117,7 @@ class Choose(unittest.TestCase):
     def test_env_warnings_in_english(self):
         env = {"REQUIRE_REVEIW": "1", "PQPROOF_OUT": "x"}
         ko, en = prove.env_warnings(env), prove.env_warnings(env, "en")
+        self.assertEqual(ko, json.loads(KO_SCREENS.read_text(encoding="utf-8"))["env-warnings"].splitlines()[1:])
         self.assertEqual(len(ko), len(en))
         self.assertEqual([tool_hangul(w, ()) for w in en], ["", ""])
         self.assertIn("Did you mean REQUIRE_REVIEW?", en[1])
@@ -129,6 +155,136 @@ class UserValues(unittest.TestCase):
         c = {"id": "r-allow", "status": "na", "actual": "허용 목록 없음"}
         self.assertEqual(con.check_line(c, "ko"), "[r-allow] 해당 없음  허용 목록 없음")
         self.assertEqual(con.check_line(c, "en"), "[r-allow] not applicable  no allowlist")
+
+    def test_placeholder_characters_in_a_file_name(self):
+        # 자리표 테두리 글자(U+E000·U+E001)는 받은 소스의 파일 이름에 있을 수 있다: 오류도, 다른 경로를 찍는 일도 없이 한국어로 둔다
+        for name in ("src/a\ue0000\ue001.java", "src/a\ue0009\ue001.java", "src/\ue001x.java"):
+            act = f"막는 위치 2곳(원본 2): {name}:3, src/레거시/키.java:5 · 허용 0 · 주석·테스트 0 · 확인 0"
+            c = {"id": "a-cbom", "status": "fail", "actual": act}
+            self.assertIsNone(con.en(act, con.keep_values(["src/레거시/키.java", name])))
+            self.assertEqual(con.check_line(c, "en", con.keep_values(["src/레거시/키.java"])), "[a-cbom] 실패  " + act)
+
+    def test_free_text_fields_do_not_hide_tool_words(self):
+        # 허용 목록 why·what·reviewed_by 는 화면 줄에 나오지 않는다. '확인'·'검토 필요'·'해당 없음' 같은 값이 도구 문구를 가리면 안 된다
+        for why in ("확인", "검토 필요", "해당 없음", "테스트", "원본"):
+            r = {"allowlist": {"entries": [{"where": "src/한글/키.java:16", "why": why, "what": why, "reviewed_by": why, "kind": "legacy"}]},
+                 "checks": [{"id": "a-cbom", "status": "fail", "actual": "막는 위치 1곳(원본 13): src/한글/키.java:16 · 허용 0 · 주석·테스트 0 · "
+                             "확인 0 · 검토 필요 1(허용 목록의 쓰기 경로: src/한글/키.java:16)"},
+                            {"id": "c-expect", "status": "na", "actual": "해당 없음"},
+                            {"id": "r-allow", "status": "review", "actual": "허용 항목 1건 중 사람 확인 전 1건: #1 src/한글/키.java:16"}]}
+            keep = con.keep_values(con.receipt_values(r))
+            self.assertEqual(con.untranslated(r), [], why)
+            for c in r["checks"]:
+                line = con.check_line(c, "en", keep)
+                self.assertEqual(tool_hangul(line, keep), "", f"{why}: {line}")
+        self.assertEqual(con.keep_values(["확인", "원본 13", "검토 필요"]), [])
+        self.assertEqual(con.keep_values(["허용 목록 없음/a.py"]), ["허용 목록 없음/a.py"])
+
+    def test_user_values_inside_tool_phrases(self):
+        # 규칙이 사용자 값 자리로 받는 무리(경로·칸 이름·글롭)의 한글은 옮기지 않고 그대로 찍는다
+        cases = [
+            ("허용 무효 #3 없는/파일.java:3: 파일 없음: 없는/파일.java", ["없는/파일.java:3"],
+             "allowlist entry invalid #3 없는/파일.java:3: no such file: 없는/파일.java"),
+            ("#5 모르는 칸 메모, 비고 은 읽지 않는다(guide/allowlist.md)", [], "#5 unknown fields 메모, 비고 are not read (guide/allowlist.md)"),
+            ("목록 맨 위의 모르는 칸 설명 은 읽지 않는다(guide/allowlist.md)", [], "unknown top-level fields 설명 are not read (guide/allowlist.md)"),
+            ("#1 expires_at 이 YYYY-MM-DD 날짜가 아니다('내년'): 만료를 보지 않는다", [],
+             "#1 expires_at is not a YYYY-MM-DD date ('내년'): expiry is not checked"),
+            ("#2 kind '옛것' 은 정해 둔 낱말이 아니다(fallback, boundary)", [], "#2 kind '옛것' is not one of the known kinds (fallback, boundary)"),
+            ("/srv/앱/데이터 → 데이터/**", [], "/srv/앱/데이터 → 데이터/**"),
+            ("/srv/data: 앱 폴더(모름) 밖이라 뺄 것 없음", [], "/srv/data: outside the app folder (unknown), nothing to exclude"),
+            ("/srv/데이터: 앱 폴더(/srv/앱) 밖이라 뺄 것 없음", [], "/srv/데이터: outside the app folder (/srv/앱), nothing to exclude"),
+            ("EXCLUDE /srv/자료: 앱 폴더 밖이거나 앱 루트를 몰라 뺄 것 없음(상대 글롭으로 준다)", [],
+             "EXCLUDE /srv/자료: outside the app folder, or the app root is unknown, so nothing is excluded (give a relative glob)"),
+            ("허용 무효 #1 my dir/a.py:1-999: 범위 밖 줄: my dir/a.py:1-999 (파일 3줄)", [],
+             "allowlist entry invalid #1 my dir/a.py:1-999: lines out of range: my dir/a.py:1-999 (the file has 3 lines)"),
+            ("공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0 · 건너뛴 폴더 1곳에 코드 파일 2개(빌드 산출물·받아 둔 의존성·"
+             "가상 환경으로 보고 검사하지 않음, scan/skip-dirs): 프론트/node_modules/ 2개", [],
+             "common files 6/6 · original blocking locations 13 · original public-key code 17 · TLS targets measured 0 · 2 code files in 1 "
+             "skipped folder (read as build output, vendored dependencies or virtual environments and not scanned, scan/skip-dirs): "
+             "프론트/node_modules/ 2 files"),
+            ("smaug-t/modet 미판정: 문제지에 없는 문항 id 1개: 없는문항/한글#9 · haetae/mode2 미판정: 문제지에 없는 문항 id 1개: 없는문항/한글#9", [],
+             "smaug-t/modet undecided: item ids not on the question sheet 1: 없는문항/한글#9 · haetae/mode2 undecided: item ids not on the "
+             "question sheet 1: 없는문항/한글#9"),
+            ("PQ_VERIFY=/opt/검증/pq-verify 가 실행 파일이 아니다(pq-verify 를 돌리지 못함)", [],
+             "PQ_VERIFY=/opt/검증/pq-verify is not an executable file (pq-verify did not run)"),
+            ("키교환.so ML-KEM-768: pq-verify 2.19.0, VERIFIED, 검사 9/9, 범위 완전(KEM 필수 단계 9개 모두 돎)", [],
+             "키교환.so ML-KEM-768: pq-verify 2.19.0, VERIFIED, checks 9/9, full scope (all 9 required KEM stages ran)"),
+        ]
+        for ko, values, want in cases:
+            self.assertEqual(con.en(ko, con.keep_values(values)), want, ko)
+
+    def test_oversize_entry_is_parsed(self):
+        # inputs.*.oversize 는 '경로 (N바이트)' 꼴이다: 경로만 사용자 값이고 '바이트' 는 도구 낱말이다
+        r = {"inputs": {"fixed": {"oversize": ["src/큰파일.java (2,000,000바이트)"]}}}
+        act = ("공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0 · 크기 한도(1,048,576바이트)를 넘어 scan.py·약화·허용 검사가 "
+               "건너뛴 코드·설정 파일 1개(cbom-scan.sh·residue.sh 는 읽음, MAX_FILE_MIB 로 한도를 올린다): src/큰파일.java (2,000,000바이트)")
+        out = con.en(act, con.keep_values(con.receipt_values(r)))
+        self.assertTrue(out.endswith(": src/큰파일.java (2,000,000 bytes)"), out)
+
+    def test_tls_probe_version_unknown(self):
+        from pqlite import tlsprobe
+        self.assertIn("the tls_probe binary is version unknown and this tool needs", con.en(tlsprobe.version_problem(None)))
+
+    def test_english_polish(self):
+        self.assertEqual(con.en("#1 a.py:3: 1일 뒤(2026-12-04) 만료"), "#1 a.py:3: expires in 1 day (2026-12-04)")
+        self.assertEqual(con.en("#1 a.py:3: 0일 뒤(2026-12-04) 만료"), "#1 a.py:3: expires today (2026-12-04)")
+        self.assertEqual(con.en("aimer/192f 미판정: 레코드 1건뿐(100건 필요). 있는 1건은 3.0 와 일치"),
+                         "aimer/192f undecided: only 1 record (100 needed); it matches 3.0")
+        self.assertIn("PQC below category 3: 0", con.en("공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0"))
+
+
+class ImplTexts(unittest.TestCase):
+    """구현 검증 actual 의 갈래(pqlite/impl.py 의 답안·.rsp·보고서 오류, 자기 점검)를 영어로 다 옮기는지. 변이 사례에 없는 갈래다."""
+    TEXTS = [
+        "답안 JSON 을 읽을 수 없다: 답안: JSON 이 아니다(문법 오류. 위치는 python3 -m json.tool 로 본다)",
+        "답안 JSON 을 읽을 수 없다: 답안: UTF-8 BOM 으로 시작한다",
+        "답안 JSON 을 읽을 수 없다: 답안: UTF-8 이 아니다(위치 12)",
+        "답안 JSON 을 읽을 수 없다: 답안: 키 'answers' 가 두 번 있다",
+        "답안 JSON 을 읽을 수 없다: 답안: NaN 는 JSON 숫자가 아니다",
+        "답안 JSON 을 읽을 수 없다: 답안: 숫자가 5,000자로 상한 4300자를 넘는다",
+        "답안 JSON 을 읽을 수 없다: 답안: 값이 너무 깊게 겹쳐 있다(파이썬 재귀 한도)",
+        "implementation 은 500자 이하 글이거나 null 이어야 한다",
+        "implementation 에 인쇄할 수 없는 글자(줄바꿈·제어 문자·양방향 제어)가 있다",
+        "답 smaug-t/modet@1.1.1#0:decaps: 객체가 아니다",
+        "답 smaug-t/modet@1.1.1#0:decaps: ok 는 true 나 false 여야 한다",
+        "답 smaug-t/modet@1.1.1#0:decaps: ss 가 짝수 자리 16진수가 아니다",
+        "답 smaug-t/modet@1.1.1#0:decaps: 모르는 칸 '메모'",
+        "답안에 모르는 칸이 있다: 메모, note 외 3개",
+        "모르는 파라미터 '없는판', x 외 2개(문제지는 pqproof impl prompt 가 낸 정식 이름을 쓴다)",
+        "haetae/mode2 검토 필요: 1.2.0 와 옛 판 1.1.2 모두 일치: 이 답안으로는 판을 가를 수 없다(derand 문항 결과를 함께 내거나 .rsp 를 낸다)",
+        "smaug-t/mode1 실패: 맞는 판 없음(1.2.0 100/100, 1.1.1 0/100), 첫 불일치 1.2.0: 레코드 101건(참조 100건)",
+        ".rsp 를 읽을 수 없다: 7행: 레코드가 상한 10,000건을 넘는다(참조 KAT 는 100건)",
+        ".rsp 를 읽을 수 없다: 3행: count 는 10진 정수여야 한다: 'x1'",
+        ".rsp 를 읽을 수 없다: 3행: pk 가 16진수가 아니다: 'zz'",
+        ".rsp 를 읽을 수 없다: 3행: pk 의 16진수 자릿수가 홀수다(3자)",
+        ".rsp 를 읽을 수 없다: 3행: count 가 30자리로 상한 20자리를 넘는다",
+        ".rsp 를 읽을 수 없다: 3행: 키 이름이 아니다: '1x'",
+        ".rsp 에 ASCII 밖의 글자가 있다",
+        "자기 점검 실패: smaug-t/modet: 받아 줄 판 1.2.0 의 정답 답안이 통과하지 않았다(실패: 맞는 판 없음(1.2.0 문항 9/10))",
+        "자기 점검 실패: smaug-t/modet: 한 바이트 바꾼 답안이 실패하지 않았다(통과: 1.2.0 일치(문항 10/10))",
+        "lib.so ML-KEM-768: pq-verify 2.19.0, VERIFIED 지만 검사 범위가 완전하지 않다(돌지 않은 KEM 필수 단계: edgeEk, edgeDk), 검사 7/7",
+        "pq-verify 보고서: JSON 이 아니다(문법 오류. 위치는 python3 -m json.tool 로 본다)",
+    ]
+
+    USER = ["메모", "없는판"]  # 위 글에 든 사용자 값(답안의 칸 이름·파라미터 이름)
+
+    def test_impl_texts(self):
+        for ko in self.TEXTS:
+            out = con.en(ko)
+            self.assertIsNotNone(out, ko)
+            self.assertEqual(tool_hangul(out, con.keep_values(self.USER)), "", out)
+
+    def test_versions_line_with_a_record_count(self):
+        # impl.match_rsp_digests 가 레코드 수가 참조와 다를 때 적는 '레코드 N건(참조 M건)' 도 영어 줄에서 옮긴다
+        res = {"param": "smaug-t/mode1", "versions": [
+            {"version": "1.2.0", "accepted": True, "records": "100/100", "ok": 100, "checked": 101, "first_mismatch": "레코드 101건(참조 100건)"},
+            {"version": "1.1.1", "accepted": False, "records": "0/100", "ok": 0, "checked": 100, "first_mismatch": "count 0 pk"}]}
+        self.assertEqual(prove.impl_versions_line(res, "en"),
+                         "  smaug-t/mode1: 1.2.0 (accepted) 100/100 first mismatch records 101 (reference 100) · 1.1.1 0/100 first mismatch count 0 pk")
+        self.assertEqual(prove.impl_versions_line(res, "ko"),
+                         "  smaug-t/mode1: 1.2.0(받아 줌) 100/100 첫 불일치 레코드 101건(참조 100건) · 1.1.1 0/100 첫 불일치 count 0 pk")
+        res["versions"][1]["first_mismatch"] = "처음 보는 문구"
+        self.assertEqual(prove.impl_versions_line(res, "en"), prove.impl_versions_line(res, "ko"))
 
 
 class Coverage(unittest.TestCase):
@@ -184,7 +340,7 @@ class Runs(unittest.TestCase):
             with self.subTest(orig=os.path.basename(orig), fixed=os.path.basename(fixed), mode=mode):
                 r, _, text = self.screen(orig, fixed, {"PQPROOF_LANG": "en"}, mode)
                 self.assertEqual(r["verdict"], verdict)
-                self.assertEqual(tool_hangul(text, ()), "", text)
+                self.assertEqual(tool_hangul(text, (), (str(PROOF), self.tmp)), "", text)
                 self.assertIn(f"VERDICT={verdict.upper()}", text)
                 self.assertRegex(text, r"\nchecks 8: pass [0-9]")
                 for c in r["checks"]:
@@ -194,21 +350,24 @@ class Runs(unittest.TestCase):
         r, _, text = self.screen(CLASSIC, CLASSIC, {})
         for c in r["checks"]:
             self.assertIn(f"\n[{c['id']}] {rc.STATUS_KO[c['status']]}  {c['actual']}\n", text)
-        self.assertIn("pqproof: 설정: EXPECT=kem,sig", text)
-        self.assertIn("\n다음 할 일:\n", text)
-        _, _, text_ko = self.screen(CLASSIC, CLASSIC, {"PQPROOF_LANG": "ko"})
 
-        def steady(t):
-            """실행마다 다른 줄(시각·걸린 시간·출력 폴더·receipt_id)을 뺀 화면."""
-            return [x for x in t.splitlines()
-                    if not x.startswith(("== PQ-Proof", "VERDICT=", "pqproof: [", "pqproof: 설정", "출력:", "  다시 확인:"))]
-        self.assertEqual(steady(text), steady(text_ko))
+    def test_korean_screens_match_the_version_before_the_option(self):
+        # 언어 옵션 전 판으로 찍은 한국어 화면(tests/fixtures/console-ko.json)과 줄 단위로 같다. 사용자 환경의 PQPROOF_LANG 은 보지 않는다
+        want = json.loads(KO_SCREENS.read_text(encoding="utf-8"))
+        with mock.patch.dict(os.environ, {"PQPROOF_LANG": "en"}):
+            os.environ.pop("PQPROOF_ENTRY", None)
+            got = console_ko.screens(prove, str(PROOF), tempfile.mkdtemp(dir=self.tmp), self.cache)
+        self.assertEqual(sorted(got), sorted(want))
+        for name in want:
+            self.assertEqual(got[name].splitlines(), want[name].splitlines(), name)
 
     def test_result_folder_is_the_same_in_both_languages(self):
         base = tempfile.mkdtemp(dir=self.tmp)
         out = os.path.join(base, "out")
         recs = {}
-        with mock.patch.object(prove, "now", return_value=1767225600.0):
+        stub = fixed_date(tempfile.mkdtemp(dir=self.tmp))
+        with mock.patch.object(prove, "now", return_value=1767225600.0), \
+                mock.patch.dict(os.environ, {"PATH": stub + os.pathsep + os.environ.get("PATH", "")}):
             for lang in ("ko", "en"):
                 recs[lang], _, _ = self.screen(CLASSIC, PQC, {"PQPROOF_LANG": lang}, out=out)
                 os.rename(out, os.path.join(base, lang))
@@ -228,7 +387,24 @@ class Runs(unittest.TestCase):
         with contextlib.redirect_stdout(o):
             prove.inventory(CLASSIC, prove.Params({"PQPROOF_LANG": "en"}), os.path.join(tempfile.mkdtemp(dir=self.tmp), "inv"))
         self.assertIn("inventory (not a verdict)", o.getvalue())
-        self.assertEqual(tool_hangul(o.getvalue(), ()), "")
+        self.assertEqual(tool_hangul(o.getvalue(), (), (str(PROOF), self.tmp)), "")
+
+    @unittest.skipUnless(shutil.which("bash"), "bash 없음")
+    def test_sarif_lang_before_the_command(self):
+        # prove.sh 와 pqproof 모두 sarif 앞에 둔 --lang 을 sarif 에 넘긴다(같은 명령이 입구에 따라 다른 파일을 내지 않게)
+        base = tempfile.mkdtemp(dir=self.tmp)
+        out = os.path.join(base, "out")
+        self.screen(CLASSIC, CLASSIC, {}, out=out)
+        env = {k: v for k, v in os.environ.items() if k != "PQPROOF_LANG"}
+        files = {}
+        for name, args in (("before", ["--lang", "ko", "sarif", out]), ("after", ["sarif", out, "--lang", "ko"]),
+                           ("default", ["sarif", out])):
+            dst = os.path.join(base, name + ".sarif")
+            r = subprocess.run(["bash", str(PROOF / "prove.sh")] + args + ["-o", dst], capture_output=True, text=True, env=env, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            files[name] = pathlib.Path(dst).read_bytes()
+        self.assertEqual(files["before"], files["after"])
+        self.assertNotEqual(files["before"], files["default"])
 
 
 class Impl(unittest.TestCase):
@@ -242,9 +418,10 @@ class Impl(unittest.TestCase):
             r, code, lines = prove.impl_judge(ans, [], prove.Params({"PQPROOF_LANG": "en"}, mode="impl"), os.path.join(d, "en"),
                                               quiet=True)
             _, _, lines_ko = prove.impl_judge(ans, [], prove.Params({}, mode="impl"), os.path.join(d, "ko"), quiet=True)
+            paths = (str(PROOF), d)
         text = "\n".join(lines)
         self.assertEqual(code, 0)
-        self.assertEqual(tool_hangul(text, ()), "", text)
+        self.assertEqual(tool_hangul(text, (), paths), "", text)
         self.assertIn("haetae/mode2 version sources (scan/kat-kpqc.json): matched 1.1.2", text)
         self.assertIn("[i-kpqc] needs review  ", text)
         self.assertIn("[i-kpqc] 검토 필요  ", "\n".join(lines_ko))
@@ -273,5 +450,10 @@ def harvest(work):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["harvest"] and len(sys.argv) == 3:
         harvest(sys.argv[2])
+    elif sys.argv[1:] == ["ko-screens"]:
+        with tempfile.TemporaryDirectory() as tmp:
+            KO_SCREENS.write_text(json.dumps(console_ko.screens(prove, str(PROOF), tmp), ensure_ascii=False, indent=1, sort_keys=True) + "\n",
+                                  encoding="utf-8")
+        print(f"-> {KO_SCREENS}")
     else:
         unittest.main()

@@ -214,10 +214,13 @@ def build_probe(root):
 
 
 def split_lang(argv):
-    """'--lang X'·'--lang=X' 를 떼어 (넘길 인자, 나머지). 값 검사는 prove.py 가 한다(빠진 값도 그쪽이 사용법 오류로 끝낸다)."""
+    """'--lang X'·'--lang=X' 를 떼어 (넘길 인자, 나머지). 값 검사는 prove.py·sarif.py 가 한다. 값이 빠지면 ValueError(뒤 인자를 값으로
+    먹어 엉뚱한 사용법 오류가 나지 않게)."""
     opt, rest, i = [], [], 0
     while i < len(argv):
         if argv[i] == "--lang":
+            if i + 1 >= len(argv):
+                raise ValueError("--lang 뒤에 en 또는 ko 를 준다 (--lang needs en or ko)")
             opt, i = argv[i:i + 2], i + 2
             continue
         if argv[i].startswith("--lang="):
@@ -232,7 +235,11 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     lang = []
     if argv[:1] != ["sarif"]:  # sarif 의 --lang 은 SARIF 글의 언어라 그대로 둔다
-        lang, argv = split_lang(argv)
+        try:
+            lang, argv = split_lang(argv)
+        except ValueError as e:
+            print(f"pqproof: {e}", file=sys.stderr)
+            return 2
     first = argv[0] if argv else ""
     if first in ("-h", "--help", ""):
         print(USAGE)

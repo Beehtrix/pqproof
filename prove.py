@@ -1138,7 +1138,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
              tool("test-paths.ere", scanmod.TEST_PATHS_FILE), tool("skip-dirs", skipdirs.SKIP_FILE),
              tool("profiles", rules.PROFILES_FILE), tool("kat-kpqc", impl.KAT_FILE), tool("kat-excerpts", os.path.join(HERE, "scan", "kat"))]
     pyfiles = ["prove.py", "prove.sh", "pqlite/scan.py", "pqlite/verify.py", "pqlite/tlsprobe.py", "pqlite/receipt.py",
-               "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py"]
+               "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py",
+               "pqlite/console.py"]
     tools += [tool(p, os.path.join(HERE, p)) for p in pyfiles]
     if probe:
         tools.append(probe)
@@ -1212,7 +1213,9 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
 
     # 영어 화면: 트리 경로·링크 대상·허용 목록 칸 같은 사용자 값은 옮기지 않는다(pqlite/console.py 머리 주석)
     keep = con.keep_values(con.receipt_values(r) + [x[0] for x in files_o + files_f]
-                           + [x[1][len("symlink:"):] for x in files_o + files_f if x[1].startswith("symlink:")]) if E else ()
+                           + [x[1][len("symlink:"):] for x in files_o + files_f if x[1].startswith("symlink:")]
+                           + [x[k] for e in (extra_o, extra_f) for x in e["links"] for k in ("path", "target")]
+                           + [x["path"] for e in (extra_o, extra_f) for x in e["skipped_output"]]) if E else ()
 
     def tree_line(label, i):
         return (T(f"{label}: {i['path']} ({i['kind']}, 파일 {i['files']}, 트리 {i['tree_sha256'][:16]}",
@@ -1367,7 +1370,7 @@ def inventory(tree, params, out=None, quiet=False):
               + ("" if ok else " · cbom-scan failed"))
         if fams:
             print("public-key code (9 families): " + " · ".join(f"{k} {v['code']}" for k, v in fams.items() if v["code"])
-                  + f" (total {summary['classic_code_lines']}) · PQC below security level 3 {summary['weak_pqc']}")
+                  + f" (total {summary['classic_code_lines']}) · PQC below category 3: {summary['weak_pqc']}")
             print("PQC name lines: " + " · ".join(f"{k} {v}" for k, v in (summary["expect"] or {}).items()))
         print(f"TLS server signals {len(sig[0])} · client signals {len(sig[1])} · ruleset {summary['ruleset_version']}")
         print(f"output: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
@@ -1399,7 +1402,7 @@ IMPL_SAYS = ("참조판 KAT 와 일치하는지 본 것이다. 표준 준수 시
              "실행하지 않았다(답안은 사용자 하네스가 만들었다).")
 PQV_SAYS = ("NIST 구현 감사는 사용자가 켠 바깥 도구 pq-verify 가 대상 라이브러리를 불러 실행했고, PQ-Proof 는 그 보고서와 종료 코드만 "
             "읽었다. pq-verify 는 샌드박스가 아니다: 믿지 못할 라이브러리는 컨테이너나 VM 안에서 돌린다.")
-IMPL_SAYS_EN = ("This is a match with the reference KAT. It is not a conformance test or a certification (not KCMVP), and PQ-Proof did "
+IMPL_SAYS_EN = ("This checks the answers against the reference KAT. It is not a conformance test or a certification (not KCMVP), and PQ-Proof did "
                 "not build or run the implementation (your harness wrote the answers).")
 PQV_SAYS_EN = ("The NIST implementation audit was run by pq-verify, an external tool you turned on, which loaded and ran the library; "
                "PQ-Proof read only its report and exit code. pq-verify is not a sandbox: audit untrusted libraries in a container or VM.")
@@ -1750,7 +1753,8 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
         prompt = impl.emit_prompt(key)
         pf, ps = art.add("artifacts/impl/prompt.json", impl.dumps(prompt))
         prompt_rec = {"file": pf, "file_sha256": ps, "prompt_sha256": prompt["prompt_sha256"], "items": len(prompt["items"])}
-    tools = rule_tools() + [tool(p, os.path.join(HERE, p)) for p in ("prove.py", "prove.sh", "pqlite/receipt.py", "pqlite/version.py")]
+    tools = rule_tools() + [tool(p, os.path.join(HERE, p)) for p in ("prove.py", "prove.sh", "pqlite/receipt.py", "pqlite/version.py",
+                                                                     "pqlite/console.py")]
     tools.append({"name": "python", "path": sys.executable, "sha256": None, "version": sys.version.split()[0]})
     if pqv_tool:  # 실행 파일을 찾았을 때만(없는 도구를 쓴 것처럼 적지 않는다)
         tools.append(pqv_tool)
@@ -1795,7 +1799,7 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
         return en if E else ko
     keep = con.keep_values(con.receipt_values(r)) if E else ()
     what = T(" · ".join(x for x, on in (("KpqC KAT 대조", inp), ("pq-verify 감사", nist)) if on),
-             " and ".join(x for x, on in (("KpqC KAT", inp), ("pq-verify audit", nist)) if on))
+             " and ".join(x for x, on in (("KpqC KAT comparison", inp), ("pq-verify audit", nist)) if on))
     lines = [T(f"== PQ-Proof {ver.tool_version()} 구현 검증({what})  ({time.strftime('%Y-%m-%d %H:%M:%S %Z')})  [{platform.machine()}]",
                f"== PQ-Proof {ver.tool_version()} implementation check ({what})  ({time.strftime('%Y-%m-%d %H:%M:%S %Z')})  "
                f"[{platform.machine()}]")]
@@ -1822,13 +1826,7 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
                        + (f" · report {nist['report']}" if nist["report"] else " · no report")))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
-    for res in results:
-        lines.append(f"  {res['param']}: " + " · ".join(
-            f"{v['version']}{T('(받아 줌)', ' (accepted)') if v['accepted'] else ''} "
-            + (v["records"] if v["records"] is not None else (f"{v['ok']}/{v['checked']}" if v["checked"] else T("발췌 없음", "no excerpt")))
-            + (T(" 첫 불일치 ", " first mismatch ") + f"{v['first_mismatch']}"
-               if v["first_mismatch"] and not (v["checked"] and v["ok"] == v["checked"]) else "")
-            for v in res["versions"]))
+    lines += [impl_versions_line(res, params.lang, keep) for res in results]
     lines += impl_review_sources(m, key, results, accept, params.profile, params.lang)
     if inp:
         ko = "자기 점검: " + ("통과(정답 답안 통과, 한 바이트 바꾼 답안 실패)" if control is None and not problem
@@ -1874,6 +1872,25 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
     return r, code, lines
 
 
+def impl_versions_line(res, lang="ko", keep=()):
+    """파라미터 하나의 판별 결과 줄. 첫 불일치 글(impl.match_* 가 쓴 한국어)을 영어로 다 옮기지 못하면 줄 전체를 한국어로 찍는다."""
+    def one(v, en):
+        mis = v["first_mismatch"] if v["first_mismatch"] and not (v["checked"] and v["ok"] == v["checked"]) else None
+        if en and mis:
+            mis = con.en(mis, keep)
+            if mis is None:
+                return None
+        count = v["records"] if v["records"] is not None else (f"{v['ok']}/{v['checked']}" if v["checked"] else
+                                                              ("no excerpt" if en else "발췌 없음"))
+        return (f"{v['version']}{(' (accepted)' if en else '(받아 줌)') if v['accepted'] else ''} {count}"
+                + (f"{' first mismatch ' if en else ' 첫 불일치 '}{mis}" if mis else ""))
+    ko = f"  {res['param']}: " + " · ".join(one(v, False) for v in res["versions"])
+    if lang != "en":
+        return ko
+    parts = [one(v, True) for v in res["versions"]]
+    return con.line(ko, None if None in parts else f"  {res['param']}: " + " · ".join(parts))
+
+
 def impl_main(argv, lang=None):
     """--impl prompt|judge. 종료: 0 통과(prompt 는 씀) · 1 실패 · 2 사용법 · 3 미판정 · 4 도구 데이터 오류 · 5 FAIL_ON_REVIEW."""
     cmd, path, names, out, pqv = impl_args(argv)
@@ -1903,7 +1920,8 @@ def next_steps(r, fixed_items, out, lang="ko"):
         nblock = len({it["loc"] for it in fixed_items if it["status"] == "block"})
         if st.get("a-cbom") == "fail":
             lines.append(T(f"  막는 위치 전체 {nblock}곳: tables/cbom-fixed.csv ('판정'이 막음인 행), 요약은 tables/report.md",
-                           f"  blocking locations, all {nblock}: tables/cbom-fixed.csv (the blocking rows), summary in tables/report.md"))
+                           f"  blocking locations, all {nblock}: the occurrences with status=block in tables/cbom-fixed.cdx.json "
+                           "(the same rows as in the Korean tables/cbom-fixed.csv), summary in tables/report.md"))
         if st.get("c-classic") == "fail":
             lines.append(T("  남은 고전 줄 전체: artifacts/residue-fixed.txt 의 LEFT 줄(규칙마다)",
                            "  all remaining classical lines: the LEFT lines in artifacts/residue-fixed.txt (per rule)"))
@@ -1946,8 +1964,8 @@ def next_steps(r, fixed_items, out, lang="ko"):
                            "at the top of the list). Delete unused entries. Guide " + doc_url("guide/allowlist.md")))
         if "a-cbom" in rev or "c-classic" in rev:
             lines.append(T("  a-cbom·c-classic: tables/cbom-fixed.csv 에서 '판정'이 검토 필요인 행(허용 범위 쓰기 경로, 복합 서명 등)",
-                           "  a-cbom and c-classic: the needs-review rows in tables/cbom-fixed.csv (write paths in an allowed scope, "
-                           "composite signatures and so on)"))
+                           "  a-cbom and c-classic: the occurrences with status=review in tables/cbom-fixed.cdx.json (write paths in an "
+                           "allowed scope, composite signatures and so on)"))
         if "r-review" in rev:
             lines.append(T("  r-review: 지워진 검증 호출은 위 [r-review] 줄과 artifacts/weakening.json 의 review",
                            "  r-review: the removed verification calls are in the [r-review] line above and in review in "
@@ -2306,11 +2324,12 @@ def warn_env(lang):
 
 
 def main(argv):
-    if argv[:1] == ["--selftest"]:
-        return selftest(base=os.environ.get("SELFTEST_DIR") or None, keep=os.environ.get("KEEP") == "1")
-    # --lang en|ko: 판정 명령(쌍·--check·--inventory·--impl)의 화면 글 언어. 어디에 두어도 떼어 내고 나머지 인자를 그대로 읽는다
+    # --lang en|ko: 판정 명령(쌍·--check·--inventory·--impl)의 화면 글 언어. 어디에 두어도 떼어 내고 나머지 인자를 그대로 읽는다.
+    # 셀프 시험은 화면 언어를 쓰지 않아 값을 보지 않는다(prove.sh --selftest 도 --lang 을 떼고 부른다)
     try:
         cli_lang, argv = con.split_arg(argv)
+        if argv[:1] == ["--selftest"]:
+            return selftest(base=os.environ.get("SELFTEST_DIR") or None, keep=os.environ.get("KEEP") == "1")
         lang = con.choose(cli_lang, os.environ.get("PQPROOF_LANG"))
     except con.LangError as e:
         print(f"{entry_name()}: {e}", file=sys.stderr)

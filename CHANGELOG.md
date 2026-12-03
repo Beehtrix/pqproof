@@ -19,8 +19,8 @@ Tool unreleased (a new option, so the next release is MINOR: 0.12.0), ruleset 11
 ### Added
 
 - `--lang en|ko` and `PQPROOF_LANG=en|ko` for the judging commands (two trees, `check`, `inventory`, `impl`, through `pqproof` and `bash prove.sh`): the settings line, the progress lines, the check lines, the summary and the next steps are printed in English with `en`. Korean stays the default, and its output is unchanged. `--lang` wins over the variable; any other value is a usage error (exit 2).
-- The check text in `receipt.json` (`actual`) stays Korean. The English screen builds it from a fixed phrase table in `pqlite/console.py`, which is not part of the ruleset. Paths and allowlist values are kept as they are, Hangul included, and a line with a phrase the table does not know is printed in Korean as a whole, so one line never mixes the two languages.
-- The mutation suite checks for each case that the English screen can put every tool phrase of its evidence in English (`tests/mutations/run_mutations.py`), and `tests/test_console.py` checks the examples, the mutation case texts and the golden evidence, and that both languages write the same folder.
+- The check text in `receipt.json` (`actual`) stays Korean. The English screen builds it from a fixed phrase table in `pqlite/console.py`, which is not part of the ruleset; like the other modules the judging process loads, it is listed in `tools[]` with its hash. Paths, allowlist locations, field names and other values you gave are kept as they are, Hangul included, and a line with a phrase the table does not know is printed in Korean as a whole, so one line never mixes the two languages.
+- The mutation suite checks for each case that the English screen can put every tool phrase of its evidence in English (`tests/mutations/run_mutations.py`), and `tests/test_console.py` checks the examples, the mutation case texts and the golden evidence, that both languages write the same folder, and that the Korean screen still matches the one recorded before this option (`tests/fixtures/console-ko.json`).
 
 ## [0.11.0] - 2026-12-02
 

@@ -13,8 +13,9 @@
 #   bash prove.sh --unit [이름]        단위 시험(tests/, 표준 라이브러리 unittest). 'n 통과 · m 건너뜀 · k 실패'로 센다
 #   bash prove.sh sarif <출력 폴더> [-o 파일] [--uri-prefix 경로/]   검증 증적을 SARIF 2.1.0 으로(GitHub code scanning)
 #   bash prove.sh --version            도구 버전, 규칙 묶음 이름, 증적 형식(버전은 src/pqproof/__init__.py 한 곳)
-#   --lang en | ko                     판정 명령(두 트리·--check·--inventory·--impl)의 화면 글 언어. 기본 ko(PQPROOF_LANG 보다 이긴다).
-#                          화면 글만 바뀐다: 결과 폴더(receipt.json·receipt_id 포함)는 언어와 상관없이 같은 바이트다
+#   --lang en | ko                     판정 명령(두 트리·--check·--inventory·--impl)의 화면 글 언어. 기본 ko. 이 옵션이 PQPROOF_LANG 보다
+#                          이긴다. 화면 글만 바뀐다: 결과 폴더(receipt.json·receipt_id 포함)는 언어와 상관없이 같은 바이트다.
+#                          sarif 에서는 SARIF 글의 언어다(sarif 앞뒤 어디에 두어도 된다). --verify·--unit·--selftest·--version 은 읽지 않는다
 # 건너뛴 시험은 통과로 세지 않는다. STRICT=1 이면 --unit·--selftest 에서 건너뛴 것이 하나라도 있을 때 실패(종료 1)로 끝난다(CI 가 쓴다)
 # 환경 변수(모두 선택):
 #   OUT=<출력 폴더>        기본: 원본이 <W>/orig 이고 <W>/evidence 가 있으면 <W>/evidence/proof-YYYYMMDD-HHMMSS, 아니면
@@ -64,7 +65,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=${PYTHON:-python3}
 command -v "$PY" >/dev/null || { echo "prove.sh: python3 없음" >&2; exit 2; }
-# --lang 은 어디에 두어도 되게 먼저 떼어 prove.py 에 넘긴다(값 검사는 prove.py). sarif 는 자기 --lang(SARIF 글 언어)이 있어 건드리지 않는다
+# --lang 은 어디에 두어도 되게 먼저 떼어 prove.py 에 넘긴다(값 검사는 prove.py). sarif 뒤의 인자는 sarif.py 가 읽는다(자기 --lang 이
+# SARIF 글 언어다). sarif 앞에 둔 --lang 도 sarif.py 에 넘겨 pqproof(src/pqproof/cli.py)와 같은 파일을 낸다
 LANGOPT=()
 if [ "${1:-}" != sarif ]; then
   ARGS=()
@@ -88,7 +90,7 @@ case "${1:-}" in
   --impl) shift; exec "$PY" -I -B "$HERE/prove.py" ${LANGOPT[@]+"${LANGOPT[@]}"} --impl "$@";;
   --version|-V) exec "$PY" -I -B "$HERE/pqlite/version.py";;
   sarif) shift
-    for s in "$HERE/src/pqproof/sarif.py" "$HERE/../sarif.py"; do [ -f "$s" ] && exec "$PY" -I -B "$s" "$@"; done
+    for s in "$HERE/src/pqproof/sarif.py" "$HERE/../sarif.py"; do [ -f "$s" ] && exec "$PY" -I -B "$s" "$@" ${LANGOPT[@]+"${LANGOPT[@]}"}; done
     echo "prove.sh: sarif.py 없음(src/pqproof/sarif.py)" >&2; exit 2;;
   -h|--help|"") awk 'NR>1 && /^#/ {print; next} NR>1 {exit}' "$0"; exit 2;;
 esac
