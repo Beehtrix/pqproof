@@ -39,6 +39,10 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 - SLH-DSA names are judged by their parameter set when read only from an OID (OpenSSL before 3.5, LibreSSL) and when written with a dot (`slhdsa.SHA2_192s`), ruleset 11. The OID part was an outside contribution (#34, carried in #43).
 
+## 0.12.0
+
+- The console prints in English with `--lang en` or `PQPROOF_LANG=en`: settings, progress, check lines, summary and next steps. Korean stays the default, and the result folder is the same in both languages.
+
 ## When the KISA PQC migration guide is published
 
 KISA's plan to publish a PQC migration guide in 2026 was [reported in January 2026](https://byline.network/2026/01/28-578/). It is not out yet, so nothing here assumes what it will say. The draft PQC migration guidebook for national and public institutions from NIS and NSR (posted 2026-11-16) is already mapped, and that table follows its final version. When it is published:
