@@ -2203,13 +2203,14 @@ def selftest(base=None, keep=False):
     # REQUIRE_REVIEW=1 이면 실패다. 안 쓰인 항목을 지운 목록(여기서는 빈 목록)이면 막는 위치가 다시 나온다
     lst = os.path.join(tmp, "s8-allow.json")
     spit(lst, json.dumps([{"where": "src/main/java/demo/sealer/Sealer.java:1-52", "why": "전환 전 기록 열람", "kind": "fallback"},
-                          {"where": "tools/sign_manifest.py:1-44", "why": "옛 서명 보관 내보내기", "kind": "kept"}], ensure_ascii=False))
+                          {"where": "tools/sign_manifest.py:1-44", "why": "옛 서명 보관 내보내기", "kind": "kept"},
+                          {"where": "tools/seal_key.go:1-56", "why": "전환 전 데이터 키 열람", "kind": "fallback"}], ensure_ascii=False))
     r, code, lines = run(classic, pqc, P(ALLOW=lst), os.path.join(tmp, "s8a"), cache, quiet=True)
     a, ra = r["allowlist"], next(c for c in r["checks"] if c["id"] == "r-allow")
-    ok("S8a 고친 판에서 안 쓰인 항목 2 → 판정 통과 그대로, r-allow 검토 필요, 원본에서 덮는 줄 기록",
-       (r["verdict"], code, ra["status"], a["unused"]) == ("pass", 0, "review", 2) and a["unused_orig_lines"] > 0
+    ok("S8a 고친 판에서 안 쓰인 항목 3 → 판정 통과 그대로, r-allow 검토 필요, 원본에서 덮는 줄 기록",
+       (r["verdict"], code, ra["status"], a["unused"]) == ("pass", 0, "review", 3) and a["unused_orig_lines"] > 0
        and all(e["lines_fixed"] == 0 and e["lines_orig"] > 0 for e in a["entries"])
-       and any(x.startswith("VERDICT=PASS (2 allowlist entries unused in the fixed tree)") for x in lines),
+       and any(x.startswith("VERDICT=PASS (3 allowlist entries unused in the fixed tree)") for x in lines),
        json.dumps([ra, a["unused"], a.get("unused_orig_lines")], ensure_ascii=False)[:400])
     r, code, _ = run(classic, pqc, P(ALLOW=lst, REQUIRE_REVIEW="1"), os.path.join(tmp, "s8b"), cache, quiet=True)
     ok("S8b 같은 목록, REQUIRE_REVIEW=1 → r-allow 실패", (r["verdict"], code, st_of(r)["r-allow"]) == ("fail", 1, "fail"),
