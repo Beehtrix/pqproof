@@ -6,14 +6,11 @@ import (
 	"crypto/cipher"
 	"crypto/mlkem"
 	"crypto/rand"
+	"errors"
 )
 
 // Sealed is the ML-KEM ciphertext (capsule), the AES-GCM nonce and the sealed data key.
-type Sealed struct {
-	Capsule   []byte
-	Nonce     []byte
-	SealedKey []byte
-}
+type Sealed struct{ Capsule, Nonce, SealedKey []byte }
 
 // RecipientKeys makes the recipient's ML-KEM-768 key pair.
 func RecipientKeys() (*mlkem.DecapsulationKey768, error) {
@@ -43,6 +40,9 @@ func Open(recipient *mlkem.DecapsulationKey768, sealed *Sealed) ([]byte, error) 
 	aead, err := gcm(shared)
 	if err != nil {
 		return nil, err
+	}
+	if len(sealed.Nonce) != aead.NonceSize() {
+		return nil, errors.New("sealer: bad nonce length")
 	}
 	return aead.Open(nil, sealed.Nonce, sealed.SealedKey, nil)
 }

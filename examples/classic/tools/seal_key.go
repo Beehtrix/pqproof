@@ -7,14 +7,11 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 )
 
 // Sealed is the ephemeral public key (capsule), the AES-GCM nonce and the sealed data key.
-type Sealed struct {
-	Capsule   []byte
-	Nonce     []byte
-	SealedKey []byte
-}
+type Sealed struct{ Capsule, Nonce, SealedKey []byte }
 
 // RecipientKeys makes the recipient's key pair.
 func RecipientKeys() (*ecdh.PrivateKey, error) {
@@ -55,6 +52,9 @@ func Open(recipient *ecdh.PrivateKey, sealed *Sealed) ([]byte, error) {
 	aead, err := gcm(shared)
 	if err != nil {
 		return nil, err
+	}
+	if len(sealed.Nonce) != aead.NonceSize() {
+		return nil, errors.New("sealer: bad nonce length")
 	}
 	return aead.Open(nil, sealed.Nonce, sealed.SealedKey, nil)
 }
