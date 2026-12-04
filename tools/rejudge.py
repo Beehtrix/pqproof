@@ -8,7 +8,9 @@
 import argparse
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -57,8 +59,22 @@ def tree_path(folder, inp, side):
     return path, path, None
 
 
-def check_tree(folder, receipt, side):
-    """트리가 증적에 적힌 해시와 같으면 (해시를 잰 트리, prove.run 입력), 아니면 (None, None, 까닭). 바뀐 트리는 판정하지 않는다."""
+def copy_checked(tree, files, dest):
+    """해시를 잰 파일 목록(상대 경로)만 dest 로 복사한다. 링크는 링크로 둔다."""
+    for rel, _digest, _size in files:
+        src, dst = os.path.join(tree, *rel.split("/")), os.path.join(dest, *rel.split("/"))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.islink(src):
+            os.symlink(os.readlink(src), dst)
+        else:
+            shutil.copyfile(src, dst)
+    os.makedirs(dest, exist_ok=True)
+
+
+def check_tree(folder, receipt, side, scratch=None):
+    """트리가 증적에 적힌 해시와 같으면 (해시를 잰 트리, prove.run 입력), 아니면 (None, None, 까닭). 바뀐 트리는 판정하지 않는다.
+    형식 1·2 증적은 해시가 하위 target 같은 폴더를 건너뛰지만 prove.run 은 건너뛰지 않는다. scratch 를 주면 해시를 잰 파일만
+    scratch 로 복사해 다시 재고, 그 사본을 prove.run 입력으로 쓴다(해시가 덮지 않은 파일이 판정에 들어가지 않게)."""
     inputs = receipt.get("inputs") or {}
     if side not in inputs or not isinstance(inputs[side], dict):
         return None, None, f"inputs.{side} 칸이 없다"
@@ -70,22 +86,28 @@ def check_tree(folder, receipt, side):
         skip = rc._tree_rules(folder, receipt)
     except (OSError, ValueError, KeyError, TypeError) as e:
         return None, None, f"inputs.{side}: skip-dirs 사본을 읽을 수 없다 ({e})"
-    got = rc.tree_sha256(rc.tree_files(tree, skip))
+    files = rc.tree_files(tree, skip)
+    if scratch and skip == rc.LEGACY and run_in == tree:
+        copy = os.path.join(scratch, side)
+        copy_checked(tree, files, copy)
+        tree = run_in = copy
+        files = rc.tree_files(copy, skip)
+    got = rc.tree_sha256(files)
     want = inp.get("tree_sha256")
     if got != want:
         return None, None, f"inputs.{side}: 트리 해시가 다르다(지금 {got}, 증적은 {want})"
     return tree, run_in, None
 
 
-def check_trees(folder, receipt):
+def check_trees(folder, receipt, scratch=None):
     """(원본 입력, 고친 판 입력, 까닭, 보호할 경로 목록)."""
     mode = (receipt.get("params") or {}).get("mode") or "pair"
     if mode == "impl":
         return None, None, "params.mode 가 impl 이라 두 트리 다시 판정 대상이 아니다", []
-    orig, o_in, why = check_tree(folder, receipt, "orig")
+    orig, o_in, why = check_tree(folder, receipt, "orig", scratch)
     if why:
         return None, None, why, []
-    fixed, f_in, why = check_tree(folder, receipt, "fixed")
+    fixed, f_in, why = check_tree(folder, receipt, "fixed", scratch)
     if why:
         return None, None, why, []
     return o_in, f_in, None, [orig, fixed, o_in, f_in]
@@ -178,7 +200,15 @@ def rejudge(folder, profile, out=None, quiet=False, cache=None):
     folder = os.path.abspath(folder)
     try:
         receipt = load_receipt(folder)
-        orig, fixed, why, keep = check_trees(folder, receipt)
+        with tempfile.TemporaryDirectory(prefix="pqproof-rejudge-") as scratch:
+            return _rejudge(folder, receipt, profile, out, quiet, cache, scratch)
+    except (prove.UsageError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return False, f"{folder}: 건너뜀: {e}", None
+
+
+def _rejudge(folder, receipt, profile, out, quiet, cache, scratch):
+    try:
+        orig, fixed, why, keep = check_trees(folder, receipt, scratch)
         if why:
             return False, f"{folder}: 건너뜀: {why}", None
         if out is None:
@@ -208,6 +238,19 @@ def main(argv=None):
     profile = a.profile.strip().lower()
     if profile not in rules.PROFILES:
         sys.exit(f"PROFILE은 {', '.join(rules.PROFILES)} 중 하나: {a.profile!r}")
+    if a.out:
+        out = os.path.abspath(a.out)
+        for ev in a.evidence:
+            ev = os.path.abspath(ev)
+            guards = [ev]
+            try:
+                _o, _f, why, keep = check_trees(ev, load_receipt(ev))
+                guards += keep if not why else []
+            except Exception:  # noqa: BLE001  읽을 수 없는 폴더는 아래 반복에서 건너뛴다
+                pass
+            if any(inside(out, g) for g in guards):
+                print(f"{ev}: 출력 폴더가 증적 폴더나 그 입력 트리 안이다. 아무것도 쓰지 않고 멈춘다: {out}")
+                return 2
     failed = 0
     cache = {}
     for i, folder in enumerate(a.evidence):

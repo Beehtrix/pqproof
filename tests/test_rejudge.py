@@ -137,6 +137,37 @@ class Rejudge(unittest.TestCase):
         self.assertFalse(ok, line)
         self.assertFalse(os.path.exists(os.path.join(self.evidence, "x")))
 
+    def test_out_inside_another_supplied_evidence_writes_nothing(self):
+        ev_b = os.path.join(self.tmp, "evidence-b")
+        shutil.copytree(self.evidence, ev_b)
+        before = sorted(os.listdir(ev_b))
+        code, text = self._main(self.evidence, ev_b, "--profile", "cnsa2", "--out", ev_b)
+        self.assertNotEqual(code, 0, text)
+        self.assertEqual(sorted(os.listdir(ev_b)), before)
+        shutil.rmtree(ev_b)
+
+    def test_legacy_replay_uses_only_the_files_the_check_covered(self):
+        tree = os.path.join(self.tmp, "legacy-tree")
+        os.makedirs(os.path.join(tree, "sub", "target"))
+        with open(os.path.join(tree, "A.java"), "w") as f:
+            f.write("class A {}\n")
+        with open(os.path.join(tree, "sub", "target", "X.java"), "w") as f:
+            f.write("class X {}\n")
+        digest = rj.rc.tree_sha256(rj.rc.tree_files(tree, rj.rc.LEGACY))
+        receipt = {"inputs": {"orig": {"path": tree, "tree_sha256": digest}}}
+        real = rj.rc._tree_rules
+        rj.rc._tree_rules = lambda folder, r: rj.rc.LEGACY
+        try:
+            with tempfile.TemporaryDirectory() as scratch:
+                _t, run_in, why = rj.check_tree(self.evidence, receipt, "orig", scratch)
+                self.assertIsNone(why)
+                self.assertNotEqual(run_in, tree)
+                self.assertTrue(os.path.isfile(os.path.join(run_in, "A.java")))
+                self.assertFalse(os.path.exists(os.path.join(run_in, "sub", "target")))
+        finally:
+            rj.rc._tree_rules = real
+            shutil.rmtree(tree)
+
     def test_receipt_paths_are_not_run_or_read(self):
         with open(os.path.join(self.evidence, "receipt.json"), encoding="utf-8") as f:
             r = json.load(f)
