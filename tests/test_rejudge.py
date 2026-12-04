@@ -195,6 +195,42 @@ class Rejudge(unittest.TestCase):
             for d in (tree, out, out + ".in"):
                 shutil.rmtree(d, ignore_errors=True)
 
+    def test_failed_replay_removes_its_own_output_so_retry_works(self):
+        out = os.path.join(self.tmp, "partial-out")
+        real = prove.run
+
+        def run_then_fail(*a, **k):
+            real(*a, **k)
+            self.assertTrue(os.path.isdir(out))
+            raise OSError("disk full")
+
+        prove.run = run_then_fail
+        try:
+            ok, line, new = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache=self.cache)
+        finally:
+            prove.run = real
+        self.assertFalse(ok, line)
+        self.assertFalse(os.path.exists(out))
+        self.assertFalse(os.path.exists(out + ".in"))
+        try:
+            ok, line, new = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache=self.cache)
+            self.assertTrue(ok, line)
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+            shutil.rmtree(out + ".in", ignore_errors=True)
+
+    def test_failed_replay_keeps_a_preexisting_output(self):
+        out = os.path.join(self.tmp, "existing-out")
+        os.makedirs(out)
+        pathlib.Path(out, "mine.txt").write_text("keep\n", encoding="utf-8")
+        try:
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache=self.cache)
+            self.assertFalse(ok, line)
+            self.assertTrue(os.path.isfile(os.path.join(out, "mine.txt")))
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+            shutil.rmtree(out + ".in", ignore_errors=True)
+
     def test_receipt_paths_are_not_run_or_read(self):
         with open(os.path.join(self.evidence, "receipt.json"), encoding="utf-8") as f:
             r = json.load(f)

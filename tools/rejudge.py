@@ -208,6 +208,7 @@ def rejudge(folder, profile, out=None, quiet=False, cache=None):
 
 def _rejudge(folder, receipt, profile, out, quiet, cache):
     keepdir = None
+    made = None  # 이번 실행이 만든 출력 폴더만 실패 때 지운다
     try:
         orig, fixed, why, keep = check_trees(folder, receipt)
         if why:
@@ -231,10 +232,14 @@ def _rejudge(folder, receipt, profile, out, quiet, cache):
         old_verdict = receipt.get("verdict") or "?"
         params = prove.Params(params_env(folder, receipt, profile), mode="check" if mode == "check" else "pair")
         os.makedirs(os.path.dirname(out), exist_ok=True)
+        if not os.path.lexists(out):
+            made = out
         new_r, _, _ = prove.run(orig, fixed, params, out, cache, quiet=quiet)
     except (prove.UsageError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         if keepdir:
             shutil.rmtree(keepdir, ignore_errors=True)
+        if made and os.path.isdir(made) and not os.path.islink(made):
+            shutil.rmtree(made, ignore_errors=True)
         return False, f"{folder}: 건너뜀: {e}", None
     return True, f"{folder}: {old_profile} {old_verdict} → {params.profile} {new_r['verdict']}  {out}", out
 
