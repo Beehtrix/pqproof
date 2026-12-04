@@ -303,7 +303,7 @@ J_IDENT = re.compile(r"(?<![\w.\"])([A-Z_][A-Z0-9_]*|[a-z]\w*)(?![\w(\"])")
 PROVIDERS = {"BC", "BCPQC", "BCFIPS", "BCJSSE", "SunJCE", "SunEC", "SunRsaSign", "SunJSSE", "SUN", "SunPKCS11", "SunMSCAPI",
              "XMLDSig", "SunJGSS", "SunSASL", "JdkLDAP", "JdkSASL", "SunPCSC", "Apple"}
 PQ_NAME = re.compile(r"(?i)(?<![A-Za-z0-9])(?:ml[-_]?kem[-_]?(?:512|768|1024)|ml[-_]?dsa[-_]?(?:44|65|87)|kyber(?:512|768|1024)|"
-                     r"dilithium[235]|slh[-_]?dsa[-_A-Za-z0-9]*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:512|1024)?|"
+                     r"dilithium[235]|slh[-_]?dsa(?:[-_A-Za-z0-9]|\.(?=sha2|shake))*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:512|1024)?|"
                      r"haetae[-_]?(?:2|3|5|120|180|260)?|aimer[-_]?(?:128|192|256)?[fs]?|smaug[-_]?t[-_]?(?:1|3|5)?|ntru[-_]?(?:\+|plus)(?:[-_]?\d+)?)"
                      r"(?![A-Za-z0-9])")
 BC_PROVIDER = re.compile(r"\bSecurity\s*\.\s*(?:addProvider|insertProviderAt)\s*\(\s*new\s+(BouncyCastle(?:PQC|JSSE|Fips)?Provider)\s*\(")
@@ -424,7 +424,7 @@ def _classify(name):
         if size == "44":
             return name, WEAK_PQC, NIST_WEAK_PQ, f"보안레벨 2(ML-DSA-44){pre}"
         return name, PQC, NIST_MLDSA, (f"ML-DSA-{size}" if size else "ML-DSA(매개변수는 다른 줄)") + pre
-    m = re.search(r"slh[-_]?dsa[-_]?(?:sha2|shake)[-_]?(128|192|256)", low)  # FIPS 205 이름(규칙 묶음 4)
+    m = re.search(r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?(128|192|256)", low)  # FIPS 205 이름(규칙 묶음 4)
     if m:
         if m[1] == "128":
             return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(SLH-DSA-128)"

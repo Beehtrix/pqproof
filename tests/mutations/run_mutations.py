@@ -368,8 +368,10 @@ class Runner:
         return dst
 
     def prove(self, orig, fixed, out, env_extra, mode="pair"):
+        # PQPROOF_LANG 도 뺀다: 사례의 stdout_contains·stdout_regex 는 기본(한국어) 화면 글을 본다
         env = {k: v for k, v in os.environ.items() if k not in ("ALLOW", "EXCLUDE", "REQUIRE_REVIEW", "TLS_TARGETS", "TLS_TARGETS_ORIG",
-                                                                "RECON", "EXPECT", "SCOPE", "CLASSIC", "OUT", "RESIDUE", "EV_NAME")}
+                                                                "RECON", "EXPECT", "SCOPE", "CLASSIC", "OUT", "RESIDUE", "EV_NAME",
+                                                                "PQPROOF_LANG")}
         env.update({"OUT": out, "ALLOW": "none", "RECON": "none"})
         env.update(env_extra)
         t = time.time()
@@ -479,6 +481,18 @@ class Runner:
         spec.loader.exec_module(mod)
         return mod
 
+    def console_module(self):
+        """도구 쪽 pqlite/console.py(다른 pqlite 모듈을 가져오지 않는다). 그 파일이 없는 옛 판 도구면 None(영어 화면 검사를 하지 않는다)."""
+        if not hasattr(self, "_console"):
+            import importlib.util
+            path = os.path.join(self.root, "pqlite", "console.py")
+            self._console = None
+            if os.path.isfile(path):
+                spec = importlib.util.spec_from_file_location("pqproof_console_for_mutations", path)
+                self._console = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(self._console)
+        return self._console
+
     def impl_answer(self, m, mdir):
         """사례의 답안 파일 경로와 --param 인자. impl.as 는 'latest' 또는 판 이름, impl.rsp 를 주면 그 판 발췌만 담은 .rsp."""
         mod, spec = self.impl_module(), m["impl"]
@@ -527,7 +541,7 @@ class Runner:
         return path, (["--pq-verify", spec["pq_verify"]] if spec.get("pq_verify") else [])
 
     def prove_impl(self, path, extra, out, env_extra):
-        env = {k: v for k, v in os.environ.items() if k not in ("OUT", "PROFILE", "FAIL_ON_REVIEW", "EV_NAME")}
+        env = {k: v for k, v in os.environ.items() if k not in ("OUT", "PROFILE", "FAIL_ON_REVIEW", "EV_NAME", "PQPROOF_LANG")}
         env.update({"OUT": out})
         env.update(env_extra)
         sub = ["--impl"] if self.cmd[-1].endswith("prove.sh") else ["impl"]
@@ -582,6 +596,10 @@ class Runner:
                 for s in one_of(subs):
                     if s not in text:
                         bad.append(f"{path} does not mention {s!r}")
+            # --lang en 화면이 이 증적의 도구 글을 다 영어로 옮기는지(못 옮긴 줄은 한국어로 돌아가 판정은 그대로지만, 표에 문구를 더할 일이다)
+            con = self.console_module()
+            for where, text in (con.untranslated(rec) if con else []):
+                bad.append(f"--lang en cannot put {where} in English (add the phrase to pqlite/console.py RULES): {text[:160]!r}")
         for s in exp.get("stdout_contains", []):
             if s not in log:
                 bad.append(f"output does not mention {s!r}")

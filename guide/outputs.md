@@ -23,6 +23,7 @@ Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with 
 
 Re-check with `pqproof --verify <folder>`. It fails on any file that is not listed, and on a changed `README.txt`, so keep notes outside the folder.
 
+The screen output is in Korean by default and in English with `--lang en` or `PQPROOF_LANG=en` (from 0.12.0). The language changes only the screen: the folder, `receipt_id` included, is byte-identical, and the check text in `receipt.json` (`actual`) stays Korean. A screen line is printed in Korean as a whole when the English table does not know one of its phrases yet, or when a path or other value you gave is spelled like a tool phrase at that place in the line (a file named `TLS 서버·클라이언트 신호 0`, for example). One case is not caught: a value spelled exactly like a tool phrase the table does not know yet stays in an English line as if it were your value.
 
 ## Re-judge under another profile
 
@@ -34,6 +35,8 @@ python3 -I tools/rejudge.py <evidence folder>... --profile cnsa2 --out <folder>
 ```
 
 Each line of output names the old and new profile and verdict, and the new folder. A folder whose tree is missing or has changed is skipped.
+
+Each folder is checked with `pqproof --verify` first, so an edited receipt is skipped, and the old verdict on the output line is the verified one. The script never runs or reads a path that only the receipt names. The allowlist is restored from its copy in the evidence folder (`artifacts/allow-list.json`); an allowlist, `RECON` or `EXCLUDE` that was off stays off. A folder is skipped, with the reason on its line, when it used a custom `RESIDUE` script, `TLS_TARGETS` or a `RECON` file (the evidence has no copy to restore them from), or when `--out` points inside the old evidence folder or either input tree. A zip input needs the original zip, checked against the recorded SHA-256, because the unpacked copy leaves out the links in the zip. A folder that fails any of these does not stop the others.
 
 ## Before you share it
 

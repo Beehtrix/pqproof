@@ -40,6 +40,9 @@ USAGE = """usage:
   pqproof build-probe                              build tls_probe into the user cache (Go 1.27+, offline)
   pqproof mutations [--strict] [--only ids]        planted-defect suite
   pqproof --version | --help | --env               (--env prints the environment variables prove.sh reads)
+--lang en|ko with the judging commands (two trees, check, inventory, impl) picks the language of the screen output: Korean by
+default, English with --lang en or PQPROOF_LANG=en (--lang wins). The result folder is byte-identical in both languages.
+--lang only changes the screen of the judging commands (--verify and --version do not read it); sarif has its own --lang (default en).
 exit codes: 0 pass, 1 fail, 2 usage or input error, 3 undecided, 4 tool error, 5 pass with checks that need review
 (only with FAIL_ON_REVIEW=1). A skipped check is never counted as passed.
 --verify, sarif, impl, --env and --version need only Python; judging trees needs bash, grep, awk and OpenSSL (on Windows, use WSL)."""
@@ -211,8 +214,33 @@ def build_probe(root):
     return run(["bash", os.path.join(root, "build-probe.sh")], env)
 
 
+def split_lang(argv):
+    """'--lang X'·'--lang=X' 를 떼어 (넘길 인자, 나머지). 값 검사는 prove.py·sarif.py 가 한다. 값이 빠지면 ValueError(뒤 인자를 값으로
+    먹어 엉뚱한 사용법 오류가 나지 않게)."""
+    opt, rest, i = [], [], 0
+    while i < len(argv):
+        if argv[i] == "--lang":
+            if i + 1 >= len(argv):
+                raise ValueError("--lang 뒤에 en 또는 ko 를 준다 (--lang needs en or ko)")
+            opt, i = argv[i:i + 2], i + 2
+            continue
+        if argv[i].startswith("--lang="):
+            opt = [argv[i]]
+        else:
+            rest.append(argv[i])
+        i += 1
+    return opt, rest
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    lang = []
+    if argv[:1] != ["sarif"]:  # sarif 의 --lang 은 SARIF 글의 언어라 그대로 둔다
+        try:
+            lang, argv = split_lang(argv)
+        except ValueError as e:
+            print(f"pqproof: {e}", file=sys.stderr)
+            return 2
     first = argv[0] if argv else ""
     if first in ("-h", "--help", ""):
         print(USAGE)
@@ -222,7 +250,7 @@ def main(argv=None):
         return 0
     if first == "sarif":
         from pqproof import sarif
-        return sarif.main(argv[1:])
+        return sarif.main(argv[1:] + lang)
     root = tool_root()
     if not root:
         print("pqproof: the tool files (prove.sh, prove.py, pqlite/, scan/) are missing from this install. "
@@ -251,7 +279,7 @@ def main(argv=None):
         if "--pq-verify" in argv[2:]:  # pq-verify 가 없으면 미리 알린다(판정은 i-nist 미판정으로 남는다). 찾기만 하고 실행하지 않는다
             for w in deps.pqv_line(deps.Report(), os.environ, need=True, run_version=False).warnings:
                 print(f"pqproof: warning: {w}", file=sys.stderr)
-        return run([sys.executable, "-I", "-B", os.path.join(root, "prove.py"), "--impl"] + argv[1:], child_env(root, entry=True))
+        return run([sys.executable, "-I", "-B", os.path.join(root, "prove.py")] + lang + ["--impl"] + argv[1:], child_env(root, entry=True))
     if is_windows():
         print(WINDOWS, file=sys.stderr)
         return 2
@@ -278,7 +306,7 @@ def main(argv=None):
             print(f"pqproof: '{first}' is a command here; to compare a folder named {first}, pass ./{first}", file=sys.stderr)
         if not preflight(root, inputs=argv[1:]):
             return 2
-        return run(prove + ["--" + first, argv[1]], child_env(root, entry=True))
+        return run(prove + lang + ["--" + first, argv[1]], child_env(root, entry=True))
     if first in ("--unit", "--selftest"):
         if not preflight(root):
             return 2
@@ -291,7 +319,7 @@ def main(argv=None):
         return 2
     if not preflight(root, inputs=argv):
         return 2
-    return run(prove + argv, child_env(root, entry=True))
+    return run(prove + lang + argv, child_env(root, entry=True))
 
 
 if __name__ == "__main__":

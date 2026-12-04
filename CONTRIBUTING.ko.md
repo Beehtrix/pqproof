@@ -56,7 +56,7 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 | `action.yml`, `.github/`, `.clusterfuzzlite/` | GitHub Action, CI·Pages·릴리스·Scorecard·CodeQL·ClusterFuzzLite 워크플로, 해시로 고정한 도구 목록, Dependabot |
 | `docs/` | GitHub Pages로 배포하는 사이트 |
 
-코드 주석과 도구 출력은 한국어이고, 문서는 영어이며 DESIGN.md에 한국어 요약이 있습니다. README.md와 CONTRIBUTING.md에는 한국어 사본 README.ko.md와 CONTRIBUTING.ko.md가 있습니다. 둘은 같은 커밋에서 함께 고치세요. `tests/test_docs.py`가 두 판의 제목, 명령, 코드 표기, 표, 링크가 서로 맞는지 봅니다.
+코드 주석은 한국어이고, 도구 출력은 기본이 한국어(`--lang en` 이면 영어)이며, 문서는 영어이고 DESIGN.md에 한국어 요약이 있습니다. README.md와 CONTRIBUTING.md에는 한국어 사본 README.ko.md와 CONTRIBUTING.ko.md가 있습니다. 둘은 같은 커밋에서 함께 고치세요. `tests/test_docs.py`가 두 판의 제목, 명령, 코드 표기, 표, 링크가 서로 맞는지 봅니다.
 
 ## 규칙 바꾸기
 

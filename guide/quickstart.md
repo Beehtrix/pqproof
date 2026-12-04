@@ -28,7 +28,7 @@ pqproof "$ex/classic" "$ex/classic"    # nothing migrated: fail, exit 1
 
 From a clone, `bash prove.sh examples/classic examples/pqc` runs the same files.
 
-While it runs, stderr shows the applied settings and one line per step. The console then prints one line per check, in Korean, and the verdict:
+While it runs, stderr shows the applied settings and one line per step. The console then prints one line per check, in Korean by default, and the verdict:
 
 ```
 [a-input] 통과  공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0
@@ -42,7 +42,7 @@ While it runs, stderr shows the applied settings and one line per step. The cons
 VERDICT=PASS  receipt_id=bbe7de154351…
 ```
 
-The check lines are in Korean (the tool was built for a Korean contest); the verdict line, `--verify` and SARIF (`--lang en`) are in English. 통과 is pass, 실패 fail, 해당 없음 not applicable, 검토 필요 needs review, 미판정 undecided. What each check means: a-input (the two trees are the same service before and after), a-cbom (no blocking classical location left in the converted tree's CBOM), b-weakening (no TLS setting weakened by the change), b-tls (a live server negotiates the hybrid group, only with `TLS_TARGETS`), c-classic (no classical public-key code left without a reason), c-expect (the expected ML-KEM and ML-DSA use is there), r-review (no verification call removed), r-allow (allowlist entries reviewed by a person). Only pass counts as passed: a check that could not run stays visible as not applicable or undecided.
+The check lines are in Korean by default (the tool was built for a Korean contest). From 0.12.0, `--lang en` or `PQPROOF_LANG=en` prints the settings, progress, check, summary and next-step lines in English, with the same result folder. The verdict line, `--verify` and SARIF (`--lang en`) are in English either way. 통과 is pass, 실패 fail, 해당 없음 not applicable, 검토 필요 needs review, 미판정 undecided. What each check means: a-input (the two trees are the same service before and after), a-cbom (no blocking classical location left in the converted tree's CBOM), b-weakening (no TLS setting weakened by the change), b-tls (a live server negotiates the hybrid group, only with `TLS_TARGETS`), c-classic (no classical public-key code left without a reason), c-expect (the expected ML-KEM and ML-DSA use is there), r-review (no verification call removed), r-allow (allowlist entries reviewed by a person). Only pass counts as passed: a check that could not run stays visible as not applicable or undecided.
 
 ## Look at the result
 
@@ -57,7 +57,7 @@ The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). Open
 
 ## When it fails
 
-The console ends with "다음 할 일" (what to do next): the full list of blocking locations in `tables/cbom-fixed.csv`, the classical lines left in `artifacts/residue-fixed.txt`, any weakened TLS setting in `artifacts/weakening.json`, and the allowlist example. Fix the code, or record a line that must stay in an allowlist ([allowlist.md](allowlist.md)). Undecided usually means a TLS server with no address to measure ([configuration.md](configuration.md#tls-targets)).
+The console ends with "다음 할 일" (what to do next, "next steps:" with `--lang en`): the full list of blocking locations in `tables/cbom-fixed.csv` (its columns are in Korean; with `--lang en` the console points to the same rows in `tables/cbom-fixed.cdx.json`, the occurrences with status=block), the classical lines left in `artifacts/residue-fixed.txt`, any weakened TLS setting in `artifacts/weakening.json`, and the allowlist example. Fix the code, or record a line that must stay in an allowlist ([allowlist.md](allowlist.md)). Undecided usually means a TLS server with no address to measure ([configuration.md](configuration.md#tls-targets)).
 
 ## Re-check the evidence
 

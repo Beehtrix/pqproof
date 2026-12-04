@@ -41,6 +41,7 @@ if HERE not in sys.path:
 
 from pqlite import allowlist as al  # noqa: E402
 from pqlite import cdx  # noqa: E402
+from pqlite import console as con  # noqa: E402
 from pqlite import impl  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 from pqlite import rules  # noqa: E402
@@ -69,7 +70,7 @@ class UsageError(Exception):
 # 설정 이름(환경 변수). 흔한 오타(REQUIRE_REVEIW 등)는 실행 머리에 경고한다(교차 리뷰 X50)
 SETTINGS = ("OUT", "TLS_TARGETS", "TLS_TARGETS_ORIG", "TLS_VIA", "CLASSIC", "EXPECT", "SCOPE", "RESIDUE", "EXTRA_EV", "OPENSSL",
             "CBOM_SCAN", "ALLOW", "EXCLUDE", "RECON", "EV_NAME", "REQUIRE_REVIEW", "PROBE_BIN_DIR", "PROFILE", "FAIL_ON_REVIEW",
-            "EXPECT_FROM", "REVIEW_MAX_AGE_DAYS", "MAX_FILE_MIB", "REQUIRE_RESOLVED", "PQ_VERIFY", "PQ_VERIFY_TIMEOUT")
+            "EXPECT_FROM", "REVIEW_MAX_AGE_DAYS", "MAX_FILE_MIB", "REQUIRE_RESOLVED", "PQ_VERIFY", "PQ_VERIFY_TIMEOUT", "PQPROOF_LANG")
 EXIT_TOOL_ERROR = 4  # 예상 못 한 예외(도구 오류, 교차 리뷰 X62). 판정 실패(1)·입력 오류(2)와 가른다
 EXIT_REVIEW = 5  # FAIL_ON_REVIEW=1 이고 판정은 통과인데 검토 필요인 검사가 있다(교차 리뷰 X30)
 OTHER_ENV = ("PYTHON", "STRICT", "SELFTEST_DIR", "KEEP", "ORDERS_EDGE", "TEST_PATHS", "SARIF_SCHEMA", "PQPROOF_HOME",
@@ -88,21 +89,28 @@ def _distance(a, b):
     return d[-1][-1]
 
 
-def env_warnings(env):
+def env_warnings(env, lang="ko"):
     """설정 이름과 거의 같은데 다른 환경 변수(오타)와 모르는 PQPROOF_ 이름마다 경고 한 줄. 오타면 그 설정은 기본값으로 돈다."""
     known = set(SETTINGS) | set(OTHER_ENV)
+    en = lang == "en"
     out = []
     for name in sorted(env):
         if name in known:
             continue
         if name.startswith("PQPROOF_"):
-            out.append(f"환경 변수 {name}: PQ-Proof 가 모르는 이름이다(설정 목록: pqproof --env)")
+            out.append(f"environment variable {name}: not a name PQ-Proof knows (list of settings: pqproof --env)" if en else
+                       f"환경 변수 {name}: PQ-Proof 가 모르는 이름이다(설정 목록: pqproof --env)")
             continue
         if len(name) < 5:
             continue
         near = [k for k in SETTINGS if len(k) >= 5 and _distance(name, k) <= (2 if len(k) >= 10 else 1)]
         if near:
             k = near[0]
+            if en:
+                what = (" The strict mode (human review required) is off for this run." if k == "REQUIRE_REVIEW" else
+                        f" {k} keeps its default.")
+                out.append(f"environment variable {name}: not a setting name. Did you mean {k}?{what}")
+                continue
             what = " 엄격 모드(사람 확인 필수)가 꺼진 채로 돈다." if k == "REQUIRE_REVIEW" else f" {k} 는 기본값으로 돈다."
             out.append(f"환경 변수 {name}: 설정 이름이 아니다. {k} 를 뜻했나?{what}")
     return out
@@ -161,9 +169,14 @@ def default_openssl():
 # ---------------------------------------------------------------------------------------------
 # 매개변수
 class Params:
-    def __init__(self, env=None, mode="pair"):
+    def __init__(self, env=None, mode="pair", lang=None):
         env = os.environ if env is None else env
         self.mode = mode  # pair: 원본과 고친 판, check: 한 트리의 지금 상태만(--check, 교차 리뷰 X13), impl: 구현 검증(--impl)
+        # PQPROOF_LANG·--lang(lang): 터미널 글의 언어만 고른다. 증적에 적지 않아 결과 폴더는 언어와 상관없이 같은 바이트다
+        try:
+            self.lang = con.choose(lang, env.get("PQPROOF_LANG"))
+        except con.LangError as e:
+            raise UsageError(str(e)) from None
         self.out = env.get("OUT") or None
         self.tls_targets = env.get("TLS_TARGETS", "").split()
         self.tls_targets_orig = env.get("TLS_TARGETS_ORIG", "").split()
@@ -456,7 +469,7 @@ def csv_text(head, rows):
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(head)
     w.writerows(rows)
-    return "﻿" + buf.getvalue()
+    return "\ufeff" + buf.getvalue()
 
 
 # 발췌에 실린 비밀 값을 가린다(교차 리뷰 X33): keytool·jarsigner 의 -storepass·-keypass 값, OpenSSL pass:값, password=·token= 같은
@@ -793,6 +806,11 @@ def text_lines(root, rel):
 
 def settings_line(params, out):
     """실행 머리에 찍는 적용 설정 한 줄(오타로 엄격 모드가 꺼졌는지 바로 보이게)."""
+    if params.lang == "en":
+        return (f"settings: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope} · CLASSIC={params.classic} · "
+                f"REQUIRE_REVIEW={1 if params.require_review else 0} · ALLOW={params.allow or 'empty (<W>/notes/unconverted.json if present)'} · "
+                f"EXCLUDE={' '.join(params.exclude) or ('none' if params.exclude_off else 'not set')} · "
+                f"TLS_TARGETS {len(params.tls_targets)} · output {out}")
     allow = params.allow or "비움(<W>/notes/unconverted.json 자동)"
     return (f"설정: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope} · CLASSIC={params.classic} · "
             f"REQUIRE_REVIEW={1 if params.require_review else 0} · ALLOW={allow} · "
@@ -814,26 +832,32 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     def say(msg):
         if not quiet:
             print(f"pqproof: {msg}", file=sys.stderr, flush=True)
+    E = params.lang == "en"  # 화면 글만 고른다. timeline 이름 같은 증적 칸은 언어와 상관없이 한국어 그대로
+
+    def T(ko, en):
+        return en if E else ko
 
     say(settings_line(params, out))
     os.makedirs(out)
     art = rc.Artifacts(out)
     timeline = []
-    steps = ["준비", "(a) CBOM", "(c) 공개키 집계", "(b) 약화 수정", "(b) TLS 탐침", "(d) 표·증적"]
+    steps = T(["준비", "(a) CBOM", "(c) 공개키 집계", "(b) 약화 수정", "(b) TLS 탐침", "(d) 표·증적"],
+              ["prepare", "(a) CBOM", "(c) public-key count", "(b) weakening", "(b) TLS probe", "(d) tables and evidence"])
 
     def phase(name, t0):
         timeline.append({"name": name, "started_at": rc.iso(t0), "ended_at": rc.iso(now())})
-        say(f"[{len(timeline)}/{len(steps)}] {steps[len(timeline) - 1]} 끝 {now() - t0:.1f}초 (누적 {now() - started:.1f}초)")
+        say(T(f"[{len(timeline)}/{len(steps)}] {steps[len(timeline) - 1]} 끝 {now() - t0:.1f}초 (누적 {now() - started:.1f}초)",
+              f"[{len(timeline)}/{len(steps)}] {steps[len(timeline) - 1]} done {now() - t0:.1f}s (total {now() - started:.1f}s)"))
 
     # 준비
     t0 = now()
-    say(f"[1/{len(steps)}] 준비: 입력 읽기·트리 해시")
+    say(T(f"[1/{len(steps)}] 준비: 입력 읽기·트리 해시", f"[1/{len(steps)}] prepare: reading input, tree hash"))
     skip_rules = skipdirs.load()  # 건너뛰는 폴더(scan/skip-dirs): 트리 해시·세 스캐너·a-input 이 같은 규칙을 쓴다
     rules.MAX_TEXT = scanmod.MAX_FILE = params.max_file_bytes  # MAX_FILE_MIB(교차 리뷰 X56): scan.py·약화·허용 검사가 함께 쓴다
     as_of = rc.iso(started)[:10]  # 허용 항목 만료·REVIEW_MAX_AGE_DAYS 의 기준 날(UTC, --verify 가 started_at 으로 다시 본다)
     in_o, root_o, files_o, extra_o = prepare_input(orig, out, "orig", skip_rules, params.max_file_bytes)
     in_f, root_f, files_f, extra_f = prepare_input(fixed, out, "fixed", skip_rules, params.max_file_bytes)
-    say(f"  원본 파일 {len(files_o):,} · 고친 판 파일 {len(files_f):,}")
+    say(T(f"  원본 파일 {len(files_o):,} · 고친 판 파일 {len(files_f):,}", f"  original files {len(files_o):,} · converted files {len(files_f):,}"))
     for side, files in (("원본", files_o), ("고친 판", files_f)):
         if not files:  # 빈 폴더·빈 zip이면 도구가 아무것도 못 찾고 0으로 끝난다(반박 검증에서 찾음)
             raise UsageError(f"{side}에 읽을 파일이 0개다(빈 폴더·빈 zip이거나 .git·node_modules 같은 건너뛰는 폴더뿐, scan/skip-dirs): "
@@ -923,9 +947,10 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                                              ("fixed", root_sf, scan_f, sig_f, lines_f, tree_sf)):
         d = os.path.join(out, "artifacts", f"cbom-{side}")
         t1 = now()
-        say(f"[2/{len(steps)}] (a) CBOM: cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} (큰 저장소는 몇 분 걸린다)")
+        say(T(f"[2/{len(steps)}] (a) CBOM: cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} (큰 저장소는 몇 분 걸린다)",
+              f"[2/{len(steps)}] (a) CBOM: cbom-scan.sh {'original' if side == 'orig' else 'converted'} (a large repository takes a few minutes)"))
         ok, _, crow = run_cbom_scan(params.cbom_scan, root, d, params.openssl, cache, tree, tp_file, sd_file)
-        say(f"  cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} {now() - t1:.1f}초")
+        say(T(f"  cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} {now() - t1:.1f}초", f"  cbom-scan.sh {'original' if side == 'orig' else 'converted'} {now() - t1:.1f}s"))
         art.register_dir(f"artifacts/cbom-{side}")
         items, counts, nloc = merge_cbom(crow, rows, lns, sig[2], params.scope, allow if side == "fixed" else None)
         cbom_items[side] = items
@@ -940,7 +965,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
 
     # (c) residue
     t0 = now()
-    say(f"[3/{len(steps)}] (c) 공개키 집계: residue.sh 두 판")
+    say(T(f"[3/{len(steps)}] (c) 공개키 집계: residue.sh 두 판", f"[3/{len(steps)}] (c) public-key count: residue.sh on both trees"))
     res_ref, res_ref_sha = None, None
     if params.residue:
         res_kind, res_script = "custom", os.path.abspath(params.residue)
@@ -1008,7 +1033,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
 
     # (b) 약화 수정
     t0 = now()
-    say(f"[4/{len(steps)}] (b) 약화 수정: 바뀐 파일 {len(added) + len(removed) + len(modified):,}개")
+    say(T(f"[4/{len(steps)}] (b) 약화 수정: 바뀐 파일 {len(added) + len(removed) + len(modified):,}개",
+          f"[4/{len(steps)}] (b) weakening: changed files {len(added) + len(removed) + len(modified):,}"))
     changed = {}
     for rel in added + removed + modified:
         if excluded(rel):  # 실행 데이터(키·DB·로그)는 약화 수정 검사에서도 뺀다
@@ -1025,8 +1051,9 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
 
     # (b) TLS 대상
     t0 = now()
-    say(f"[5/{len(steps)}] (b) TLS 탐침: " + (f"대상 {len(params.tls_targets) + len(params.tls_targets_orig)}개"
-                                             if params.tls_targets or params.tls_targets_orig else "TLS_TARGETS 없음, 건너뜀"))
+    n_tls = len(params.tls_targets) + len(params.tls_targets_orig)
+    say(T(f"[5/{len(steps)}] (b) TLS 탐침: " + (f"대상 {n_tls}개" if n_tls else "TLS_TARGETS 없음, 건너뜀"),
+          f"[5/{len(steps)}] (b) TLS probe: " + (f"targets {n_tls}" if n_tls else "no TLS_TARGETS, skipped")))
     tls_log = []
     controls = problem = None
     t_results, b_results = [], []
@@ -1111,7 +1138,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
              tool("test-paths.ere", scanmod.TEST_PATHS_FILE), tool("skip-dirs", skipdirs.SKIP_FILE),
              tool("profiles", rules.PROFILES_FILE), tool("kat-kpqc", impl.KAT_FILE), tool("kat-excerpts", os.path.join(HERE, "scan", "kat"))]
     pyfiles = ["prove.py", "prove.sh", "pqlite/scan.py", "pqlite/verify.py", "pqlite/tlsprobe.py", "pqlite/receipt.py",
-               "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py"]
+               "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py",
+               "pqlite/console.py"]
     tools += [tool(p, os.path.join(HERE, p)) for p in pyfiles]
     if probe:
         tools.append(probe)
@@ -1161,7 +1189,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                      "files_orig": ex_o[:200], "files_fixed": ex_f[:200]}
     r["deck_meta"] = deck_meta
     t0 = now()
-    say(f"[6/{len(steps)}] (d) 표·검증 증적")
+    say(T(f"[6/{len(steps)}] (d) 표·검증 증적", f"[6/{len(steps)}] (d) tables and evidence"))
     art.add("tables/fragment.html", rc.render_fragment(r))  # 다른 HTML에 붙일 조각(md 문서에는 report.md)
     art.add("tables/report.md", report_md(r, cbom_items["fixed"], params.ev))  # 실행 기록은 EV_NAME 을 줬을 때만 적는다(도구가 쓰지 않는 파일)
     for side in ("orig", "fixed"):
@@ -1183,43 +1211,74 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     vres = rc.verify(out)
     bad = [w for ok, w in vres if not ok]
 
+    # 영어 화면: 트리 경로·링크 대상·허용 목록 칸 같은 사용자 값은 옮기지 않는다(pqlite/console.py 머리 주석)
+    keep = con.keep_values(con.receipt_values(r) + [x[0] for x in files_o + files_f]
+                           + [x[1][len("symlink:"):] for x in files_o + files_f if x[1].startswith("symlink:")]
+                           + [x[k] for e in (extra_o, extra_f) for x in e["links"] for k in ("path", "target")]
+                           + [x["path"] for e in (extra_o, extra_f) for x in e["skipped_output"]]) if E else ()
+
     def tree_line(label, i):
-        return (f"{label}: {i['path']} ({i['kind']}, 파일 {i['files']}, 트리 {i['tree_sha256'][:16]}"
+        return (T(f"{label}: {i['path']} ({i['kind']}, 파일 {i['files']}, 트리 {i['tree_sha256'][:16]}",
+                  f"{label}: {i['path']} ({i['kind']}, files {i['files']}, tree {i['tree_sha256'][:16]}")
                 + (f", zip {i['zip_sha256'][:16]}" if i["zip_sha256"] else "") + ")")
     lines = [f"== PQ-Proof {ver.tool_version()}  ({time.strftime('%Y-%m-%d %H:%M:%S %Z')})  [{platform.machine()}]"]
     if params.mode == "check":  # 한 트리 점검: 원본을 준 적이 없으니 트리 한 줄만(0.7.0)
-        lines.append(tree_line("트리   ", in_f))
+        lines.append(tree_line(T("트리   ", "tree     "), in_f))
     else:
-        lines += [tree_line("원본   ", in_o), tree_line("고친 판", in_f), f"바뀐 파일: 추가 {len(added)} · 삭제 {len(removed)} · 수정 {len(modified)}"]
+        lines += [tree_line(T("원본   ", "original "), in_o), tree_line(T("고친 판", "converted"), in_f),
+                  T(f"바뀐 파일: 추가 {len(added)} · 삭제 {len(removed)} · 수정 {len(modified)}",
+                    f"changed files: added {len(added)} · deleted {len(removed)} · modified {len(modified)}")]
     if excl.items or ex_notes:
-        lines.append(f"실행 데이터 제외: {' '.join(excl.patterns) or '없음'} (원본 {len(ex_o)}·고친 판 {len(ex_f)}개 파일)"
-                     + ("".join(f"\n  제외 메모 {n}" for n in ex_notes)))
+        if E:
+            lines.append(f"run data excluded: {' '.join(excl.patterns) or 'none'} (files: original {len(ex_o)} · converted {len(ex_f)})"
+                         + "".join("\n" + con.line(f"  제외 메모 {n}", None if con.en(n, keep) is None else f"  exclusion note {con.en(n, keep)}")
+                                   for n in ex_notes))
+        else:
+            lines.append(f"실행 데이터 제외: {' '.join(excl.patterns) or '없음'} (원본 {len(ex_o)}·고친 판 {len(ex_f)}개 파일)"
+                         + ("".join(f"\n  제외 메모 {n}" for n in ex_notes)))
     if allow_path or allow.warnings:
         st = {}
         for e in allow.entries:
             st[e["status"]] = st.get(e["status"], 0) + 1
-        lines.append(f"허용 목록: {allow_path or '없음'}{' (자동)' if allow_auto else ''} · 항목 {len(allow.entries)}"
-                     f" (허용 {st.get('allowed', 0)} · 검토 필요 {st.get('review', 0)} · 고전 줄 없음 {st.get('unused', 0)}"
-                     f" · 무효 {st.get('invalid', 0)} · 제외 파일 {st.get('excluded', 0)} · 트리 밖 {st.get('outside', 0)})"
-                     + (f" · 사람 확인 전 {len(pending)}{'(REQUIRE_REVIEW=1)' if params.require_review else ''}" if live else "")
-                     + (f" · 허용 범위 쓰기 경로 {len(allow.write_review())}곳 검토 필요" if allow.write_review() else ""))
+        lines.append(T(f"허용 목록: {allow_path or '없음'}{' (자동)' if allow_auto else ''} · 항목 {len(allow.entries)}"
+                       f" (허용 {st.get('allowed', 0)} · 검토 필요 {st.get('review', 0)} · 고전 줄 없음 {st.get('unused', 0)}"
+                       f" · 무효 {st.get('invalid', 0)} · 제외 파일 {st.get('excluded', 0)} · 트리 밖 {st.get('outside', 0)})"
+                       + (f" · 사람 확인 전 {len(pending)}{'(REQUIRE_REVIEW=1)' if params.require_review else ''}" if live else "")
+                       + (f" · 허용 범위 쓰기 경로 {len(allow.write_review())}곳 검토 필요" if allow.write_review() else ""),
+                       f"allowlist: {allow_path or 'none'}{' (auto)' if allow_auto else ''} · entries {len(allow.entries)}"
+                       f" (allowed {st.get('allowed', 0)} · needs review {st.get('review', 0)} · no classical line {st.get('unused', 0)}"
+                       f" · invalid {st.get('invalid', 0)} · excluded file {st.get('excluded', 0)} · outside the tree {st.get('outside', 0)})"
+                       + (f" · without human review {len(pending)}{' (REQUIRE_REVIEW=1)' if params.require_review else ''}"
+                          if live else "")
+                       + (f" · write paths in an allowed scope that need review {len(allow.write_review())}"
+                          if allow.write_review() else "")))
         for w in allow.warnings:
-            lines.append(f"  경고  {w}")
+            lines.append(con.line(f"  경고  {w}", None if not E or con.en(w, keep) is None else f"  warning  {con.en(w, keep)}"))
         top_pending = [e for e in pending if e["n"] in allow.inherit]
         if top_pending and allow.top_state == "none":  # 맨 위 칸이 아직 없다: 사람이 읽은 뒤 옮겨 적을 값을 알려 준다
-            lines.append(f"  사람 확인: 자기 칸이 없는 항목 {len(allow.inherit)}건을 읽었으면 목록을 {{\"unconverted\": [...]}} 꼴로 두고 맨 위에 "
-                         f"reviewed_by·reviewed_at 과 reviewed_digest=\"{allow.top_digest}\" 를 적는다")
+            lines.append(T(f"  사람 확인: 자기 칸이 없는 항목 {len(allow.inherit)}건을 읽었으면 목록을 {{\"unconverted\": [...]}} 꼴로 두고 맨 위에 "
+                           f"reviewed_by·reviewed_at 과 reviewed_digest=\"{allow.top_digest}\" 를 적는다",
+                           f"  human review: once the entries without their own review fields ({len(allow.inherit)}) are read, put the "
+                           f"list in the form {{\"unconverted\": [...]}} and write reviewed_by, reviewed_at and "
+                           f"reviewed_digest=\"{allow.top_digest}\" at the top"))
     if hyb_locs:
-        lines.append(f"하이브리드 결합 허용 {len(hyb_locs)}줄: {', '.join(hyb_locs[:4])}{' 외' if len(hyb_locs) > 4 else ''}")
+        lines.append(T(f"하이브리드 결합 허용 {len(hyb_locs)}줄: {', '.join(hyb_locs[:4])}{' 외' if len(hyb_locs) > 4 else ''}",
+                       f"allowed as hybrid combinations, lines {len(hyb_locs)}: {', '.join(hyb_locs[:4])}"
+                       f"{' and more' if len(hyb_locs) > 4 else ''}"))
     if legacy_locs:
-        lines.append(f"이름 규칙(legacy)으로만 허용 {len(legacy_locs)}곳(허용 목록 밖, 쓰기 경로 아님, 사람 확인 전): {', '.join(legacy_locs[:4])}"
-                     f"{' 외' if len(legacy_locs) > 4 else ''}")
+        lines.append(T(f"이름 규칙(legacy)으로만 허용 {len(legacy_locs)}곳(허용 목록 밖, 쓰기 경로 아님, 사람 확인 전): {', '.join(legacy_locs[:4])}"
+                       f"{' 외' if len(legacy_locs) > 4 else ''}",
+                       f"allowed only by the name rule (legacy), locations {len(legacy_locs)} (outside the allowlist, not a write path, "
+                       f"without human review): {', '.join(legacy_locs[:4])}{' and more' if len(legacy_locs) > 4 else ''}"))
     for c in checks:
-        lines.append(f"[{c['id']}] {STATUS_KO[c['status']]}  {c['actual']}")
+        lines.append(con.check_line(c, params.lang, keep))
     for d in deny:
-        lines.append(f"  deny  {d}")
+        lines.append(con.line(f"  deny  {d}", None if not E or con.en(d, keep) is None else f"  deny  {con.en(d, keep)}"))
     for x in review:
-        lines.append(f"  review {x['path']}: {x['rule']} ({x['before']}->{x['after']}) {x['detail']}")
+        rule_en, detail_en = (con.en(x["rule"], keep), con.en(x["detail"], keep)) if E else (None, None)
+        lines.append(con.line(f"  review {x['path']}: {x['rule']} ({x['before']}->{x['after']}) {x['detail']}",
+                              None if rule_en is None or detail_en is None else
+                              f"  review {x['path']}: {rule_en} ({x['before']}->{x['after']}) {detail_en}"))
     code = {"pass": 0, "fail": 1, "undecided": 3}[verdict]
     if code == 0 and params.fail_on_review and any(c["status"] == "review" for c in checks):
         code = EXIT_REVIEW  # FAIL_ON_REVIEW=1: 판정은 통과 그대로, 종료 코드만 5
@@ -1228,15 +1287,24 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     lines.append(f"VERDICT={verdict.upper()}{f' ({note})' if note else ''}  receipt_id={r['receipt_id']}")
     # 건너뛴 검사는 통과가 아니다: 상태별 개수를 따로 찍는다(통과로 세는 것은 '통과'뿐)
     tally = {s: sum(1 for c in checks if c["status"] == s) for s in ("pass", "review", "na", "undecided", "fail", "check")}
-    lines.append(f"검사 {len(checks)}개: 통과 {tally['pass']}"
-                 + "".join(f" · {STATUS_KO[s]} {tally[s]}" for s in ("review", "na", "undecided", "fail", "check") if tally[s])
-                 + " (통과로 세는 것은 '통과'뿐)"
-                 + f" · 도구 {r['tool_version']} · 규칙 묶음 {r['ruleset_version']} · 증적 형식 {r['format_version']}")
+    lines.append(T(f"검사 {len(checks)}개: 통과 {tally['pass']}"
+                   + "".join(f" · {STATUS_KO[s]} {tally[s]}" for s in ("review", "na", "undecided", "fail", "check") if tally[s])
+                   + " (통과로 세는 것은 '통과'뿐)"
+                   + f" · 도구 {r['tool_version']} · 규칙 묶음 {r['ruleset_version']} · 증적 형식 {r['format_version']}",
+                   f"checks {len(checks)}: pass {tally['pass']}"
+                   + "".join(f" · {con.STATUS_EN[s]} {tally[s]}" for s in ("review", "na", "undecided", "fail", "check") if tally[s])
+                   + " (only pass counts as passed)"
+                   + f" · tool {r['tool_version']} · ruleset {r['ruleset_version']} · evidence format {r['format_version']}"))
     if masked:
-        lines.append(f"비밀번호·토큰처럼 보이는 값 {masked}곳을 발췌에서 *** 로 가렸다(표·SARIF·스캐너 출력. 원문은 입력 폴더와 "
-                     "zip 입력을 푼 in/ 에만 있다. 폴더를 넘기기 전에 확인한다)")
-    lines.append(f"검증 증적 다시 확인: {'ok' if not bad else 'FAIL'} ({len(vres)}개 검사)" + ("" if not bad else ": " + "; ".join(bad[:3])))
-    lines += next_steps(r, cbom_items["fixed"], out)
+        lines.append(T(f"비밀번호·토큰처럼 보이는 값 {masked}곳을 발췌에서 *** 로 가렸다(표·SARIF·스캐너 출력. 원문은 입력 폴더와 "
+                       "zip 입력을 푼 in/ 에만 있다. 폴더를 넘기기 전에 확인한다)",
+                       f"values that look like passwords or tokens masked as *** in excerpts: {masked} (tables, SARIF, scanner output. "
+                       "The original text is only in the input folder and in in/, where zip input is unpacked. Check before handing "
+                       "the folder on)"))
+    vline = f"검증 증적 다시 확인: {'ok' if not bad else 'FAIL'} ({len(vres)}개 검사)" + ("" if not bad else ": " + "; ".join(bad[:3]))
+    lines.append(con.line(vline, None if not E else con.en(f"evidence re-check: {'ok' if not bad else 'FAIL'} ({len(vres)} checks)"
+                                                           + ("" if not bad else ": " + "; ".join(bad[:3])), keep)))
+    lines += next_steps(r, cbom_items["fixed"], out, params.lang)
     if bad:
         code = 3
     if not quiet:
@@ -1295,7 +1363,18 @@ def inventory(tree, params, out=None, quiet=False):
     summary["artifacts"] = art.manifest()
     with open(os.path.join(out, "inventory.json"), "x", encoding="utf-8") as f:
         f.write(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
-    if not quiet:
+    if not quiet and params.lang == "en":
+        c = summary["cbom"]
+        print(f"== PQ-Proof {ver.tool_version()} inventory (not a verdict)  {info['path']} (files {info['files']}, tree {info['tree_sha256'][:16]})")
+        print(f"CBOM locations {c['locations']} · blocking locations {c['blocking']} · needs review {c['review']} · check {c['check']}"
+              + ("" if ok else " · cbom-scan failed"))
+        if fams:
+            print("public-key code (9 families): " + " · ".join(f"{k} {v['code']}" for k, v in fams.items() if v["code"])
+                  + f" (total {summary['classic_code_lines']}) · PQC below NIST level 3: {summary['weak_pqc']}")
+            print("PQC name lines: " + " · ".join(f"{k} {v}" for k, v in (summary["expect"] or {}).items()))
+        print(f"TLS server signals {len(sig[0])} · client signals {len(sig[1])} · ruleset {summary['ruleset_version']}")
+        print(f"output: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
+    elif not quiet:
         c = summary["cbom"]
         print(f"== PQ-Proof {ver.tool_version()} 인벤토리(판정 아님)  {info['path']} (파일 {info['files']}, 트리 {info['tree_sha256'][:16]})")
         print(f"CBOM 위치 {c['locations']} · 막는 위치 {c['blocking']} · 검토 필요 {c['review']} · 확인 {c['check']}"
@@ -1323,6 +1402,10 @@ IMPL_SAYS = ("참조판 KAT 와 일치하는지 본 것이다. 표준 준수 시
              "실행하지 않았다(답안은 사용자 하네스가 만들었다).")
 PQV_SAYS = ("NIST 구현 감사는 사용자가 켠 바깥 도구 pq-verify 가 대상 라이브러리를 불러 실행했고, PQ-Proof 는 그 보고서와 종료 코드만 "
             "읽었다. pq-verify 는 샌드박스가 아니다: 믿지 못할 라이브러리는 컨테이너나 VM 안에서 돌린다.")
+IMPL_SAYS_EN = ("This checks the answers against the reference KAT. It is not a conformance test or a certification (not KCMVP), and PQ-Proof did "
+                "not build or run the implementation (your harness wrote the answers).")
+PQV_SAYS_EN = ("The NIST implementation audit was run by pq-verify, an external tool you turned on, which loaded and ran the library; "
+               "PQ-Proof read only its report and exit code. pq-verify is not a sandbox: audit untrusted libraries in a container or VM.")
 
 
 class ToolDataError(Exception):
@@ -1388,7 +1471,7 @@ def impl_names(manifest, names):
     return [p for p in manifest["order"] if p in got]
 
 
-def impl_prompt(names, out_path=None, quiet=False):
+def impl_prompt(names, out_path=None, quiet=False, lang="ko"):
     """문제지를 out_path(이미 있으면 멈춘다) 또는 표준 출력에 쓴다. 반환 (문제지, 종료 코드 0)."""
     m = impl_manifest()
     pids = impl_names(m, names) if names else list(m["order"])
@@ -1402,7 +1485,9 @@ def impl_prompt(names, out_path=None, quiet=False):
     else:
         sys.stdout.write(text)
     if not quiet:
-        print(f"pqproof: 문제지 {len(prompt['items'])}문항(파라미터 {len(pids)}개) prompt_sha256 {prompt['prompt_sha256']}"
+        print((f"pqproof: question sheet items {len(prompt['items'])} (parameter sets {len(pids)}) prompt_sha256 {prompt['prompt_sha256']}"
+               if lang == "en" else
+               f"pqproof: 문제지 {len(prompt['items'])}문항(파라미터 {len(pids)}개) prompt_sha256 {prompt['prompt_sha256']}")
               + (f" -> {out_path}" if out_path else ""), file=sys.stderr)
     return prompt, 0
 
@@ -1565,7 +1650,7 @@ def impl_report_md(r):
     return "\n".join(out)
 
 
-def impl_review_sources(m, key, results, accept, profile):
+def impl_review_sources(m, key, results, accept, profile, lang="ko"):
     """검토 필요인 파라미터마다 일치한 판과 받아 줄 판이 어느 출처인지(scan/kat-kpqc.json sources 의 제목) 적는 콘솔 줄. 옛 참조판과
     일치했으면 프로필로 그 판도 받게 하는 법을 덧붙인다. 증적에는 넣지 않는다(판정 글은 정답 묶음 사본만으로 다시 만들 수 있어야 한다)."""
     out = []
@@ -1578,11 +1663,18 @@ def impl_review_sources(m, key, results, accept, profile):
 
         def title(v, by=by):
             sid = by[v]["source"] if v in by else None
-            return f"{v} = {m['sources'].get(sid) or sid or '출처 없음'}"
-        out.append(f"  {res['param']} 판 출처(scan/kat-kpqc.json): 일치 " + " · ".join(title(v) for v in res["matched"])
-                   + " / 받아 줄 판 " + (" · ".join(title(v) for v in acc) or "없음"))
+            return f"{v} = {m['sources'].get(sid) or sid or ('no source' if lang == 'en' else '출처 없음')}"
+        if lang == "en":
+            out.append(f"  {res['param']} version sources (scan/kat-kpqc.json): matched " + " · ".join(title(v) for v in res["matched"])
+                       + " / accepted " + (" · ".join(title(v) for v in acc) or "none"))
+        else:
+            out.append(f"  {res['param']} 판 출처(scan/kat-kpqc.json): 일치 " + " · ".join(title(v) for v in res["matched"])
+                       + " / 받아 줄 판 " + (" · ".join(title(v) for v in acc) or "없음"))
         old = next((v for v in res["matched"] if v not in acc and by.get(v, {}).get("role") == "reference"), None)
-        if old:
+        if old and lang == "en":
+            out.append(f"    to accept this version too, add \"{res['param']}@{old}\" to impl_accept of the {profile} profile in "
+                       "scan/profiles.json (the ruleset is then recorded as '+modified', and --verify uses the same profile. guide/impl.md)")
+        elif old:
             out.append(f"    이 판도 받으려면 scan/profiles.json 의 {profile} 프로필 impl_accept 에 \"{res['param']}@{old}\" 을 더한다"
                        "(규칙 묶음이 '+modified' 로 적히고, --verify 도 같은 프로필로 한다. guide/impl.md)")
     return out
@@ -1661,7 +1753,8 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
         prompt = impl.emit_prompt(key)
         pf, ps = art.add("artifacts/impl/prompt.json", impl.dumps(prompt))
         prompt_rec = {"file": pf, "file_sha256": ps, "prompt_sha256": prompt["prompt_sha256"], "items": len(prompt["items"])}
-    tools = rule_tools() + [tool(p, os.path.join(HERE, p)) for p in ("prove.py", "prove.sh", "pqlite/receipt.py", "pqlite/version.py")]
+    tools = rule_tools() + [tool(p, os.path.join(HERE, p)) for p in ("prove.py", "prove.sh", "pqlite/receipt.py", "pqlite/version.py",
+                                                                     "pqlite/console.py")]
     tools.append({"name": "python", "path": sys.executable, "sha256": None, "version": sys.version.split()[0]})
     if pqv_tool:  # 실행 파일을 찾았을 때만(없는 도구를 쓴 것처럼 적지 않는다)
         tools.append(pqv_tool)
@@ -1700,50 +1793,79 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
     vres = rc.verify(out)
     bad = [w for ok, w in vres if not ok]
     inp = r["impl"]["input"]
-    what = " · ".join(x for x, on in (("KpqC KAT 대조", inp), ("pq-verify 감사", nist)) if on)
-    lines = [f"== PQ-Proof {ver.tool_version()} 구현 검증({what})  ({time.strftime('%Y-%m-%d %H:%M:%S %Z')})  [{platform.machine()}]"]
+    E = params.lang == "en"  # 화면 글만 고른다(pqlite/console.py). 증적의 글은 그대로
+
+    def T(ko, en):
+        return en if E else ko
+    keep = con.keep_values(con.receipt_values(r)) if E else ()
+    what = T(" · ".join(x for x, on in (("KpqC KAT 대조", inp), ("pq-verify 감사", nist)) if on),
+             " and ".join(x for x, on in (("KpqC KAT comparison", inp), ("pq-verify audit", nist)) if on))
+    lines = [T(f"== PQ-Proof {ver.tool_version()} 구현 검증({what})  ({time.strftime('%Y-%m-%d %H:%M:%S %Z')})  [{platform.machine()}]",
+               f"== PQ-Proof {ver.tool_version()} implementation check ({what})  ({time.strftime('%Y-%m-%d %H:%M:%S %Z')})  "
+               f"[{platform.machine()}]")]
     if inp:
-        lines += [f"답안: {inp['path']} ({ {'response': '답안 JSON', 'rsp': 'PQCgenKAT .rsp'}.get(inp['kind'], '읽지 않음') }, {size:,}바이트, "
-                  f"sha256 {sha[:16]})" + (f" · 구현: {inp['implementation'][:80]}" if inp["implementation"] else "")
-                  + (f" · 머리 줄 {inp['header']}" if inp["header"] else ""),
-                  f"판정 기준: PROFILE={params.profile} · 받아 줄 판 {', '.join(r['impl']['accept']) or '없음'}"
-                  + (f" · 문제지 {prompt_rec['items']}문항" if prompt_rec else "")]
+        lines += [T(f"답안: {inp['path']} ({ {'response': '답안 JSON', 'rsp': 'PQCgenKAT .rsp'}.get(inp['kind'], '읽지 않음') }, {size:,}바이트, "
+                    f"sha256 {sha[:16]})" + (f" · 구현: {inp['implementation'][:80]}" if inp["implementation"] else "")
+                    + (f" · 머리 줄 {inp['header']}" if inp["header"] else ""),
+                    f"answers: {inp['path']} ({ {'response': 'answer JSON', 'rsp': 'PQCgenKAT .rsp'}.get(inp['kind'], 'not read') }, "
+                    f"{size:,} bytes, sha256 {sha[:16]})" + (f" · implementation: {inp['implementation'][:80]}" if inp["implementation"] else "")
+                    + (f" · header line {inp['header']}" if inp["header"] else "")),
+                  T(f"판정 기준: PROFILE={params.profile} · 받아 줄 판 {', '.join(r['impl']['accept']) or '없음'}"
+                    + (f" · 문제지 {prompt_rec['items']}문항" if prompt_rec else ""),
+                    f"judged against: PROFILE={params.profile} · accepted versions {', '.join(r['impl']['accept']) or 'none'}"
+                    + (f" · question sheet items {prompt_rec['items']}" if prompt_rec else ""))]
     if nist:
         extra = rc.nist_extra_args(nist)
-        lines.append(f"pq-verify: {nist['executable'] or '없음'}" + (f" ({pqv_tool['version'] or '판 모름'})" if pqv_tool else "")
-                     + f" · {spec['audit']} {nist['library']['path']} {spec['param_set']}"
-                     + (f" · 더 준 옵션 {' '.join(impl.shown(a, 200) for a in extra)}" if extra else "") + f" · 종료 {nist['exit_code']}"
-                     + (f" · 보고서 {nist['report']}" if nist["report"] else " · 보고서 없음"))
+        lines.append(T(f"pq-verify: {nist['executable'] or '없음'}" + (f" ({pqv_tool['version'] or '판 모름'})" if pqv_tool else "")
+                       + f" · {spec['audit']} {nist['library']['path']} {spec['param_set']}"
+                       + (f" · 더 준 옵션 {' '.join(impl.shown(a, 200) for a in extra)}" if extra else "") + f" · 종료 {nist['exit_code']}"
+                       + (f" · 보고서 {nist['report']}" if nist["report"] else " · 보고서 없음"),
+                       f"pq-verify: {nist['executable'] or 'none'}" + (f" ({pqv_tool['version'] or 'version unknown'})" if pqv_tool else "")
+                       + f" · {spec['audit']} {nist['library']['path']} {spec['param_set']}"
+                       + (f" · extra options {' '.join(impl.shown(a, 200) for a in extra)}" if extra else "")
+                       + (f" · exit {nist['exit_code']}" if nist["exit_code"] is not None else " · not run" if nist["not_run"] else " · no exit code")
+                       + (f" · report {nist['report']}" if nist["report"] else " · no report")))
     for c in checks:
-        lines.append(f"[{c['id']}] {STATUS_KO[c['status']]}  {c['actual']}")
-    for res in results:
-        lines.append(f"  {res['param']}: " + " · ".join(
-            f"{v['version']}{'(받아 줌)' if v['accepted'] else ''} "
-            + (v["records"] if v["records"] is not None else (f"{v['ok']}/{v['checked']}" if v["checked"] else "발췌 없음"))
-            + (f" 첫 불일치 {v['first_mismatch']}" if v["first_mismatch"] and not (v["checked"] and v["ok"] == v["checked"]) else "")
-            for v in res["versions"]))
-    lines += impl_review_sources(m, key, results, accept, params.profile)
+        lines.append(con.check_line(c, params.lang, keep))
+    lines += [impl_versions_line(res, params.lang, keep) for res in results]
+    lines += impl_review_sources(m, key, results, accept, params.profile, params.lang)
     if inp:
-        lines.append("자기 점검: " + ("통과(정답 답안 통과, 한 바이트 바꾼 답안 실패)" if control is None and not problem
-                                     else (f"실패: {control}" if control else "안 돌림(답안을 판정하지 못함)")))
+        ko = "자기 점검: " + ("통과(정답 답안 통과, 한 바이트 바꾼 답안 실패)" if control is None and not problem
+                             else (f"실패: {control}" if control else "안 돌림(답안을 판정하지 못함)"))
+        ctl = con.en(control, keep) if E and control else None
+        lines.append(con.line(ko, None if not E or (control and ctl is None) else
+                              "self-check: " + ("pass (the correct answers pass, answers with one byte changed fail)"
+                                                if control is None and not problem
+                                                else (f"fail: {ctl}" if control else "not run (the answers could not be judged)"))))
     code = {"pass": 0, "fail": 1, "undecided": 3}[verdict]
     if code == 0 and params.fail_on_review and any(c["status"] == "review" for c in checks):
         code = EXIT_REVIEW
     note = rc.pending_note(r, en=True)
     if code == 0 and any(c["id"] == impl.CHECK_ID and c["status"] == "review" for c in checks):
-        lines.append("주의: i-kpqc 가 검토 필요다(받아 줄 판과만 일치한 것이 아니다: 옛 판·알려진 변형과 일치했거나 판을 가르지 못했다). "
-                     "검토 필요는 판정을 바꾸지 않아 종료 코드가 0 이다. CI 에서 멈추려면 FAIL_ON_REVIEW=1 을 준다(종료 5).")
+        lines.append(T("주의: i-kpqc 가 검토 필요다(받아 줄 판과만 일치한 것이 아니다: 옛 판·알려진 변형과 일치했거나 판을 가르지 못했다). "
+                       "검토 필요는 판정을 바꾸지 않아 종료 코드가 0 이다. CI 에서 멈추려면 FAIL_ON_REVIEW=1 을 준다(종료 5).",
+                       "note: i-kpqc needs review (the answers did not match only accepted versions: they matched an older version or a "
+                       "known variant, or the version could not be told apart). Needs review does not change the verdict, so the exit "
+                       "code is 0. To stop in CI, set FAIL_ON_REVIEW=1 (exit 5)."))
     lines.append(f"VERDICT={verdict.upper()}{f' ({note})' if note else ''}  receipt_id={r['receipt_id']}")
-    lines.append(f"검사 {len(checks)}개: " + " · ".join(f"{c['id']} {STATUS_KO[c['status']]}" for c in checks)
-                 + f" (통과로 세는 것은 '통과'뿐, 해당 없음은 판정을 바꾸지 않는다) · 도구 {r['tool_version']} · 규칙 묶음 "
-                 f"{r['ruleset_version']} · 증적 형식 {r['format_version']}")
+    lines.append(T(f"검사 {len(checks)}개: " + " · ".join(f"{c['id']} {STATUS_KO[c['status']]}" for c in checks)
+                   + f" (통과로 세는 것은 '통과'뿐, 해당 없음은 판정을 바꾸지 않는다) · 도구 {r['tool_version']} · 규칙 묶음 "
+                   f"{r['ruleset_version']} · 증적 형식 {r['format_version']}",
+                   f"checks {len(checks)}: " + " · ".join(f"{c['id']} {con.STATUS_EN[c['status']]}" for c in checks)
+                   + f" (only pass counts as passed; not applicable does not change the verdict) · tool {r['tool_version']} · ruleset "
+                   f"{r['ruleset_version']} · evidence format {r['format_version']}"))
     if inp:
-        lines.append(IMPL_SAYS)
+        lines.append(T(IMPL_SAYS, IMPL_SAYS_EN))
     if nist:
-        lines.append(PQV_SAYS)
-    lines.append(f"검증 증적 다시 확인: {'ok' if not bad else 'FAIL'} ({len(vres)}개 검사)" + ("" if not bad else ": " + "; ".join(bad[:3])))
-    lines += [f"출력: {out}", "  사람이 볼 것: receipt.html · 기계가 읽을 것: receipt.json · 문서에 붙일 표: tables/report.md",
-              f"  다시 확인: {entry_cmd()} --verify {out} (폴더에 파일을 더하거나 고치면 실패한다)"]
+        lines.append(T(PQV_SAYS, PQV_SAYS_EN))
+    vline = f"검증 증적 다시 확인: {'ok' if not bad else 'FAIL'} ({len(vres)}개 검사)" + ("" if not bad else ": " + "; ".join(bad[:3]))
+    lines.append(con.line(vline, None if not E else con.en(f"evidence re-check: {'ok' if not bad else 'FAIL'} ({len(vres)} checks)"
+                                                           + ("" if not bad else ": " + "; ".join(bad[:3])), keep)))
+    lines += [T(f"출력: {out}", f"output: {out}"),
+              T("  사람이 볼 것: receipt.html · 기계가 읽을 것: receipt.json · 문서에 붙일 표: tables/report.md",
+                "  for people: receipt.html · for programs: receipt.json · table for documents: tables/report.md"),
+              T(f"  다시 확인: {entry_cmd()} --verify {out} (폴더에 파일을 더하거나 고치면 실패한다)",
+                f"  re-check: {entry_cmd()} --verify {out} (adding or changing a file in the folder makes it fail)")]
     if bad:
         code = 3
     if not quiet:
@@ -1751,64 +1873,110 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
     return r, code, lines
 
 
-def impl_main(argv):
+def impl_versions_line(res, lang="ko", keep=()):
+    """파라미터 하나의 판별 결과 줄. 첫 불일치 글(impl.match_* 가 쓴 한국어)을 영어로 다 옮기지 못하면 줄 전체를 한국어로 찍는다."""
+    def one(v, en):
+        mis = v["first_mismatch"] if v["first_mismatch"] and not (v["checked"] and v["ok"] == v["checked"]) else None
+        if en and mis:
+            mis = con.en(mis, keep)
+            if mis is None:
+                return None
+        count = v["records"] if v["records"] is not None else (f"{v['ok']}/{v['checked']}" if v["checked"] else
+                                                              ("no excerpt" if en else "발췌 없음"))
+        return (f"{v['version']}{(' (accepted)' if en else '(받아 줌)') if v['accepted'] else ''} {count}"
+                + (f"{' first mismatch ' if en else ' 첫 불일치 '}{mis}" if mis else ""))
+    ko = f"  {res['param']}: " + " · ".join(one(v, False) for v in res["versions"])
+    if lang != "en":
+        return ko
+    parts = [one(v, True) for v in res["versions"]]
+    return con.line(ko, None if None in parts else f"  {res['param']}: " + " · ".join(parts))
+
+
+def impl_main(argv, lang=None):
     """--impl prompt|judge. 종료: 0 통과(prompt 는 씀) · 1 실패 · 2 사용법 · 3 미판정 · 4 도구 데이터 오류 · 5 FAIL_ON_REVIEW."""
     cmd, path, names, out, pqv = impl_args(argv)
     try:
         if cmd == "prompt":
-            return impl_prompt(names, out)[1]
-        return impl_judge(path, names, Params(mode="impl"), pq_verify=pqv)[1]
+            return impl_prompt(names, out, lang=con.choose(lang, os.environ.get("PQPROOF_LANG")))[1]
+        return impl_judge(path, names, Params(mode="impl", lang=lang), pq_verify=pqv)[1]
     except ToolDataError as e:
         print(f"pqproof: {e} (도구 오류, 종료 {EXIT_TOOL_ERROR})", file=sys.stderr)
         return EXIT_TOOL_ERROR
 
 
-def next_steps(r, fixed_items, out):
+def next_steps(r, fixed_items, out, lang="ko"):
     """콘솔 끝: 먼저 볼 파일과 다시 확인 명령, 실패면 고칠 곳 전체 목록과 허용 목록 안내(교차 리뷰 X49·X67)."""
-    lines = [f"출력: {out}",
-             "  사람이 볼 것: receipt.html · 기계가 읽을 것: receipt.json · 문서에 붙일 표: tables/report.md",
-             f"  다시 확인: {entry_cmd()} --verify {out} (폴더에 파일을 더하거나 고치면 실패한다)"]
+    E = lang == "en"
+
+    def T(ko, en):
+        return en if E else ko
+    lines = [T(f"출력: {out}", f"output: {out}"),
+             T("  사람이 볼 것: receipt.html · 기계가 읽을 것: receipt.json · 문서에 붙일 표: tables/report.md",
+               "  for people: receipt.html · for programs: receipt.json · table for documents: tables/report.md"),
+             T(f"  다시 확인: {entry_cmd()} --verify {out} (폴더에 파일을 더하거나 고치면 실패한다)",
+               f"  re-check: {entry_cmd()} --verify {out} (adding or changing a file in the folder makes it fail)")]
     st = {c["id"]: c["status"] for c in r["checks"]}
     if r["verdict"] == "fail":
-        lines.append("다음 할 일:")
+        lines.append(T("다음 할 일:", "next steps:"))
         nblock = len({it["loc"] for it in fixed_items if it["status"] == "block"})
         if st.get("a-cbom") == "fail":
-            lines.append(f"  막는 위치 전체 {nblock}곳: tables/cbom-fixed.csv ('판정'이 막음인 행), 요약은 tables/report.md")
+            lines.append(T(f"  막는 위치 전체 {nblock}곳: tables/cbom-fixed.csv ('판정'이 막음인 행), 요약은 tables/report.md",
+                           f"  blocking locations, all {nblock}: the occurrences with status=block in tables/cbom-fixed.cdx.json "
+                           "(the same rows as in the Korean tables/cbom-fixed.csv), summary in tables/report.md"))
         if st.get("c-classic") == "fail":
-            lines.append("  남은 고전 줄 전체: artifacts/residue-fixed.txt 의 LEFT 줄(규칙마다)")
+            lines.append(T("  남은 고전 줄 전체: artifacts/residue-fixed.txt 의 LEFT 줄(규칙마다)",
+                           "  all remaining classical lines: the LEFT lines in artifacts/residue-fixed.txt (per rule)"))
         if st.get("b-weakening") == "fail":
-            lines.append("  약화 수정: artifacts/weakening.json 의 deny. 되돌리거나 같은 강도로 다시 쓴다")
+            lines.append(T("  약화 수정: artifacts/weakening.json 의 deny. 되돌리거나 같은 강도로 다시 쓴다",
+                           "  weakening: deny in artifacts/weakening.json. Revert it or rewrite it at the same strength"))
         if st.get("c-expect") == "fail":
             prof = r["params"].get("profile") or rules.DEFAULT_PROFILE
             names = " · ".join(f"{k} {'/'.join(rules.PROFILES[prof][k])}" for k in ("kem", "sig") if k in r["params"]["expect"])
             if not (r["cbom"]["fixed"]["rows"] or r["cbom"]["orig"]["rows"]):  # 0.7.0: 암호를 아예 안 쓰는 트리
-                lines.append("  c-expect: 이 트리에는 암호 코드가 하나도 없다. PQC 를 요구하지 않을 트리면 EXPECT=none 으로 돌린다"
-                             " (no cryptography found; run with EXPECT=none if this tree is not expected to use PQC)")
+                lines.append(T("  c-expect: 이 트리에는 암호 코드가 하나도 없다. PQC 를 요구하지 않을 트리면 EXPECT=none 으로 돌린다"
+                               " (no cryptography found; run with EXPECT=none if this tree is not expected to use PQC)",
+                               "  c-expect: no cryptography found; run with EXPECT=none if this tree is not expected to use PQC"))
             else:
-                lines.append(f"  c-expect: EXPECT 로 요구한 PQC 가 고친 판 코드에 없다(프로필 {prof}" + (f": {names}" if names else "")
-                             + "). 다른 크기를 쓰면 PROFILE 을 맞춘다")
+                lines.append(T(f"  c-expect: EXPECT 로 요구한 PQC 가 고친 판 코드에 없다(프로필 {prof}" + (f": {names}" if names else "")
+                               + "). 다른 크기를 쓰면 PROFILE 을 맞춘다",
+                               f"  c-expect: the PQC asked for by EXPECT is not in the converted code (profile {prof}"
+                               + (f": {names}" if names else "") + "). Set PROFILE if you use other sizes"))
         if st.get("r-allow") == "fail":
-            lines.append("  r-allow: 허용 항목마다 사람이 읽고 reviewed_by·reviewed_at 을 적거나, 안 쓰인 항목을 지운다")
+            lines.append(T("  r-allow: 허용 항목마다 사람이 읽고 reviewed_by·reviewed_at 을 적거나, 안 쓰인 항목을 지운다",
+                           "  r-allow: have a person read each allowed entry and fill in reviewed_by and reviewed_at, or delete unused entries"))
         if st.get("a-cbom") == "fail" or st.get("c-classic") == "fail":
-            lines.append("  꼭 남겨야 하는 줄이면 허용 목록에 사유와 함께 적는다: 예시 "
-                         + os.path.join(HERE, "examples", "allowlist", "unconverted.json") + ", 설명 " + doc_url("guide/allowlist.md"))
+            ex = os.path.join(HERE, "examples", "allowlist", "unconverted.json")
+            lines.append(T("  꼭 남겨야 하는 줄이면 허용 목록에 사유와 함께 적는다: 예시 " + ex + ", 설명 " + doc_url("guide/allowlist.md"),
+                           "  a line that must stay goes in the allowlist with its reason: example " + ex
+                           + ", guide " + doc_url("guide/allowlist.md")))
     elif r["verdict"] == "undecided":
-        lines.append("다음 할 일: 미판정 까닭은 위 [검사] 줄에 있다(예: TLS 서버 신호가 있으면 TLS_TARGETS 로 주소를 준다). "
-                     "미판정은 통과로 세지 않는다")
+        lines.append(T("다음 할 일: 미판정 까닭은 위 [검사] 줄에 있다(예: TLS 서버 신호가 있으면 TLS_TARGETS 로 주소를 준다). "
+                       "미판정은 통과로 세지 않는다",
+                       "next steps: the reason for undecided is in the check lines above (for example, give TLS_TARGETS addresses when "
+                       "there is a TLS server signal). Undecided does not count as pass"))
     elif any(v == "review" for v in st.values()):  # 0.7.0: 통과지만 사람이 볼 것이 남았을 때도 어디를 볼지 적는다
         rev = [k for k, v in st.items() if v == "review"]
-        lines.append(f"사람이 볼 것(판정은 통과, FAIL_ON_REVIEW=1 이면 종료 5): {', '.join(rev)}")
+        lines.append(T(f"사람이 볼 것(판정은 통과, FAIL_ON_REVIEW=1 이면 종료 5): {', '.join(rev)}",
+                       f"for human review (the verdict is pass; exit 5 with FAIL_ON_REVIEW=1): {', '.join(rev)}"))
         if "r-allow" in rev:
-            lines.append("  r-allow: 허용 항목마다 사람이 읽고 reviewed_by·reviewed_at 을 적는다(목록 맨 위면 reviewed_digest 도). "
-                         "안 쓰인 항목은 지운다. 설명 " + doc_url("guide/allowlist.md"))
+            lines.append(T("  r-allow: 허용 항목마다 사람이 읽고 reviewed_by·reviewed_at 을 적는다(목록 맨 위면 reviewed_digest 도). "
+                           "안 쓰인 항목은 지운다. 설명 " + doc_url("guide/allowlist.md"),
+                           "  r-allow: have a person read each allowed entry and fill in reviewed_by and reviewed_at (also reviewed_digest "
+                           "at the top of the list). Delete unused entries. Guide " + doc_url("guide/allowlist.md")))
         if "a-cbom" in rev or "c-classic" in rev:
-            lines.append("  a-cbom·c-classic: tables/cbom-fixed.csv 에서 '판정'이 검토 필요인 행(허용 범위 쓰기 경로, 복합 서명 등)")
+            lines.append(T("  a-cbom·c-classic: tables/cbom-fixed.csv 에서 '판정'이 검토 필요인 행(허용 범위 쓰기 경로, 복합 서명 등)",
+                           "  a-cbom and c-classic: the occurrences with status=review in tables/cbom-fixed.cdx.json (write paths in an "
+                           "allowed scope, composite signatures and so on)"))
         if "r-review" in rev:
-            lines.append("  r-review: 지워진 검증 호출은 위 [r-review] 줄과 artifacts/weakening.json 의 review")
+            lines.append(T("  r-review: 지워진 검증 호출은 위 [r-review] 줄과 artifacts/weakening.json 의 review",
+                           "  r-review: the removed verification calls are in the [r-review] line above and in review in "
+                           "artifacts/weakening.json"))
     st_o, st_f = r["cbom"]["orig"]["blocking"], r["cbom"]["fixed"]["blocking"]
     if st.get("a-input") == "undecided" and r["params"].get("mode") != "check" and st_o == 0 and st_f > 0:
-        lines.append(f"  두 폴더를 바꿔 준 것일 수 있다: 원본에는 막는 위치가 0곳, 고친 판에는 {st_f}곳이다(사용법: {entry_cmd()} <원본> <고친 판>)"
-                     " (the trees may be swapped: the original has no classical location and the converted tree has some)")
+        lines.append(T(f"  두 폴더를 바꿔 준 것일 수 있다: 원본에는 막는 위치가 0곳, 고친 판에는 {st_f}곳이다(사용법: {entry_cmd()} <원본> <고친 판>)"
+                       " (the trees may be swapped: the original has no classical location and the converted tree has some)",
+                       f"  the trees may be swapped: the original has no blocking location and the converted tree has {st_f} "
+                       f"(usage: {entry_cmd()} <original> <converted>)"))
     return lines
 
 
@@ -2151,14 +2319,26 @@ def entry_name():
     return "pqproof" if os.environ.get("PQPROOF_ENTRY") else "prove.sh"
 
 
+def warn_env(lang):
+    for w in env_warnings(os.environ, lang):
+        print(f"pqproof: warning: {w}" if lang == "en" else f"pqproof: 경고: {w}", file=sys.stderr)
+
+
 def main(argv):
-    if argv[:1] == ["--selftest"]:
-        return selftest(base=os.environ.get("SELFTEST_DIR") or None, keep=os.environ.get("KEEP") == "1")
+    # --lang en|ko: 판정 명령(쌍·--check·--inventory·--impl)의 화면 글 언어. 어디에 두어도 떼어 내고 나머지 인자를 그대로 읽는다.
+    # 셀프 시험은 화면 언어를 쓰지 않아 값을 보지 않는다(prove.sh --selftest 도 --lang 을 떼고 부른다)
+    try:
+        cli_lang, argv = con.split_arg(argv)
+        if argv[:1] == ["--selftest"]:
+            return selftest(base=os.environ.get("SELFTEST_DIR") or None, keep=os.environ.get("KEEP") == "1")
+        lang = con.choose(cli_lang, os.environ.get("PQPROOF_LANG"))
+    except con.LangError as e:
+        print(f"{entry_name()}: {e}", file=sys.stderr)
+        return 2
     if argv[:1] == ["--impl"]:  # 구현 검증(KpqC KAT 대조): 표준 라이브러리만, bash·openssl 없이 돈다
-        for w in env_warnings(os.environ):
-            print(f"pqproof: 경고: {w}", file=sys.stderr)
+        warn_env(lang)
         try:
-            return impl_main(argv[1:])
+            return impl_main(argv[1:], cli_lang)
         except UsageError as e:
             print(f"{entry_name()}: {e}", file=sys.stderr)
             return 2
@@ -2177,15 +2357,14 @@ def main(argv):
     if len(argv) not in (2, 3) or (len(argv) == 3 and argv[0] != "--check"):
         print("사용: bash prove.sh <원본 폴더|zip> <고친 폴더|zip>   (환경 변수는 prove.sh 머리 주석)", file=sys.stderr)
         return 2
-    for w in env_warnings(os.environ):
-        print(f"pqproof: 경고: {w}", file=sys.stderr)
+    warn_env(lang)
     try:
         if argv[0] == "--inventory":
-            return inventory(argv[1], Params())[1]
+            return inventory(argv[1], Params(lang=cli_lang))[1]
         if argv[0] == "--check":
-            _, code, _ = run(argv[1], argv[2], Params(mode="check"))
+            _, code, _ = run(argv[1], argv[2], Params(mode="check", lang=cli_lang))
             return code
-        params = Params()
+        params = Params(lang=cli_lang)
         _, code, _ = run(argv[0], argv[1], params)
         return code
     except UsageError as e:
