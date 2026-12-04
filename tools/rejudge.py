@@ -10,7 +10,6 @@ import os
 import re
 import shutil
 import sys
-import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -71,10 +70,11 @@ def copy_checked(tree, files, dest):
     os.makedirs(dest, exist_ok=True)
 
 
-def check_tree(folder, receipt, side, scratch=None):
+def check_tree(folder, receipt, side, keepdir=None):
     """트리가 증적에 적힌 해시와 같으면 (해시를 잰 트리, prove.run 입력), 아니면 (None, None, 까닭). 바뀐 트리는 판정하지 않는다.
-    형식 1·2 증적은 해시가 하위 target 같은 폴더를 건너뛰지만 prove.run 은 건너뛰지 않는다. scratch 를 주면 해시를 잰 파일만
-    scratch 로 복사해 다시 재고, 그 사본을 prove.run 입력으로 쓴다(해시가 덮지 않은 파일이 판정에 들어가지 않게)."""
+    형식 1·2 증적은 해시가 하위 target 같은 폴더를 건너뛰지만 prove.run 은 건너뛰지 않는다. keepdir 를 주면 해시를 잰 파일만
+    keepdir/<side> 로 복사해 다시 재고, 그 사본을 prove.run 입력으로 쓴다(해시가 덮지 않은 파일이 판정에 들어가지 않게).
+    사본은 새 증적 옆(<out>.in)에 남아 새 영수증이 가리키는 경로가 이어진다. 해시를 잰 트리는 원래 경로 그대로 돌려준다."""
     inputs = receipt.get("inputs") or {}
     if side not in inputs or not isinstance(inputs[side], dict):
         return None, None, f"inputs.{side} 칸이 없다"
@@ -87,27 +87,28 @@ def check_tree(folder, receipt, side, scratch=None):
     except (OSError, ValueError, KeyError, TypeError) as e:
         return None, None, f"inputs.{side}: skip-dirs 사본을 읽을 수 없다 ({e})"
     files = rc.tree_files(tree, skip)
-    if scratch and skip == rc.LEGACY and run_in == tree:
-        copy = os.path.join(scratch, side)
-        copy_checked(tree, files, copy)
-        tree = run_in = copy
-        files = rc.tree_files(copy, skip)
     got = rc.tree_sha256(files)
     want = inp.get("tree_sha256")
     if got != want:
         return None, None, f"inputs.{side}: 트리 해시가 다르다(지금 {got}, 증적은 {want})"
+    if keepdir and skip == rc.LEGACY and run_in == tree:
+        copy = os.path.join(keepdir, side)
+        copy_checked(tree, files, copy)
+        if rc.tree_sha256(rc.tree_files(copy, skip)) != want:
+            return None, None, f"inputs.{side}: 복사한 사본의 트리 해시가 다르다"
+        run_in = copy
     return tree, run_in, None
 
 
-def check_trees(folder, receipt, scratch=None):
+def check_trees(folder, receipt, keepdir=None):
     """(원본 입력, 고친 판 입력, 까닭, 보호할 경로 목록)."""
     mode = (receipt.get("params") or {}).get("mode") or "pair"
     if mode == "impl":
         return None, None, "params.mode 가 impl 이라 두 트리 다시 판정 대상이 아니다", []
-    orig, o_in, why = check_tree(folder, receipt, "orig", scratch)
+    orig, o_in, why = check_tree(folder, receipt, "orig", keepdir)
     if why:
         return None, None, why, []
-    fixed, f_in, why = check_tree(folder, receipt, "fixed", scratch)
+    fixed, f_in, why = check_tree(folder, receipt, "fixed", keepdir)
     if why:
         return None, None, why, []
     return o_in, f_in, None, [orig, fixed, o_in, f_in]
@@ -200,23 +201,30 @@ def rejudge(folder, profile, out=None, quiet=False, cache=None):
     folder = os.path.abspath(folder)
     try:
         receipt = load_receipt(folder)
-        with tempfile.TemporaryDirectory(prefix="pqproof-rejudge-") as scratch:
-            return _rejudge(folder, receipt, profile, out, quiet, cache, scratch)
+        return _rejudge(folder, receipt, profile, out, quiet, cache)
     except (prove.UsageError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         return False, f"{folder}: 건너뜀: {e}", None
 
 
-def _rejudge(folder, receipt, profile, out, quiet, cache, scratch):
+def _rejudge(folder, receipt, profile, out, quiet, cache):
+    keepdir = None
     try:
-        orig, fixed, why, keep = check_trees(folder, receipt, scratch)
+        orig, fixed, why, keep = check_trees(folder, receipt)
         if why:
             return False, f"{folder}: 건너뜀: {why}", None
         if out is None:
             raise ValueError("출력 폴더가 없다")
         out = os.path.abspath(out)
         for guard in [folder] + keep:
-            if inside(out, guard):
+            if inside(out, guard) or inside(out + ".in", guard):
                 return False, f"{folder}: 건너뜀: 출력 폴더가 예전 증적이나 입력 트리 안이다: {out}", None
+        if os.path.lexists(out + ".in"):
+            raise ValueError(f"사본 폴더가 이미 있다(덮어쓰지 않음): {out}.in")
+        keepdir = out + ".in"
+        orig, fixed, why, _ = check_trees(folder, receipt, keepdir)
+        if why:
+            shutil.rmtree(keepdir, ignore_errors=True)
+            return False, f"{folder}: 건너뜀: {why}", None
         p = receipt.get("params") or {}
         mode = p.get("mode") or "pair"
         old_profile = p.get("profile") or rules.DEFAULT_PROFILE
@@ -225,6 +233,8 @@ def _rejudge(folder, receipt, profile, out, quiet, cache, scratch):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         new_r, _, _ = prove.run(orig, fixed, params, out, cache, quiet=quiet)
     except (prove.UsageError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        if keepdir:
+            shutil.rmtree(keepdir, ignore_errors=True)
         return False, f"{folder}: 건너뜀: {e}", None
     return True, f"{folder}: {old_profile} {old_verdict} → {params.profile} {new_r['verdict']}  {out}", out
 
