@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 
 PROOF = pathlib.Path(__file__).resolve().parent.parent
@@ -85,6 +86,135 @@ class Rejudge(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("건너뜀", buf.getvalue())
         self.assertIn("receipt.json", buf.getvalue())
+
+    def _main(self, *args):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = rj.main(list(args))
+        return code, buf.getvalue()
+
+    def test_tampered_receipt_is_refused(self):
+        # receipt.json 의 판정을 고치면 --verify 가 거부하는 증적이다. 다시 판정하지 않고 옛 판정도 믿지 않는다
+        bad = os.path.join(self.tmp, "tampered")
+        shutil.copytree(self.evidence, bad)
+        path = os.path.join(bad, "receipt.json")
+        text = pathlib.Path(path).read_text(encoding="utf-8").replace('"verdict": "pass"', '"verdict": "fail"', 1)
+        pathlib.Path(path).write_text(text, encoding="utf-8")
+        out = os.path.join(self.tmp, "tampered-out")
+        ok, line, _ = rj.rejudge(bad, "cnsa2", out, quiet=True, cache=self.cache)
+        self.assertFalse(ok, line)
+        self.assertIn("--verify", line)
+        self.assertFalse(os.path.exists(out))
+
+    def test_bad_shapes_do_not_stop_the_batch(self):
+        listy = os.path.join(self.tmp, "listy")
+        os.makedirs(listy)
+        pathlib.Path(listy, "receipt.json").write_text("[]", encoding="utf-8")
+        params = os.path.join(self.tmp, "params-list")
+        shutil.copytree(self.evidence, params)
+        path = os.path.join(params, "receipt.json")
+        r = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+        r["params"] = [1]
+        pathlib.Path(path).write_text(json.dumps(r), encoding="utf-8")
+        out = os.path.join(self.tmp, "batch")
+        code, text = self._main(listy, params, self.evidence, "--profile", "cnsa2", "--out", out)
+        self.assertEqual(code, 1)
+        self.assertEqual(text.count("건너뜀"), 2, text)
+        self.assertIn("cnsa2 fail", text)
+        self.assertTrue(os.path.isfile(os.path.join(out, "evidence", "receipt.json")))
+
+    def test_out_inside_old_evidence_or_trees_is_refused(self):
+        for name, parent in (("evidence", self.evidence), ("orig", self.orig), ("fixed", self.fixed)):
+            before = sorted(os.listdir(parent))
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", os.path.join(parent, "cnsa2"), quiet=True, cache=self.cache)
+            self.assertFalse(ok, name)
+            self.assertIn("출력 폴더", line)
+            self.assertEqual(sorted(os.listdir(parent)), before)
+        # 링크로 돌아 들어가도 같다
+        link = os.path.join(self.tmp, "link-to-evidence")
+        os.symlink(self.evidence, link)
+        ok, line, _ = rj.rejudge(self.evidence, "cnsa2", os.path.join(link, "x"), quiet=True, cache=self.cache)
+        self.assertFalse(ok, line)
+        self.assertFalse(os.path.exists(os.path.join(self.evidence, "x")))
+
+    def test_receipt_paths_are_not_run_or_read(self):
+        with open(os.path.join(self.evidence, "receipt.json"), encoding="utf-8") as f:
+            r = json.load(f)
+        r["tools"] = [dict(t, version="custom") if t.get("name") == "residue" else t for t in r["tools"]]
+        with self.assertRaises(ValueError) as cm:
+            rj.params_env(self.evidence, r, "cnsa2")
+        self.assertIn("RESIDUE", str(cm.exception))
+        with open(os.path.join(self.evidence, "receipt.json"), encoding="utf-8") as f:
+            r = json.load(f)
+        r["params"]["allow"] = "/etc/passwd"  # 사본(artifacts/allow-list.json)이 없으면 그 경로를 읽지 않고 거부한다
+        with self.assertRaises(ValueError):
+            rj.params_env(self.evidence, r, "cnsa2")
+        r["params"]["allow"] = ""
+        r["params"]["recon"] = "/etc/passwd"
+        with self.assertRaises(ValueError):
+            rj.params_env(self.evidence, r, "cnsa2")
+        r["params"]["recon"] = ""
+        r["params"]["tls_targets"] = ["example.invalid:443#/etc/passwd"]
+        with self.assertRaises(ValueError) as cm:
+            rj.params_env(self.evidence, r, "cnsa2")
+        self.assertIn("TLS_TARGETS", str(cm.exception))
+
+    def test_disabled_settings_stay_disabled(self):
+        with open(os.path.join(self.evidence, "receipt.json"), encoding="utf-8") as f:
+            r = json.load(f)
+        env = rj.params_env(self.evidence, r, "cnsa2")
+        self.assertEqual((env["ALLOW"], env["RECON"], env["EXCLUDE"], env["PROFILE"]), ("none", "none", "none", "cnsa2"))
+        self.assertNotIn("RESIDUE", env)
+
+    def test_allowlist_comes_from_the_evidence_copy(self):
+        allow = os.path.join(self.tmp, "allow.json")
+        shutil.copy(PROOF / "examples" / "allowlist" / "unconverted.json", allow)
+        ev = os.path.join(self.tmp, "ev-allow")
+        r, _, _ = prove.run(self.orig, self.fixed, prove.Params({"ALLOW": allow, "RECON": "none"}), ev, self.cache, quiet=True)
+        self.assertEqual(r["allowlist"]["file"], "artifacts/allow-list.json")
+        os.remove(allow)  # 원래 경로가 사라지거나 바뀌어도 증적 안 사본으로 되살린다
+        out = os.path.join(self.tmp, "ev-allow-cnsa2")
+        ok, line, _ = rj.rejudge(ev, "cnsa2", out, quiet=True, cache=self.cache)
+        self.assertTrue(ok, line)
+        with open(os.path.join(out, "receipt.json"), encoding="utf-8") as f:
+            new = json.load(f)
+        self.assertEqual(new["allowlist"]["file_sha256"], r["allowlist"]["file_sha256"])
+        self.assertEqual(new["allowlist"]["top_digest"], r["allowlist"]["top_digest"])
+        self.assertTrue(os.path.realpath(new["params"]["allow"]).startswith(os.path.realpath(ev)))
+
+    def test_zip_links_need_the_checked_original_zip(self):
+        zdir = os.path.join(self.tmp, "zips")
+        os.makedirs(zdir)
+        zo, zf = os.path.join(zdir, "orig.zip"), os.path.join(zdir, "fixed.zip")
+        for name, src in ((zo, CLASSIC), (zf, PQC)):
+            with zipfile.ZipFile(name, "w") as z:
+                for dp, _, fns in os.walk(src):
+                    for fn in fns:
+                        full = os.path.join(dp, fn)
+                        z.write(full, os.path.join("app", os.path.relpath(full, src)))
+                info = zipfile.ZipInfo("app/outside-link")
+                info.external_attr = 0o120777 << 16
+                z.writestr(info, "../../outside")
+        ev = os.path.join(self.tmp, "ev-zip")
+        old, _, _ = prove.run(zo, zf, prove.Params({"ALLOW": "none", "RECON": "none"}), ev, self.cache, quiet=True)
+        self.assertTrue(any("outside-link" in s for s in old["inputs"]["orig"]["skipped"]), old["inputs"]["orig"]["skipped"])
+        out = os.path.join(self.tmp, "ev-zip-cnsa2")
+        ok, line, _ = rj.rejudge(ev, "cnsa2", out, quiet=True, cache=self.cache)
+        self.assertTrue(ok, line)
+        with open(os.path.join(out, "receipt.json"), encoding="utf-8") as f:
+            new = json.load(f)
+        for side in ("orig", "fixed"):
+            self.assertEqual(new["inputs"][side]["skipped"], old["inputs"][side]["skipped"])
+            self.assertEqual(new["inputs"][side]["tree_sha256"], old["inputs"][side]["tree_sha256"])
+        statuses = lambda x: {c["id"]: c["status"] for c in x["checks"]}  # noqa: E731
+        self.assertEqual(statuses(new)["a-input"], statuses(old)["a-input"])
+        # 원래 zip 이 바뀌면 풀어 둔 사본만으로 판정하지 않는다
+        with zipfile.ZipFile(zo, "a") as z:
+            z.writestr("app/more.txt", "x")
+        ok, line, _ = rj.rejudge(ev, "cnsa2", os.path.join(self.tmp, "ev-zip-2"), quiet=True, cache=self.cache)
+        self.assertFalse(ok, line)
+        self.assertIn("zip", line)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "ev-zip-2")))
 
 
 if __name__ == "__main__":
