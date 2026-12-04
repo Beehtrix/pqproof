@@ -279,7 +279,7 @@
      ]
     },
     "eq": {
-     "allowlist.unused": 2
+     "allowlist.unused": 3
     },
     "min": {
      "allowlist.unused_orig_lines": 1

@@ -18,7 +18,7 @@ Judging needs Python 3.9 or later (standard library only), bash 3.2 or later and
 
 ## Run the bundled example
 
-The wheel carries the example trees. `examples/classic` is a small Java and Python "sealer" that wraps a data key with RSA-OAEP and signs with ECDSA P-256; `examples/pqc` is the same code moved to ML-KEM-768 (with AES-256-GCM) and ML-DSA-65.
+The wheel carries the example trees. `examples/classic` is a small Java, Python and Go "sealer" that wraps a data key with RSA-OAEP (X25519 key exchange in Go) and signs with ECDSA P-256; `examples/pqc` is the same code moved to ML-KEM-768 (with AES-256-GCM) and ML-DSA-65.
 
 ```bash
 ex=$(pqproof examples)                 # the bundled example folder (from 0.7.0; `pqproof doctor` prints it too)
