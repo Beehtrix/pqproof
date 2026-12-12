@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest MINOR release gets fixes. While PQ-Proof is 0.x, that means the newest 0.N line. A release that can change verdicts says so under "Verdict impact" in [CHANGELOG.md](CHANGELOG.md).
+Only the latest MINOR release gets fixes. While PQ-Proof is 0.x, that means the newest 0.N line. A security fix that moves no verdict comes out as a PATCH of that line, so taking it changes no verdict; one that moves a verdict comes out as a new MINOR as soon as it is ready. A release that can change verdicts says so under "Verdict impact" in [CHANGELOG.md](CHANGELOG.md).
 
 ## Reporting a vulnerability
 

@@ -18,6 +18,10 @@ PQ-Proof is maintainer-led. This page says who decides, how changes get into `ma
 - A change that can move a verdict (a rule file, see "Changing a rule" in CONTRIBUTING.md) also needs the lead maintainer's approval and a CHANGELOG entry with its verdict impact.
 - Only admins and maintainers can create release tags (`v*`), and the lead maintainer normally does. The release workflow publishes to PyPI from those tags only, with signed build provenance.
 
+## Releases
+
+While PQ-Proof is 0.x, a release comes out when it is ready. Each one says its verdict impact in [CHANGELOG.md](CHANGELOG.md), so to keep verdicts fixed, pin an exact version (`pqproof==0.14.0`); `~=0.14` also takes later 0.x lines. A release ships the rule files on `main` as they are, so the release workflow refuses a tag whose current ruleset is meant for a later release (`tests/version_policy.py --tag`). A release cadence and how long older lines get fixes are set at 1.0 ([ROADMAP.md](ROADMAP.md#10)).
+
 ## How decisions are made
 
 Questions are settled in the issue, pull request or discussion where they come up. When people do not agree, the lead maintainer decides and writes the reason in that thread. Larger changes of direction go into [ROADMAP.md](ROADMAP.md) through a pull request, so they are reviewed like code.

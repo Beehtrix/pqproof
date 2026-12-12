@@ -202,6 +202,19 @@ def shipped_ruleset(doc, version):
     return best[1] if best else None
 
 
+def check_tag(version, ruleset_now):
+    """릴리스 태그 때만: 휠은 main 의 규칙 파일을 그대로 싣는다. 지금 규칙 묶음이 다음 판 몫(since 가 이 버전보다 뒤)이면
+    그 규칙 변경이 이 판(PATCH 일 수 있음)에 섞여 나가므로 막는다. 평소 CI 는 같은 상태를 다음 릴리스 몫으로 보고 알림만 낸다."""
+    cur = ruleset_now.get("current")
+    since = (ruleset_now.get("versions", {}).get(cur) or {}).get("since")
+    v, s = semver(version), semver(since)
+    if v is None or s is None:
+        return [f"cannot compare tag version {version!r} with ruleset {cur} since {since!r}"]
+    if s > v:
+        return [f"tag {version} would ship ruleset {cur}, which is for {since}: release it as {since}, or keep its rule changes off main until then"]
+    return []
+
+
 def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, gold_base, changelog=None):
     """앞 판(base)과 비교. (어긋난 것, 알림). 판정이 옮겨 갔으면 PATCH 릴리스가 아니어야 하고, CHANGELOG 의 그 항목(버전이 같으면
     [Unreleased])이 판정 영향 yes 여야 한다. 버전이 같으면 다음 릴리스가 MINOR 여야 하는지 알린다.
@@ -389,6 +402,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="PQ-Proof version policy")
     ap.add_argument("--base", default=None, help="an earlier release (tag or commit) to compare with")
     ap.add_argument("--site-only", action="store_true", help="check only that docs/index.html was built for this version")
+    ap.add_argument("--tag", action="store_true", help="the release workflow: this tree is about to be published as __version__")
     a = ap.parse_args(argv)
     version = V.tool_version()
     site_notes = []
@@ -415,6 +429,8 @@ def main(argv=None):
         print(f"version policy: cannot read {e}", file=sys.stderr)
         return 2
     bad = check_tree(version, changelog, raw_rules) + readme_problems(shown_version(version, changelog))
+    if a.tag:
+        bad += check_tag(version, ruleset_doc(json.dumps(raw_rules)))
     notes = list(site_notes)
     if a.base:
         try:
