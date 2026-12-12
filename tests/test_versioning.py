@@ -506,9 +506,14 @@ class VersionPolicy(unittest.TestCase):
         self.assertEqual(VP.shipped_ruleset(now, "0.1.0"), "1")
         # 태그 때는 같은 상태를 막는다: v0.1.1 휠이 묶음 2 의 규칙 파일을 싣게 된다
         now["versions"]["2"]["since"] = "0.2.0"
-        self.assertIn("tag 0.1.1 would ship ruleset 2, which is for 0.2.0", "\n".join(VP.check_tag("0.1.1", now)))
+        self.assertIn("a v0.1.1 tag would ship ruleset 2, recorded for 0.2.0", "\n".join(VP.check_tag("0.1.1", now)))
+        self.assertIn("development version", "\n".join(VP.check_tag("0.2.0.dev0", now)))
         self.assertEqual(VP.check_tag("0.2.0", now), [])
         self.assertEqual(VP.check_tag("0.2.1", now), [])
+        # 앞 판 이하로 적힌 since 는 태그 검사를 통과하므로 비교 단계가 막는다
+        now["versions"]["2"]["since"] = "0.1.0"
+        bad, _ = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, log)
+        self.assertIn("ruleset 2 is not in 0.1.0 but its since 0.1.0 is not after it", "\n".join(bad))
 
     def test_moved_verdicts_need_yes_in_the_changelog(self):
         gold = json.loads((PROOF / "tests" / "golden" / "verdicts.json").read_text(encoding="utf-8"))["runs"]

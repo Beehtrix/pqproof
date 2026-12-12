@@ -95,7 +95,7 @@ A field added, removed, renamed or changed in meaning raises `format_version` in
 
 1. Set `__version__` in `src/pqproof/__init__.py` (between releases it may be the next version with `.devN`, such as `0.14.0.dev0`; drop `.devN` here), set the PyPI badge at the top of `README.md` and `README.ko.md` to the same version (`img.shields.io/badge/pypi-vX.Y.Z-blue`; a live PyPI badge stays stale for hours behind GitHub's image cache, and `tests/version_policy.py` fails when they differ), and turn `[Unreleased]` in `CHANGELOG.md` into a dated section with its verdict impact.
 2. Rebuild `docs/index.html` for the new version and commit it with the version change. The README is short and the site carries everything else, so review its numbers, example output, release entry, limits and FAQ for the new version too. The maintainer runs the site generator, which is not in this repository. While the site names another version, ruleset, evidence format or KAT list, `tests/version_policy.py` fails, so CI, the release workflow and the Pages deploy stop.
-3. Push `main` and wait for CI, then tag `vX.Y.Z` on that commit. The release workflow runs CI again and refuses a tag that is not on `main`.
+3. Push `main`, wait for CI, run `python3 -I tests/version_policy.py --tag`, then tag `vX.Y.Z` on that commit. The release workflow runs CI again and refuses a tag that is not on `main` or whose current ruleset is meant for a later release. Delete a refused tag before you tag the fixed commit.
 4. After the release, move the pins in `examples/`: the `g1mn/pqproof@<commit>` line in `examples/github-actions/pqproof-sarif.yml` (commit SHA and comment) and the `pqproof==` versions in the GitHub, GitLab and Jenkins examples.
 
 ## Coding style

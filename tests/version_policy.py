@@ -8,6 +8,8 @@
 #                                                     버전이 그대로면 다음 릴리스가 MINOR 여야 하는지도 알린다
 #                                                     버전을 올렸어도 그 버전이 앞 판과 같은 규칙 묶음으로 나갔고 지금 묶음의
 #                                                     since 가 더 뒤면(다음 릴리스 몫) 버전이 그대로일 때처럼 본다
+#   python3 -I tests/version_policy.py --tag        release.yml: 지금 규칙 묶음의 since 가 이 판보다 뒤면(다음 판 몫) 막는다. 휠은 main 의 규칙 파일을
+#                                                     그대로 싣기 때문이다. --tag 없이 릴리스 판(X.Y.Z)이면 같은 결과를 알림으로만 낸다
 #   python3 -I tests/version_policy.py --site-only    사이트(docs/index.html)만: 생성기가 심은 data-build 블록이 지금 판·이 판이 낸 규칙 묶음·
 #                                                     증적 형식·KAT 목록·출시일과 같은가, 보이는 머리 칩·바닥 줄이 그 블록과 같은가(pages.yml 이 배포 전에 부른다)
 # 사이트 검사(check_site): docs/index.html 이 있으면 위 두 꼴에서도 늘 돈다. 그래서 CI version-policy 작업과 release.yml 이 판을 올렸는데
@@ -207,11 +209,14 @@ def check_tag(version, ruleset_now):
     그 규칙 변경이 이 판(PATCH 일 수 있음)에 섞여 나가므로 막는다. 평소 CI 는 같은 상태를 다음 릴리스 몫으로 보고 알림만 낸다."""
     cur = ruleset_now.get("current")
     since = (ruleset_now.get("versions", {}).get(cur) or {}).get("since")
+    if release_of(version)[1]:
+        return [f"{version} is a development version: drop .devN before tagging"]
     v, s = semver(version), semver(since)
     if v is None or s is None:
         return [f"cannot compare tag version {version!r} with ruleset {cur} since {since!r}"]
     if s > v:
-        return [f"tag {version} would ship ruleset {cur}, which is for {since}: release it as {since}, or keep its rule changes off main until then"]
+        return [f"a v{version} tag would ship ruleset {cur}, recorded for {since}: release {since} instead, or set its since to {version} "
+                f"if this release ships it (a MINOR when its verdict impact is yes); delete a refused tag and tag the fixed commit"]
     return []
 
 
@@ -233,6 +238,10 @@ def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, go
     why = ", ".join(([f"golden cases moved: {', '.join(moved)}"] if moved else [])
                     + ([f"ruleset {cur_base} -> {cur_now} with verdict impact yes"] if rs_impact == "yes" else []))
     pending = v > b and new_rs and shipped_ruleset(ruleset_now, version) == cur_base
+    since_now = (ruleset_now.get("versions", {}).get(cur_now) or {}).get("since")
+    if new_rs and semver(since_now) is not None and semver(since_now) <= b:
+        # check_tag 은 since 만 믿는다: 앞 판 이하로 적힌 새 묶음은 PATCH 태그를 통과하므로 규칙을 더하는 PR 에서 막는다
+        bad.append(f"ruleset {cur_now} is not in {base_version} but its since {since_now} is not after it: set since to the release that will ship it")
     if v < b or (dev and v == b):
         bad.append(f"version {version} is older than {base_version}")
     elif v == b or pending:
@@ -404,6 +413,8 @@ def main(argv=None):
     ap.add_argument("--site-only", action="store_true", help="check only that docs/index.html was built for this version")
     ap.add_argument("--tag", action="store_true", help="the release workflow: this tree is about to be published as __version__")
     a = ap.parse_args(argv)
+    if a.tag and a.site_only:
+        ap.error("--tag checks the whole release tree and does not go with --site-only")
     version = V.tool_version()
     site_notes = []
     try:
@@ -429,9 +440,11 @@ def main(argv=None):
         print(f"version policy: cannot read {e}", file=sys.stderr)
         return 2
     bad = check_tree(version, changelog, raw_rules) + readme_problems(shown_version(version, changelog))
+    notes = list(site_notes)
     if a.tag:
         bad += check_tag(version, ruleset_doc(json.dumps(raw_rules)))
-    notes = list(site_notes)
+    elif not release_of(version)[1]:
+        notes += [f"release workflow: {m}" for m in check_tag(version, ruleset_doc(json.dumps(raw_rules)))]
     if a.base:
         try:
             init = git_show(a.base, "src/pqproof/__init__.py")
