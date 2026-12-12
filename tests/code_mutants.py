@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# code_mutants.py: 규칙 코드에 작은 변이를 하나씩 넣은 사본마다 행동·동기 시험(test_rules·test_rule_sync·test_testpaths)을 돌려
-# 살아남은 변이 수를 센다. 살아남은 변이는 그 규칙을 지키는 시험이 없다는 뜻이다. 주간 CI(.github/workflows/code-mutants.yml)가 돈다.
+# code_mutants.py: one small change per copy in the rule code or the --verify evidence check, then the tests that should catch it.
+# A survivor means no test guards that code. The weekly workflow .github/workflows/code-mutants.yml runs it.
 #   python3 -I tests/code_mutants.py                 모든 변이(동시에 -j 개)
 #   python3 -I tests/code_mutants.py --only m03,m06 --json out.json --keep
 # 변이 표(MUTANTS)는 (번호, 파일, 찾을 글, 바꿀 글, 설명). 찾을 글이 파일에 꼭 한 번 있어야 한다. 아니면 표가 낡은 것이라 종료 2.
-# 해시 고정 시험(test_versioning)과 golden 은 돌리지 않는다. 규칙 파일이 바뀌면 늘 실패해서 행동 시험이 잡았는지를 가린다.
+# Rule mutants skip the hash-pinned tests and the verdict golden file: any rule file change fails them, which would hide whether a
+# behaviour test caught it. A row with a sixth field names its own tests (the --verify rows).
 # 작업은 임시 폴더의 사본에서만 하고 저장소는 읽기만 한다. 표준 라이브러리만 쓴다.
 # 종료: 0 모두 잡힘 · 1 살아남은 변이 있음 · 2 표·사용법 오류
 """Plant small code mutations in the rule code and the --verify evidence check, and count the ones the tests miss."""
@@ -83,9 +84,9 @@ MUTANTS = [
      "인증서 짝 비고를 시험 표시 앞에 붙이게"),
     ("m44", "pqlite/rules.py", 'elif in_st in ("pass", "review", "na"):', 'elif in_st in ("pass", "review"):',
      "한 트리 점검에서 트리 밖 코드 링크를 미판정으로 안 올리게"),
-    # --verify evidence check: caught by the receipt tests, not the rule tests
+    # --verify evidence check: each row names the tests that catch it
     ('m45', 'pqlite/receipt.py', '    if "undecided" in statuses:\n        return "undecided"\n',
-     '', '판정 합성이 undecided 를 pass 로', RECEIPT_TESTS + ("test_impl",)),
+     '', '판정 합성이 undecided 를 pass 로', RECEIPT_TESTS),
     ('m46', 'pqlite/receipt.py', 'ok = digest == item["sha256"] and len(data) == item["bytes"]',
      'ok = len(data) == item["bytes"]', '같은 크기로 바꾼 산출물을 놓치게', RECEIPT_TESTS),
     ('m47', 'pqlite/receipt.py', '        if path not in listed:\n            out.append((False, f"{path}: in the receipt directory but not in the receipt"))',
@@ -109,7 +110,7 @@ MUTANTS = [
     ('m56', 'pqlite/receipt.py', '        elif by["r-allow"] != want:',
      '        elif False:', 'r-allow 와 허용 항목 확인 기록 어긋남을 놓치게', RECEIPT_TESTS + ("test_allowlist",)),
     ('m57', 'pqlite/receipt.py', 'out.append((not vp, msg if not vp',
-     'out.append((True, msg if not vp', '도구·규칙 묶음 판 기록 어긋남을 통과로', RECEIPT_TESTS + ("test_versioning.FormatTwo",)),
+     'out.append((True, msg if not vp', '증적 판 기록 검사(version_problems) 전체를 통과로', RECEIPT_TESTS + ("test_versioning.FormatTwo",)),
     ('m58', 'pqlite/receipt.py', '    elif os.path.lexists(os.path.join(root, "deck.json")):',
      '    elif False:', 'deck_meta 없는 증적의 deck.json 을 놓치게', RECEIPT_TESTS),
     ('m59', 'pqlite/receipt.py', 'same = _read_nofollow(root, "README.txt").decode("utf-8") == render_readme(receipt)',
@@ -168,7 +169,10 @@ def one(work, m, timeout):
     bad = apply(d, rel, find, repl)
     if bad:
         return {"id": mid, "file": rel, "what": what, "status": "STALE", "detail": bad, "seconds": 0}
-    code, line, log, secs = run_tests(d, timeout, m[5] if len(m) > 5 else TESTS)
+    try:
+        code, line, log, secs = run_tests(d, timeout, m[5] if len(m) > 5 else TESTS)
+    except subprocess.TimeoutExpired:
+        return {"id": mid, "file": rel, "what": what, "status": "TIMEOUT", "detail": f"no result in {timeout}s", "seconds": timeout}
     with open(os.path.join(d, "unit.log"), "w", encoding="utf-8") as f:
         f.write(log)
     return {"id": mid, "file": rel, "what": what, "status": "KILLED" if code != 0 else "SURVIVED", "detail": line,
@@ -194,12 +198,13 @@ def main(argv=None):
         muts = [m for m in MUTANTS if m[0] in want]
     work = tempfile.mkdtemp(prefix="pqproof-codemut-")
     t0 = time.time()
-    print(f"PQ-Proof code mutants: {len(muts)} · tests {' '.join(TESTS + RECEIPT_TESTS)} · jobs {a.jobs} · work {work}")
+    tests = tuple(dict.fromkeys(t for m in muts for t in (m[5] if len(m) > 5 else TESTS)))
+    print(f"PQ-Proof code mutants: {len(muts)} · tests {' '.join(tests)} · jobs {a.jobs} · work {work}")
     if a.baseline:
         base = os.path.join(work, "baseline")
         os.makedirs(base)
         copy_tree(base)
-        code, line, _, _ = run_tests(base, a.timeout, TESTS + RECEIPT_TESTS)
+        code, line, _, _ = run_tests(base, a.timeout, tests)
         print(f"baseline: exit {code} {line}")
         if code != 0:
             print("the unmutated copy fails its own tests; fix that first", file=sys.stderr)
@@ -208,18 +213,18 @@ def main(argv=None):
         rows = list(ex.map(lambda m: one(work, m, a.timeout), muts))
     for r in rows:
         print(f"{r['status']:<9}{r['id']}  {r['file']:<22}{r['what']}  {r['detail']}")
-    count = {s: sum(1 for r in rows if r["status"] == s) for s in ("KILLED", "SURVIVED", "STALE")}
-    print(f"code mutants: killed {count['KILLED']}/{len(rows)} · survived {count['SURVIVED']} · stale {count['STALE']} · "
+    count = {s: sum(1 for r in rows if r["status"] == s) for s in ("KILLED", "SURVIVED", "STALE", "TIMEOUT")}
+    print(f"code mutants: killed {count['KILLED']}/{len(rows)} · survived {count['SURVIVED']} · stale {count['STALE']} · timeout {count['TIMEOUT']} · "
           f"{time.time() - t0:.1f}s")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump({"format": "pqproof code mutants 1", "tests": list(TESTS), "counts": count, "results": rows}, f, ensure_ascii=False,
+            json.dump({"format": "pqproof code mutants 1", "tests": list(tests), "counts": count, "results": rows}, f, ensure_ascii=False,
                       indent=1)
     if a.keep:
         print(f"kept: {work}")
     else:
         shutil.rmtree(work, ignore_errors=True)  # 이 실행이 mkdtemp 로 만든 자기 폴더만 지운다
-    return 2 if count["STALE"] else (1 if count["SURVIVED"] else 0)
+    return 2 if count["STALE"] else (1 if count["SURVIVED"] or count["TIMEOUT"] else 0)
 
 
 if __name__ == "__main__":

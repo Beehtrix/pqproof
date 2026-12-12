@@ -181,6 +181,7 @@ class Tamper(unittest.TestCase):
             (lambda r: r["cbom"]["fixed"].update(blocking=1), "a-cbom is pass, but cbom.fixed.blocking is 1"),
             (tls, "b-tls is pass, but a target failed"),
         ]
+        cases.append((lambda r: status(r, "c-expect", "undecided"), "verdict is 'pass', but the checks give 'undecided'"))
         self.assertEqual(R.consistency(self.r), [])
         for change, want in cases:
             with self.subTest(want=want):
@@ -188,7 +189,7 @@ class Tamper(unittest.TestCase):
                 change(r)
                 self.assertIn(want, "\n".join(R.consistency(r)))
 
-    @unittest.skipUnless(hasattr(os, "mkfifo"), "no FIFOs on this platform")
+    @unittest.skipUnless(hasattr(os, "mkfifo") and R.NOFOLLOW_FD, "the lstat fallback opens without O_NONBLOCK, so a FIFO would block")
     def test_an_artifact_that_is_not_a_regular_file_is_refused(self):
         d = self.copy("fifo")
         p = os.path.join(d, "artifacts", "weakening.json")

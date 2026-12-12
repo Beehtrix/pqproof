@@ -1,6 +1,6 @@
-# 주간 코드 변이: 규칙 코드(residue.sh·test-paths.ere·prove.py 허용 규칙·verify.py·sarif.py·deps.py)와 --verify 증적 검사(receipt.py)에 작은 변이를 하나씩 넣은
-# 사본마다 행동·동기 시험을 돌려 살아남은 변이 수를 센다(tests/code_mutants.py). 살아남은 변이가 있으면 실패한다.
-# 판정 고정 기록(golden)과 해시 고정 시험은 규칙이 바뀌면 늘 실패하므로 여기서는 쓰지 않는다. 액션은 커밋 SHA 로 고정한다.
+# Weekly code mutants (tests/code_mutants.py): one small change per copy in the rule code and the --verify evidence check; any survivor
+# fails the job. Rule mutants skip the verdict golden file and the hash-pinned tests, which fail on any rule file change.
+# Actions are pinned by commit SHA.
 name: Code mutants
 
 on:
