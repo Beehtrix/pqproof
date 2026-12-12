@@ -20,7 +20,7 @@ PQ-Proof is maintainer-led. This page says who decides, how changes get into `ma
 
 ## Releases
 
-While PQ-Proof is 0.x, a release comes out when it is ready. A MINOR release can move verdicts, and [CHANGELOG.md](CHANGELOG.md) says so under "Verdict impact". To keep the rules fixed, pin an exact version (`pqproof==0.14.0`). `~=0.14.0` also takes 0.14 PATCH releases, which the version policy keeps from moving a verdict in the golden cases; `~=0.14` also takes later 0.x lines, which can move verdicts. TLS results still depend on the server and the trust store. A release ships the rule files on `main` as they are, so the release workflow does not publish a tag whose current ruleset is meant for a later release (`tests/version_policy.py --tag`). A release cadence and how long older lines get fixes are set at 1.0 ([ROADMAP.md](ROADMAP.md#10)).
+While PQ-Proof is 0.x, a release comes out when it is ready. A MINOR release can move verdicts, and [CHANGELOG.md](CHANGELOG.md) says so under "Verdict impact". To keep the rules fixed, pin an exact version (`pqproof==0.14.0`). `~=0.14.0` also takes 0.14 PATCH releases, which the version policy keeps from moving a verdict in the golden cases, but a security fix that comes out in the next MINOR ([SECURITY.md](SECURITY.md)) does not reach it; `~=0.14` also takes later 0.x lines, which can move verdicts. TLS results still depend on the server and the trust store. A release ships the rule files on `main` as they are, so the release workflow does not publish a tag whose current ruleset is meant for a later release (`tests/version_policy.py --tag`). A release cadence and how long older lines get fixes are set at 1.0 ([ROADMAP.md](ROADMAP.md#10)).
 
 ## How decisions are made
 

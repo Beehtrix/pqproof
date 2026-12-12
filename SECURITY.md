@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-While PQ-Proof is 0.x, only the newest 0.N line gets fixes ([GOVERNANCE.md](GOVERNANCE.md#releases)). A security fix that moves no verdict comes out as a PATCH of that line while `main` holds no changes for the next MINOR. Otherwise, and when the fix moves a verdict, it comes out in the next MINOR as soon as it is ready. A release that can change verdicts says so under "Verdict impact" in [CHANGELOG.md](CHANGELOG.md).
+While PQ-Proof is 0.x, only the newest 0.N line gets fixes. A security fix that moves no verdict comes out as a PATCH of that line. If `main` holds changes for the next MINOR, or the fix moves a verdict, it comes out in the next MINOR as soon as it is ready. A release that can change verdicts says so under "Verdict impact" in [CHANGELOG.md](CHANGELOG.md).
 
 ## Reporting a vulnerability
 
