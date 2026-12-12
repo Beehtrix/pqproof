@@ -37,7 +37,7 @@ gofmt -l probe              # 아무것도 나오지 않아야 합니다
 zizmor --offline --min-severity medium .github/workflows/ action.yml
 ```
 
-매주 도는 `python3 -I tests/code_mutants.py --baseline`은 규칙 코드를 조금 바꿨을 때 동작 시험이 그 변화를 여전히 잡는지 봅니다.
+매주 도는 `python3 -I tests/code_mutants.py --baseline`은 규칙 코드와 `--verify`의 증적 검사를 조금 바꿨을 때 시험이 그 변화를 여전히 잡는지 봅니다.
 
 ## 저장소 구성
 

@@ -37,7 +37,7 @@ gofmt -l probe              # prints nothing
 zizmor --offline --min-severity medium .github/workflows/ action.yml
 ```
 
-The weekly `python3 -I tests/code_mutants.py --baseline` checks that the behaviour tests still catch small changes to the rule code.
+The weekly `python3 -I tests/code_mutants.py --baseline` checks that the behaviour tests still catch small changes to the rule code and to the evidence check of `--verify`.
 
 ## Layout
 
