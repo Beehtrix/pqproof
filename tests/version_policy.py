@@ -7,7 +7,10 @@
 #                                                     CHANGELOG 의 그 항목([Unreleased] 포함)이 판정 영향 yes 여야 한다.
 #                                                     버전이 그대로면 다음 릴리스가 MINOR 여야 하는지도 알린다
 #                                                     버전을 올렸어도 그 버전이 앞 판과 같은 규칙 묶음으로 나갔고 지금 묶음의
-#                                                     since 가 더 뒤면(다음 릴리스 몫) 버전이 그대로일 때처럼 본다
+#                                                     since 가 더 뒤면(다음 릴리스 몫) .devN 판은 버전이 그대로일 때처럼 알리고,
+#                                                     릴리스 판(X.Y.Z)은 그대로 태그하면 막히므로 실패로 본다
+#   python3 -I tests/version_policy.py --tag        release.yml: 지금 규칙 묶음의 since 가 이 판보다 뒤면(다음 판 몫) 막는다. 휠은 main 의 규칙 파일을
+#                                                     그대로 싣기 때문이다
 #   python3 -I tests/version_policy.py --site-only    사이트(docs/index.html)만: 생성기가 심은 data-build 블록이 지금 판·이 판이 낸 규칙 묶음·
 #                                                     증적 형식·KAT 목록·출시일과 같은가, 보이는 머리 칩·바닥 줄이 그 블록과 같은가(pages.yml 이 배포 전에 부른다)
 # 사이트 검사(check_site): docs/index.html 이 있으면 위 두 꼴에서도 늘 돈다. 그래서 CI version-policy 작업과 release.yml 이 판을 올렸는데
@@ -197,9 +200,25 @@ def shipped_ruleset(doc, version):
     best = None
     for name, e in (doc.get("versions") or {}).items():
         s = semver((e or {}).get("since")) if isinstance(e, dict) else None
-        if s is not None and v is not None and s <= v and (best is None or s > best[0]):
+        if s is not None and v is not None and s <= v and (best is None or s > best[0] or (s == best[0] and name == doc.get("current"))):
             best = (s, name)
     return best[1] if best else None
+
+
+def check_tag(version, ruleset_now):
+    """릴리스 태그 때만: 휠은 main 의 규칙 파일을 그대로 싣는다. 지금 규칙 묶음이 다음 판 몫(since 가 이 버전보다 뒤)이면
+    그 규칙 변경이 이 판(PATCH 일 수 있음)에 섞여 나가므로 막는다. 평소 CI 는 같은 상태를 다음 릴리스 몫으로 보고 알림만 낸다."""
+    cur = ruleset_now.get("current")
+    since = (ruleset_now.get("versions", {}).get(cur) or {}).get("since")
+    if release_of(version)[1]:
+        return [f"{version} is a development version: drop .devN before tagging"]
+    v, s = semver(version), semver(since)
+    if v is None or s is None:
+        return [f"cannot compare tag version {version!r} with ruleset {cur} since {since!r}"]
+    if s > v:
+        return [f"a v{version} tag would ship ruleset {cur}, recorded for {since}: release {since} instead, or set its since to {version} "
+                f"if this release ships it (a MINOR when its verdict impact is yes); delete a refused tag and tag the fixed commit"]
+    return []
 
 
 def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, gold_base, changelog=None):
@@ -219,11 +238,19 @@ def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, go
     needs_minor = bool(moved) or rs_impact == "yes"
     why = ", ".join(([f"golden cases moved: {', '.join(moved)}"] if moved else [])
                     + ([f"ruleset {cur_base} -> {cur_now} with verdict impact yes"] if rs_impact == "yes" else []))
-    pending = v > b and new_rs and shipped_ruleset(ruleset_now, version) == cur_base
+    pending = v > b and new_rs and shipped_ruleset(ruleset_now, rel) == cur_base
+    since = (ruleset_now.get("versions", {}).get(cur_now) or {}).get("since")
+    s = semver(since)
+    if cur_now not in (ruleset_base.get("versions") or {}) and s is not None and (s <= b or s < v):
+        # check_tag trusts since alone, so a back-dated new ruleset would pass a PATCH tag: stop it on the pull request that adds it
+        bad.append(f"ruleset {cur_now} is new since {base_version}, but its since {since} is not a release after {base_version} that is at least "
+                   f"{rel}: set since to the release that will ship it")
     if v < b or (dev and v == b):
         bad.append(f"version {version} is older than {base_version}")
+    elif pending and not dev:
+        bad.append(f"__version__ {version} is a release version, but ruleset {cur_now} is recorded for {since}: a v{version} tag would ship it. "
+                   f"Use {since}, or {version}.dev0 until then")
     elif v == b or pending:
-        since = (ruleset_now.get("versions", {}).get(cur_now) or {}).get("since")
         head = f"unreleased changes since {base_version}" if v == b else f"{version} shipped ruleset {cur_base}; ruleset {cur_now} ships in {since}"
         notes.append(head + ": " + (f"the next release must be MINOR ({why})" if needs_minor else "no verdict moved, a PATCH release is allowed"))
     elif needs_minor and (v[0], v[1]) == (b[0], b[1]):
@@ -389,7 +416,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="PQ-Proof version policy")
     ap.add_argument("--base", default=None, help="an earlier release (tag or commit) to compare with")
     ap.add_argument("--site-only", action="store_true", help="check only that docs/index.html was built for this version")
+    ap.add_argument("--tag", action="store_true", help="the release workflow: this tree is about to be published as __version__")
     a = ap.parse_args(argv)
+    if a.tag and a.site_only:
+        ap.error("--tag checks the whole release tree and does not go with --site-only")
     version = V.tool_version()
     site_notes = []
     try:
@@ -416,6 +446,8 @@ def main(argv=None):
         return 2
     bad = check_tree(version, changelog, raw_rules) + readme_problems(shown_version(version, changelog))
     notes = list(site_notes)
+    if a.tag:
+        bad += check_tag(version, ruleset_doc(json.dumps(raw_rules)))
     if a.base:
         try:
             init = git_show(a.base, "src/pqproof/__init__.py")

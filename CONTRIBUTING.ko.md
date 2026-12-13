@@ -37,7 +37,7 @@ gofmt -l probe              # 아무것도 나오지 않아야 합니다
 zizmor --offline --min-severity medium .github/workflows/ action.yml
 ```
 
-매주 도는 `python3 -I tests/code_mutants.py --baseline`은 규칙 코드를 조금 바꿨을 때 동작 시험이 그 변화를 여전히 잡는지 봅니다.
+매주 도는 `python3 -I tests/code_mutants.py --baseline`은 규칙 코드와 `--verify`의 증적 검사를 조금 바꿨을 때 시험이 그 변화를 여전히 잡는지 봅니다.
 
 ## 저장소 구성
 
@@ -95,7 +95,7 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 
 1. `src/pqproof/__init__.py`의 `__version__`을 정하고(릴리스 사이에는 `0.14.0.dev0`처럼 다음 판에 `.devN`을 붙여 둘 수 있습니다. 여기서 `.devN`을 뗍니다), `README.md`와 `README.ko.md` 맨 위 PyPI 배지도 같은 판으로 맞춥니다(`img.shields.io/badge/pypi-vX.Y.Z-blue`. PyPI를 그때그때 읽는 배지는 GitHub 이미지 캐시 때문에 몇 시간 옛 판으로 보이고, 둘이 다르면 `tests/version_policy.py`가 실패합니다). 그리고 `CHANGELOG.md`의 `[Unreleased]`를 판정 영향을 적은 날짜 붙은 절로 바꿉니다.
 2. 새 판에 맞춰 `docs/index.html`을 다시 만들고 판 변경과 함께 커밋합니다. README는 짧고 나머지는 모두 사이트에 있으므로, 사이트의 숫자, 예시 출력, 릴리스 항목, 한계, 자주 묻는 질문도 새 판에 맞게 검토합니다. 사이트 생성기는 이 저장소에 없고 관리자가 돌립니다. 사이트가 다른 판, 규칙 묶음, 증적 형식, KAT 목록을 가리키는 동안에는 `tests/version_policy.py`가 실패하므로 CI, 릴리스 워크플로, Pages 배포가 멈춥니다.
-3. `main`을 push하고 CI를 기다린 뒤 그 커밋에 `vX.Y.Z` 태그를 답니다. 릴리스 워크플로는 CI를 다시 돌리고, `main`에 없는 태그는 받지 않습니다.
+3. `main`을 push하고 CI를 기다린 뒤 `python3 -I tests/version_policy.py --tag`를 돌리고, 그 커밋에 `vX.Y.Z` 태그를 답니다. 릴리스 워크플로는 CI를 다시 돌리고, `main`에 없는 태그나 지금 규칙 묶음이 더 뒤 판 몫인 태그는 받지 않습니다. 거부된 태그는 지운 뒤 고친 커밋에 다시 답니다.
 4. 릴리스 뒤에는 `examples/`의 고정값을 옮깁니다: `examples/github-actions/pqproof-sarif.yml`의 `g1mn/pqproof@<commit>` 줄(커밋 SHA와 주석), GitHub·GitLab·Jenkins 예시의 `pqproof==` 버전.
 
 ## 코드 형식

@@ -73,7 +73,7 @@ jobs:
         run: |
           base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TAG^" 2>/dev/null || true)
           echo "previous release: ${base:-none}"
-          python3 -I tests/version_policy.py ${base:+--base "$base"}
+          python3 -I tests/version_policy.py --tag ${base:+--base "$base"}
 
   probe:
     needs: verify

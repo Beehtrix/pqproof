@@ -1,6 +1,7 @@
 # 일부 from g1mn/pq-proof 7b7803f (MIT): test_numbers_are_written_as_ecmascript_writes_them·test_validate_names_each_problem의
 # 시험 벡터는 pq-proof tests/test_receipt.py에서 가져왔다(모듈 이름만 R로). 나머지는 오프라인판에서 새로 썼다.
 """검증 증적: RFC 8785 정규화(PQ-Proof 시험 벡터), 스키마 검사, 그리고 실제 검증 증적의 변조 탐지."""
+import copy
 import json
 import os
 import pathlib
@@ -142,11 +143,74 @@ class Tamper(unittest.TestCase):
             f.write("changed later\n")
         with open(os.path.join(d, "receipt.html"), "a") as f:
             f.write("<!-- -->")
+        with open(os.path.join(d, "README.txt"), "a") as f:
+            f.write("changed later\n")
         bad = "\n".join(self.fails(d))
         self.assertIn("artifacts/weakening.json", bad)
         self.assertIn("artifacts/note.txt: in the receipt directory but not in the receipt", bad)
         self.assertIn("inputs.fixed: tree hashes to", bad)
         self.assertIn("receipt.html differs", bad)
+        self.assertIn("README.txt differs from this receipt", bad)
+
+    def edited(self, name, change):
+        d = self.copy(name)
+        p = os.path.join(d, "receipt.json")
+        r = json.loads(pathlib.Path(p).read_text())
+        change(r)
+        r["receipt_id"] = R.compute_id(r)
+        pathlib.Path(p).write_text(json.dumps(r))
+        return "\n".join(self.fails(d))
+
+    def test_a_hash_reference_must_name_its_artifact(self):
+        bad = self.edited("ref", lambda r: r["changed"].update(file_sha256="0" * 64))
+        self.assertIn(f"receipt.changed.file: artifacts/changed-files.json with sha256 {'0' * 64} is not an artifact", bad)
+
+    def test_deck_json_needs_deck_meta(self):
+        self.assertIn("deck.json is there, but the receipt has no deck_meta", self.edited("deck", lambda r: r.pop("deck_meta")))
+
+    def test_summary_checks_must_follow_the_numbers(self):
+        def status(r, cid, s):
+            next(c for c in r["checks"] if c["id"] == cid)["status"] = s
+
+        def tls(r):
+            status(r, "b-tls", "pass")
+            r["tls"].update(applicable=True, targets=[{"ok": False}])
+        cases = [
+            (lambda r: r["java"]["fixed"]["families"]["G-RSA"].update(code=1), "c-classic is pass, but residue counts 1 classical lines"),
+            (lambda r: r["weakening"]["deny"].append({}), "b-weakening is pass, but weakening.deny has 1 items"),
+            (lambda r: r["cbom"]["fixed"].update(blocking=1), "a-cbom is pass, but cbom.fixed.blocking is 1"),
+            (tls, "b-tls is pass, but a target failed"),
+        ]
+        cases.append((lambda r: status(r, "c-expect", "undecided"), "verdict is 'pass', but the checks give 'undecided'"))
+        self.assertEqual(R.consistency(self.r), [])
+        for change, want in cases:
+            with self.subTest(want=want):
+                r = copy.deepcopy(self.r)
+                change(r)
+                self.assertIn(want, "\n".join(R.consistency(r)))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo") and R.NOFOLLOW_FD, "the lstat fallback opens without O_NONBLOCK, so a FIFO would block")
+    def test_an_artifact_that_is_not_a_regular_file_is_refused(self):
+        d = self.copy("fifo")
+        p = os.path.join(d, "artifacts", "weakening.json")
+        os.remove(p)
+        os.mkfifo(p)
+        self.assertIn("artifacts/weakening.json is not a regular file", "\n".join(self.fails(d)))
+
+    @unittest.skipUnless(R.NOFOLLOW_FD, "the lstat fallback is tested in test_evidence_strict")
+    def test_an_artifact_that_is_a_link_is_refused(self):
+        d = self.copy("link")
+        p = os.path.join(d, "artifacts", "weakening.json")
+        outside = os.path.join(self.tmp.name, "weakening-outside.json")
+        shutil.copy2(p, outside)
+        os.remove(p)
+        os.symlink(outside, p)
+        self.assertIn("artifacts/weakening.json: cannot be read", "\n".join(self.fails(d)))
+
+    def test_paths_with_dot_parts_are_refused(self):
+        for rel in ("../receipt.json", "artifacts/../receipt.json", "./receipt.json", "artifacts//weakening.json"):
+            with self.subTest(rel=rel), self.assertRaisesRegex(ValueError, "not a plain path"):
+                R._read_nofollow(self.out, rel)
 
     def test_page_is_self_contained(self):
         page = pathlib.Path(self.out, "receipt.html").read_text()

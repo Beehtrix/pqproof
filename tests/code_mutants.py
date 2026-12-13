@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-# code_mutants.py: 규칙 코드에 작은 변이를 하나씩 넣은 사본마다 행동·동기 시험(test_rules·test_rule_sync·test_testpaths)을 돌려
-# 살아남은 변이 수를 센다. 살아남은 변이는 그 규칙을 지키는 시험이 없다는 뜻이다. 주간 CI(.github/workflows/code-mutants.yml)가 돈다.
+# code_mutants.py: one small change per copy in the rule code or the --verify evidence check, then the tests that should catch it.
+# A survivor means no test guards that code. The weekly workflow .github/workflows/code-mutants.yml runs it.
 #   python3 -I tests/code_mutants.py                 모든 변이(동시에 -j 개)
 #   python3 -I tests/code_mutants.py --only m03,m06 --json out.json --keep
 # 변이 표(MUTANTS)는 (번호, 파일, 찾을 글, 바꿀 글, 설명). 찾을 글이 파일에 꼭 한 번 있어야 한다. 아니면 표가 낡은 것이라 종료 2.
-# 해시 고정 시험(test_versioning)과 golden 은 돌리지 않는다. 규칙 파일이 바뀌면 늘 실패해서 행동 시험이 잡았는지를 가린다.
+# Rule mutants skip the hash-pinned tests and the verdict golden file: any rule file change fails them, which would hide whether a
+# behaviour test caught it. A row with a sixth field names its own tests (the --verify rows).
 # 작업은 임시 폴더의 사본에서만 하고 저장소는 읽기만 한다. 표준 라이브러리만 쓴다.
 # 종료: 0 모두 잡힘 · 1 살아남은 변이 있음 · 2 표·사용법 오류
-"""Plant small code mutations in the rule code and count the ones the behaviour and sync tests miss."""
+"""Plant small code mutations in the rule code and the --verify evidence check, and count the ones the tests miss."""
 import argparse
 import concurrent.futures
 import json
@@ -21,6 +22,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COPY = ("prove.sh", "prove.py", "pqlite", "scan", "src", "tests", "tools", "examples", "CHANGELOG.md")
 TESTS = ("test_rules", "test_rule_sync", "test_testpaths")  # 모듈 이름(run_unit.py 에는 "이름.*" 로 넘긴다)
+RECEIPT_TESTS = ("test_receipt", "test_evidence_strict", "test_golden")
 MUTANTS = [
     ("m01", "scan/residue.sh", "|[Bb][Rr][Aa][Ii][Nn][Pp][Oo][Oo][Ll]|", "|", "G-CURVE 에서 brainpool 대안 삭제"),
     ("m02", "scan/residue.sh", '|ssh-dss|ElGamal|ECIES@@', '|ssh-dss@@', "G-DH-DSA 에서 ElGamal·ECIES 삭제"),
@@ -82,6 +84,49 @@ MUTANTS = [
      "인증서 짝 비고를 시험 표시 앞에 붙이게"),
     ("m44", "pqlite/rules.py", 'elif in_st in ("pass", "review", "na"):', 'elif in_st in ("pass", "review"):',
      "한 트리 점검에서 트리 밖 코드 링크를 미판정으로 안 올리게"),
+    # --verify evidence check: each row names the tests that catch it
+    ('m45', 'pqlite/receipt.py', '    if "undecided" in statuses:\n        return "undecided"\n',
+     '', '판정 합성이 undecided 를 pass 로', RECEIPT_TESTS),
+    ('m46', 'pqlite/receipt.py', 'ok = digest == item["sha256"] and len(data) == item["bytes"]',
+     'ok = len(data) == item["bytes"]', '같은 크기로 바꾼 산출물을 놓치게', RECEIPT_TESTS),
+    ('m47', 'pqlite/receipt.py', '        if path not in listed:\n            out.append((False, f"{path}: in the receipt directory but not in the receipt"))',
+     '        if False:\n            out.append((False, f"{path}: in the receipt directory but not in the receipt"))', '목록에 없는 파일을 놓치게', RECEIPT_TESTS),
+    ('m48', 'pqlite/receipt.py', 'out.append((got == receipt["receipt_id"], ',
+     'out.append((True, ', 'receipt_id 재계산 불일치를 통과로', RECEIPT_TESTS),
+    ('m49', 'pqlite/receipt.py', 'out.append((got == inp["tree_sha256"], ',
+     'out.append((True, ', 'in/ 트리 해시 불일치를 통과로', RECEIPT_TESTS),
+    ('m50', 'pqlite/receipt.py', '        return _impl_consistency(r)\n    out = []\n    want = derive_verdict(r["checks"])\n    if r["verdict"] != want:\n',
+     '        return _impl_consistency(r)\n    out = []\n    want = derive_verdict(r["checks"])\n    if False:\n', '판정 칸과 검사 칸의 어긋남을 놓치게', RECEIPT_TESTS),
+    ('m51', 'pqlite/receipt.py', 'bad = [(w, p, d) for w, p, d in refs if listed.get(p) != d]',
+     'bad = []', 'receipt 안 *_sha256 참조를 안 맞춰 보게', RECEIPT_TESTS),
+    ('m52', 'pqlite/receipt.py', 'same = raw == dumps(receipt).encode("utf-8")',
+     'same = True', 'receipt.json 바이트가 도구 직렬화와 달라도 통과', RECEIPT_TESTS),
+    ('m53', 'pqlite/receipt.py', 'same = page == render_html(receipt)',
+     'same = True', 'receipt.html 을 다시 그려 비교하지 않게', RECEIPT_TESTS),
+    ('m54', 'pqlite/receipt.py', '            out.append(f"c-classic is {by[\'c-classic\']}, but residue counts {left} classical lines")',
+     '            pass', 'c-classic 과 residue 숫자 어긋남을 놓치게', RECEIPT_TESTS),
+    ('m55', 'pqlite/receipt.py', 'if not single and "b-weakening" in by and (by["b-weakening"] == "pass") != (not r["weakening"]["deny"]):',
+     'if False:', 'b-weakening 과 weakening.deny 어긋남을 놓치게', RECEIPT_TESTS),
+    ('m56', 'pqlite/receipt.py', '        elif by["r-allow"] != want:',
+     '        elif False:', 'r-allow 와 허용 항목 확인 기록 어긋남을 놓치게', RECEIPT_TESTS + ("test_allowlist",)),
+    ('m57', 'pqlite/receipt.py', 'out.append((not vp, msg if not vp',
+     'out.append((True, msg if not vp', '증적 판 기록 검사(version_problems) 전체를 통과로', RECEIPT_TESTS + ("test_versioning.FormatTwo",)),
+    ('m58', 'pqlite/receipt.py', '    elif os.path.lexists(os.path.join(root, "deck.json")):',
+     '    elif False:', 'deck_meta 없는 증적의 deck.json 을 놓치게', RECEIPT_TESTS),
+    ('m59', 'pqlite/receipt.py', 'same = _read_nofollow(root, "README.txt").decode("utf-8") == render_readme(receipt)',
+     'same = True', 'README.txt 를 다시 그려 비교하지 않게', RECEIPT_TESTS),
+    ('m60', 'pqlite/receipt.py', '        if not stat.S_ISREG(st.st_mode):',
+     '        if False:', '일반 파일이 아닌 산출물(FIFO 등)을 읽게', RECEIPT_TESTS),
+    ('m61', 'pqlite/receipt.py', '    if any(part in ("", ".", "..") for part in rel.split("/")):',
+     '    if False:', '산출물 경로의 .. 를 막지 않게', RECEIPT_TESTS),
+    ('m62', 'pqlite/receipt.py', 'return os.open(parts[-1], flags | os.O_NOFOLLOW, dir_fd=fd)',
+     'return os.open(parts[-1], flags, dir_fd=fd)', '산출물 심볼릭 링크를 따라가게', RECEIPT_TESTS),
+    ('m63', 'pqlite/receipt.py', 'if r["tls"]["targets"] and by["b-tls"] == "pass" and not all(t.get("ok") for t in r["tls"]["targets"]):',
+     'if False:', '실패한 TLS 대상이 있는데 b-tls pass 를 놓치게', RECEIPT_TESTS),
+    ('m64', 'pqlite/receipt.py', '        if (by["a-cbom"] == "fail") != (fixed["blocking"] > 0 or not fixed["cbom_scan_ok"] or resolved_fail):',
+     '        if False:', 'a-cbom 과 cbom.fixed.blocking 어긋남을 놓치게', RECEIPT_TESTS),
+    ('m65', 'pqlite/receipt.py', '    if fv not in reads:',
+     '    if False:', '읽지 못하는 증적 형식을 받게', RECEIPT_TESTS + ("test_versioning.FormatTwo",)),
 ]
 
 
@@ -106,25 +151,28 @@ def copy_tree(dst):
             shutil.copy2(src, os.path.join(dst, name))
 
 
-def run_tests(root, timeout):
+def run_tests(root, timeout, tests=TESTS):
     env = {k: v for k, v in os.environ.items() if k not in ("STRICT", "OUT", "ALLOW", "RESIDUE", "CBOM_SCAN")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     t = time.time()
-    r = subprocess.run([sys.executable, "-I", "-B", os.path.join(root, "tests", "run_unit.py"), *(f"{t}.*" for t in TESTS)], capture_output=True, text=True,
+    r = subprocess.run([sys.executable, "-I", "-B", os.path.join(root, "tests", "run_unit.py"), *(f"{t}.*" for t in tests)], capture_output=True, text=True,
                        errors="replace", timeout=timeout, env=env, stdin=subprocess.DEVNULL, cwd=root)
     line = next((x for x in reversed(r.stdout.splitlines()) if x.startswith("unit: ")), "")
     return r.returncode, line, r.stdout + r.stderr, time.time() - t
 
 
 def one(work, m, timeout):
-    mid, rel, find, repl, what = m
+    mid, rel, find, repl, what = m[:5]
     d = os.path.join(work, mid)
     os.makedirs(d)
     copy_tree(d)
     bad = apply(d, rel, find, repl)
     if bad:
         return {"id": mid, "file": rel, "what": what, "status": "STALE", "detail": bad, "seconds": 0}
-    code, line, log, secs = run_tests(d, timeout)
+    try:
+        code, line, log, secs = run_tests(d, timeout, m[5] if len(m) > 5 else TESTS)
+    except subprocess.TimeoutExpired:
+        return {"id": mid, "file": rel, "what": what, "status": "TIMEOUT", "detail": f"no result in {timeout}s", "seconds": timeout}
     with open(os.path.join(d, "unit.log"), "w", encoding="utf-8") as f:
         f.write(log)
     return {"id": mid, "file": rel, "what": what, "status": "KILLED" if code != 0 else "SURVIVED", "detail": line,
@@ -150,12 +198,13 @@ def main(argv=None):
         muts = [m for m in MUTANTS if m[0] in want]
     work = tempfile.mkdtemp(prefix="pqproof-codemut-")
     t0 = time.time()
-    print(f"PQ-Proof code mutants: {len(muts)} · tests {' '.join(TESTS)} · jobs {a.jobs} · work {work}")
+    tests = tuple(dict.fromkeys(t for m in muts for t in (m[5] if len(m) > 5 else TESTS)))
+    print(f"PQ-Proof code mutants: {len(muts)} · tests {' '.join(tests)} · jobs {a.jobs} · work {work}")
     if a.baseline:
         base = os.path.join(work, "baseline")
         os.makedirs(base)
         copy_tree(base)
-        code, line, _, _ = run_tests(base, a.timeout)
+        code, line, _, _ = run_tests(base, a.timeout, tests)
         print(f"baseline: exit {code} {line}")
         if code != 0:
             print("the unmutated copy fails its own tests; fix that first", file=sys.stderr)
@@ -164,18 +213,18 @@ def main(argv=None):
         rows = list(ex.map(lambda m: one(work, m, a.timeout), muts))
     for r in rows:
         print(f"{r['status']:<9}{r['id']}  {r['file']:<22}{r['what']}  {r['detail']}")
-    count = {s: sum(1 for r in rows if r["status"] == s) for s in ("KILLED", "SURVIVED", "STALE")}
-    print(f"code mutants: killed {count['KILLED']}/{len(rows)} · survived {count['SURVIVED']} · stale {count['STALE']} · "
+    count = {s: sum(1 for r in rows if r["status"] == s) for s in ("KILLED", "SURVIVED", "STALE", "TIMEOUT")}
+    print(f"code mutants: killed {count['KILLED']}/{len(rows)} · survived {count['SURVIVED']} · stale {count['STALE']} · timeout {count['TIMEOUT']} · "
           f"{time.time() - t0:.1f}s")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump({"format": "pqproof code mutants 1", "tests": list(TESTS), "counts": count, "results": rows}, f, ensure_ascii=False,
+            json.dump({"format": "pqproof code mutants 1", "tests": list(tests), "counts": count, "results": rows}, f, ensure_ascii=False,
                       indent=1)
     if a.keep:
         print(f"kept: {work}")
     else:
         shutil.rmtree(work, ignore_errors=True)  # 이 실행이 mkdtemp 로 만든 자기 폴더만 지운다
-    return 2 if count["STALE"] else (1 if count["SURVIVED"] else 0)
+    return 2 if count["STALE"] else (1 if count["SURVIVED"] or count["TIMEOUT"] else 0)
 
 
 if __name__ == "__main__":

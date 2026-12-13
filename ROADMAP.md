@@ -56,6 +56,10 @@ The Ministry of Science and ICT and KISA posted a draft PQC migration guide for 
 
 Next: the table follows the final version of the guide when it comes out.
 
+## 1.0
+
+From 1.0 a change that can move a verdict needs a new MAJOR version ([CHANGELOG.md](CHANGELOG.md)), so 1.0 waits until the rules stop changing often. At the earliest it is the release that follows the final KISA PQC migration guide, so that the Korean mapping follows a final text. A release cadence and how long older lines get fixes are set at 1.0.
+
 ## Next
 
 - KpqC reference KATs: add new versions to `scan/kat-kpqc.json` when a KS standard or a new reference release comes out.

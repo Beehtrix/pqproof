@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest MINOR release gets fixes. While PQ-Proof is 0.x, that means the newest 0.N line. A release that can change verdicts says so under "Verdict impact" in [CHANGELOG.md](CHANGELOG.md).
+While PQ-Proof is 0.x, only the newest 0.N line gets fixes. A security fix that moves no verdict comes out as a PATCH of that line. If `main` holds changes for the next MINOR, or the fix moves a verdict, it comes out in the next MINOR as soon as it is ready. A release that can change verdicts says so under "Verdict impact" in [CHANGELOG.md](CHANGELOG.md).
 
 ## Reporting a vulnerability
 
@@ -14,7 +14,7 @@ Helpful things to include: the PQ-Proof version (`pqproof --version`), the two t
 
 1. The report is acknowledged within 7 days.
 2. The problem is reproduced and its severity assessed (CVSS).
-3. A fix ships in the latest MINOR release. A GitHub security advisory is published, and a CVE is requested when one applies.
+3. A fix ships as a PATCH of the newest 0.N line or in the next MINOR (see Supported versions). A GitHub security advisory is published, and a CVE is requested when one applies.
 4. The fix is listed under "Security" in [CHANGELOG.md](CHANGELOG.md).
 5. The reporter is credited by name in the advisory and the changelog, unless they ask to stay anonymous.
 6. The disclosure date is agreed with the reporter. By default it is no later than 90 days after the report.

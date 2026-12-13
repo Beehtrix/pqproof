@@ -1,6 +1,7 @@
 """버전 관리: 도구 버전 한 곳, 규칙 묶음 해시 고정, 증적 형식 2 칸(tool_version·ruleset_version·ruleset_sha256·format_version),
 판정 고정 기록(golden)이 지금 규칙 묶음과 맞는지, 판정 옆 '검증 호출 제거' 표시가 형식 2에만 붙는지,
 버전 정책(tests/version_policy.py: 판정이 바뀌는 릴리스는 PATCH 가 아니다, CHANGELOG 항목마다 판정 영향 줄)."""
+import contextlib
 import copy
 import io
 import json
@@ -495,15 +496,40 @@ class VersionPolicy(unittest.TestCase):
         now["versions"]["2"] = dict(base["versions"]["1"], sha256="2" * 64, since="0.2.0", verdict_impact="yes")
         now["current"] = "2"
         log = changelog(("Unreleased", "yes"), ("0.1.1", "none"), ("0.1.0", "yes"))
-        bad, notes = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, log)
+        bad, notes = VP.check_release("0.1.1.dev0", "0.1.0", now, base, gold, gold, log)
         self.assertEqual(bad, [])
         self.assertIn("ruleset 2 ships in 0.2.0: the next release must be MINOR", "\n".join(notes))
+        bad, _ = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, log)
+        self.assertIn("__version__ 0.1.1 is a release version, but ruleset 2 is recorded for 0.2.0", "\n".join(bad))
         bad, _ = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, changelog(("Unreleased", "none"), ("0.1.1", "none"), ("0.1.0", "yes")))
         self.assertIn("CHANGELOG.md [Unreleased] does not say verdict impact yes", "\n".join(bad))
         now["versions"]["2"]["since"] = "0.1.1"
         bad, _ = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, log)
         self.assertIn("0.1.1 is a PATCH release after 0.1.0", "\n".join(bad))
         self.assertEqual(VP.shipped_ruleset(now, "0.1.0"), "1")
+        # 태그 때는 같은 상태를 막는다: v0.1.1 휠이 묶음 2 의 규칙 파일을 싣게 된다
+        now["versions"]["2"]["since"] = "0.2.0"
+        self.assertIn("a v0.1.1 tag would ship ruleset 2, recorded for 0.2.0", "\n".join(VP.check_tag("0.1.1", now)))
+        self.assertIn("development version", "\n".join(VP.check_tag("0.2.0.dev0", now)))
+        self.assertEqual(VP.check_tag("0.2.0", now), [])
+        self.assertEqual(VP.check_tag("0.2.1", now), [])
+        # 앞 판 이하로 적힌 since 는 태그 검사를 통과하므로 비교 단계가 막는다
+        now["versions"]["2"]["since"] = "0.1.0"
+        bad, _ = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, log)
+        self.assertIn("ruleset 2 is new since 0.1.0, but its since 0.1.0 is not a release after 0.1.0", "\n".join(bad))
+        now["versions"]["2"]["since"] = "0.1.1"
+        bad, _ = VP.check_release("0.2.0.dev0", "0.1.0", now, base, gold, gold, log)
+        self.assertIn("its since 0.1.1 is not a release after 0.1.0 that is at least 0.2.0", "\n".join(bad))
+        bad, _ = VP.check_release("0.2.0", "0.2.0", base, now, gold, gold, log)
+        self.assertFalse(any("is new since" in b for b in bad), bad)
+        two = copy.deepcopy(now)
+        two["versions"]["2"]["since"] = "0.2.0"
+        two["versions"]["3"] = dict(two["versions"]["2"], sha256="3" * 64)
+        two["current"] = "3"
+        self.assertEqual(VP.shipped_ruleset(two, "0.2.0"), "3")
+        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stderr(io.StringIO()):
+            VP.main(["--tag", "--site-only"])
+        self.assertEqual(stop.exception.code, 2)
 
     def test_moved_verdicts_need_yes_in_the_changelog(self):
         gold = json.loads((PROOF / "tests" / "golden" / "verdicts.json").read_text(encoding="utf-8"))["runs"]

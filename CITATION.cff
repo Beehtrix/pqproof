@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use PQ-Proof in a report or a paper, please cite it as below, with tool_version and ruleset_version from receipt.json."
+title: PQ-Proof
+type: software
+abstract: "Judges an original and a converted source tree by the same documented rules and reports the classical public-key code left after a PQC migration, with a hashed evidence record. TLS targets are checked with live handshakes."
+authors:
+  - name: g1mn
+repository-code: "https://github.com/g1mn/pqproof"
+url: "https://g1mn.github.io/pqproof/"
+license: MIT
+keywords:
+  - post-quantum cryptography
+  - PQC migration
+  - ML-KEM
+  - ML-DSA
+  - CBOM
+  - KpqC

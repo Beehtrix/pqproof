@@ -70,6 +70,7 @@ class Release(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/ci.yml", release)
         self.assertIn("workflow_call:", ci)
         self.assertIn("merge-base --is-ancestor", release)
+        self.assertIn("tests/version_policy.py --tag", release)
         self.assertIn("--ignore-missing", release)
         self.assertRegex(release, r"subject-path: \|[\s\S]*assets/BUILDINFO")
 
