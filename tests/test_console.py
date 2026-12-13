@@ -162,6 +162,12 @@ class UserValues(unittest.TestCase):
         self.assertEqual(con.CONTROL.findall(every), al.CONTROL.findall(every),
                          "pqlite/console.py CONTROL 은 pqlite/allowlist.py CONTROL 과 같은 글자를 잡아야 한다")
 
+    def test_hangul_matches_sarif(self):
+        from pqproof import sarif
+        every = "".join(map(chr, range(0x110000)))
+        self.assertEqual(con.HANGUL.findall(every), sarif.HANGUL.findall(every),
+                         "pqlite/console.py HANGUL and src/pqproof/sarif.py HANGUL must match the same characters: change both ranges together")
+
     def test_long_text_stays_korean(self):
         self.assertEqual(con.en("deny 0 · 본 파일 5"), "deny 0 · files read 5")
         long = "deny 0 · 본 파일 " + "1" * con.MAX_TEXT

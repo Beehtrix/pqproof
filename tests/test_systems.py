@@ -18,8 +18,10 @@ import unittest
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
 import prove  # noqa: E402
+from pqlite import allowlist as al  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 from pqlite import rules  # noqa: E402
+from pqlite import scan as scanmod  # noqa: E402
 from pqlite import systems as S  # noqa: E402
 from pqlite import tlsprobe as T  # noqa: E402
 
@@ -1022,6 +1024,40 @@ class OldEvidence(unittest.TestCase):
                 self.assertEqual(res.returncode, 1, res.stdout[-2000:] + res.stderr[-2000:])
                 self.assertIn("FAIL tables/cbom-fixed.csv: ", res.stdout)
                 self.assertNotIn("Error:", res.stdout)
+
+
+class SameAsElsewhere(unittest.TestCase):
+    """pqlite/systems.py keeps its own copies of patterns that live in other files."""
+
+    EVERY = "".join(map(chr, range(0x110000)))
+
+    def test_control_matches_the_allowlist(self):
+        self.assertEqual(S.CONTROL.findall(self.EVERY), al.CONTROL.findall(self.EVERY),
+                         "pqlite/systems.py CONTROL and pqlite/allowlist.py CONTROL must match the same characters: change both ranges together")
+
+    def test_scan_safe_is_the_path_safe_alphabet(self):
+        self.assertEqual("".join(S.SCAN_SAFE.findall(self.EVERY)), "".join(scanmod.PATH_SAFE.findall(self.EVERY)),
+                         "pqlite/systems.py SCAN_SAFE must accept exactly the characters of pqlite/scan.py PATH_SAFE: change both character classes together")
+
+    def test_keystore_extensions_are_the_ones_cbom_scan_opens(self):
+        text = (PROOF / "scan" / "cbom-scan.sh").read_text(encoding="utf-8")
+        start = text.index("\nscan_keys() {")
+        body = text[start:text.index("\n}\n", start)]
+        find = re.search(r'find "\$ROOT" \$PRUNE -type f \\\(([^\n]*)\\\) -print[^\n]*\n[^\n]*scan_store', body)
+        ours = re.fullmatch(r"\(\.\+\?\\\.\(\?:([\w|]+)\)\)#", S.KEYSTORE_LOC.pattern)
+        self.assertTrue(find and ours, "scan/cbom-scan.sh scan_keys or pqlite/systems.py KEYSTORE_LOC changed shape: update this test to read the extensions")
+        self.assertEqual(set(ours[1].split("|")), set(re.findall(r"-name '\*\.(\w+)'", find[1])),
+                         "pqlite/systems.py KEYSTORE_LOC must list the keystore extensions that scan/cbom-scan.sh scan_keys passes to scan_store: "
+                         "change both lists together")
+
+    def test_hostport_is_the_address_part_of_tls_targets(self):
+        samples = ["127.0.0.1:8443", "API.Example.com:443", "[::1]:8443", "::1:443", "a_b-c.d:65535", "h:1", "h:123456", "h:", ":443",
+                   "h:44a", "h :443", "hôst:443", "h/x:443", "h:443@name", "h:443#tofu", "h:443 ", ""]
+        for s in samples:
+            with self.subTest(addr=s):
+                m = prove.TARGET.fullmatch(s)
+                self.assertEqual(bool(S.HOSTPORT.fullmatch(s)), bool(m and m["addr"] == s),
+                                 "pqlite/systems.py HOSTPORT must accept the same addresses as the addr group of prove.py TARGET: change both patterns together")
 
 
 if __name__ == "__main__":

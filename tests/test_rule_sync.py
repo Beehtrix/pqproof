@@ -136,6 +136,34 @@ class ResidueAndProve(unittest.TestCase):
                 self.assertEqual(bool(re.search(allow["G-X25519"], row)), bool(rules.HYBRID_LINE.search(row)))
 
 
+class CbomScanTexts(unittest.TestCase):
+    """pqlite/rules.py recognises cbom-scan.sh rows by the exact texts the shell writes into the CSV."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = (PROOF / "scan" / "cbom-scan.sh").read_text(encoding="utf-8")
+
+    def body(self, name):
+        start = self.text.index(f"\n{name}() {{")
+        return self.text[start:self.text.index("\n}\n", start)]
+
+    def test_composite_threat(self):
+        m = re.search(r'^COMPTH="([^"]*)"', self.text, re.M)
+        self.assertTrue(m and "TH=$COMPTH;" in self.body("verdict"),
+                        "scan/cbom-scan.sh verdict() no longer writes COMPTH as the composite threat: update this test to read the new text")
+        self.assertEqual(m[1], rules.CBOM_COMPOSITE, sync("the composite signature threat", "pqlite/rules.py CBOM_COMPOSITE and scan/cbom-scan.sh COMPTH"))
+
+    def test_note_marks(self):
+        body = self.body("flag_of")
+        marks = set(re.findall(r'\bFL="([^"$]+)"', body)) | set(re.findall(r'\bnote "\$FL" "([^"]+)"', body))
+        self.assertEqual(marks, set(rules.CBOM_FLAGS), sync("the note marks", "pqlite/rules.py CBOM_FLAGS and the marks scan/cbom-scan.sh flag_of writes"))
+
+    def test_weak_pqc_threat(self):
+        m = re.search(r'\[\[ \$a =~ \$WEAKPQ \]\]; then TH="([^"]*)"', self.body("verdict"))
+        self.assertIsNotNone(m, "scan/cbom-scan.sh verdict() no longer sets TH=\"...\" for $WEAKPQ: update this test to read the new text")
+        self.assertEqual(m[1], rules.CBOM_WEAK_PQC, sync("the below-level-3 PQC threat", "pqlite/rules.py CBOM_WEAK_PQC and scan/cbom-scan.sh verdict()"))
+
+
 class RulesInOnePlace(unittest.TestCase):
     """판정 규칙은 pqlite/rules.py 한 곳에 두고 그 파일이 규칙 묶음 해시에 든다(교차 리뷰 X10)."""
 

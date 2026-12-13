@@ -5,10 +5,14 @@ import importlib.util
 import json
 import pathlib
 import re
+import sys
 import tempfile
 import unittest
 
 PROOF = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROOF))
+from pqlite import impl  # noqa: E402
+
 GH = PROOF / ".github"
 
 
@@ -63,6 +67,14 @@ class Release(unittest.TestCase):
         schema = (GH / "requirements" / "schema.txt").read_text(encoding="utf-8")
         for marker in ("python_full_version < '3.10'", "python_full_version >= '3.10'"):
             self.assertRegex(schema, rf"(?m)^jsonschema==\S+ ; {re.escape(marker)}", "schema.txt 는 3.9 와 3.10+ 를 함께 고정한 --universal 잠금이어야 한다")
+
+    def test_pq_verify_pin_is_the_tested_version(self):
+        for name in ("pq-verify.in", "pq-verify.txt"):
+            with self.subTest(name):
+                pins = re.findall(r"(?m)^pq-verify==([^\s\\]+)", (GH / "requirements" / name).read_text(encoding="utf-8"))
+                self.assertEqual(pins, [impl.PQV_TESTED],
+                                 f".github/requirements/{name} pins pq-verify {pins}, but pqlite/impl.py PQV_TESTED is {impl.PQV_TESTED!r}: "
+                                 "change the pin in pq-verify.in, the wheel hash in pq-verify.txt and PQV_TESTED together")
 
     def test_release_reuses_the_whole_ci(self):
         release = (GH / "workflows" / "release.yml").read_text(encoding="utf-8")

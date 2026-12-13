@@ -3,9 +3,11 @@
 .rsp 대조(100건 통과와 'n/100', 건수 부족, HAETAE siglen·sig 와 AIMer sm = msg || sig 정규화), 별칭, 64 MiB 상한, 자기 점검,
 그리고 prove.impl_judge 가 쓴 증적을 --verify 가 다시 판정하는지(사본을 바꾸면 실패)."""
 import copy
+import importlib.util
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
@@ -94,6 +96,30 @@ class Manifest(unittest.TestCase):
         self.assertEqual(prove.impl_names(MANIFEST, ["AIMer128f", "smaugt_mode1", "aimer-128f"]), ["smaug-t/mode1", "aimer/128f"])
         with self.assertRaises(prove.UsageError):
             prove.impl_names(MANIFEST, ["kyber768"])
+
+
+class PinnedSources(unittest.TestCase):
+    def test_build_script_pins_match_the_kat_sources(self):
+        spec = importlib.util.spec_from_file_location("make_kat_manifest", PROOF / "tools" / "make_kat_manifest.py")
+        mk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mk)
+        text = (PROOF / "tests" / "kpqc_targets.sh").read_text(encoding="utf-8")
+        pins = {}
+        for fn in ("url", "sha"):
+            body = re.search(rf"(?ms)^{fn}\(\) {{\n  case \$1 in\n(.*?)\n  esac\n}}", text)
+            self.assertIsNotNone(body, f"tests/kpqc_targets.sh {fn}() is no longer one case block: update this test to read the pins")
+            pins[fn] = dict(re.findall(r"(?m)^  (\S+)\) echo (\S+);;$", body[1]))
+        listed = set(re.search(r'(?m)^NAMES="([^"]*)"$', text)[1].split())
+        for fn in ("url", "sha"):
+            self.assertEqual(set(pins[fn]), listed, f"tests/kpqc_targets.sh {fn}() must have one 'name) echo value;;' line for each name in NAMES")
+        names = sorted(set(pins["url"]) - {"pqclean"})
+        self.assertTrue(names)
+        for name in names:
+            with self.subTest(name):
+                self.assertIn(name, mk.SOURCES, f"tests/kpqc_targets.sh pins {name}, which tools/make_kat_manifest.py SOURCES lacks: add it there or use its name")
+                self.assertEqual((pins["url"][name], pins["sha"][name]), (mk.SOURCES[name]["url"], mk.SOURCES[name]["sha256"]),
+                                 f"tests/kpqc_targets.sh url()/sha() for {name} must equal its url and sha256 in tools/make_kat_manifest.py SOURCES: "
+                                 "change both together")
 
 
 class BrokenManifest(unittest.TestCase):
