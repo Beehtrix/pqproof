@@ -22,7 +22,7 @@ updates:
     commit-message:
       prefix: "build"
   - package-ecosystem: pip
-    directory: "/.github/requirements"  # 릴리스·린트 도구(해시 고정). 갱신 PR 은 해시도 같이 바꾼다
+    directory: "/.github/requirements"  # release and lint tools pinned by hash; update PRs change the hashes too
     schedule:
       interval: weekly
     cooldown:

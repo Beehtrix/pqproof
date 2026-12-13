@@ -8,8 +8,9 @@
 #          SKIP_DIRS(건너뛰는 폴더 목록, 기본 scan/skip-dirs) HOST_FILES=1(설정이 가리키는 DIR 밖 인증서·호스트 키도 읽는다. 단독 실행용.
 #          prove.sh 는 넘기지 않는다: 판정은 머신과 상관없이 같아야 한다, 교차 리뷰 X05)
 # bash 3.2(macOS)·GNU/BSD 공용: grep -P·연관 배열·sed -i 안 씀. 주석·테스트 경로는 비고에 표시하고 표 아래로 내린다(시험 경로는 test-paths.ere 한 곳, residue.sh 와 같은 목록).
-#   인증서 10개 넘는 묶음(공용 CA 번들)은 한 행 · 읽기 권한 없는 키·sshd_config는 '확인' 행(sudo로 다시) · 고전·PQC 혼재 줄은 고전 쪽으로 판정
-#   못 여는 키스토어도 행(같은 폴더 비밀번호 후보는 이름만) · 같은 공개키 인증서가 있는 개인키는 인증서 서명키(P2)
+#   A bundle of more than 10 certificates (a public CA bundle) is one row. A key or sshd_config it cannot read gets a '확인' row
+#   (run again with sudo). A line with both classic and PQC names counts as classic. A keystore it cannot open still gets a row
+#   (password candidates from the same folder by name only). A private key whose public key has a certificate is that certificate's signing key (P2).
 export LC_ALL=C
 umask 077
 set -f
@@ -692,6 +693,7 @@ scan_embedded() {
 
 scan_generic() {
   local CORE='rsa|ecdsa|ecdhe?|dsa|ed25519|x25519|secp256r1|secp384r1|secp521r1|secp256k1|prime256v1|[rpe]s(256|384|512)|eddsa|md5|sha-?1|3?des|desede|tripledes|rc4|arc4|arcfour|ecb|sslv3|ml-?kem-?[0-9]*|ml-?dsa-?[0-9]*|slh-?dsa(-(sha2|shake)-?[0-9]+[sf]?)?|x25519mlkem768|sha[0-9]*with(rsa|ecdsa|dsa)[a-z]*' RE
+  # TLSv1, 1.0 and 1.1 only: their own end boundary keeps TLSv1.2 and 1.3 (a '.' or digit follows) from matching
   RE="(^|[^A-Za-z0-9_])($CORE)([^A-Za-z0-9_]|\$)|(^|[^A-Za-z0-9_])(tlsv1(\\.[01])?)([^.0-9A-Za-z_]|\$)|(ec[-_]?)?kc[-_]?dsa"
   G -i $CODE $CFG $NOLOCK -e "$RE" | while IFS= read -r h; do
     local f=${h%%:*} rest=${h#*:} ln txt r tk; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
@@ -801,6 +803,8 @@ gen_fixtures() {
 }
 PASS=0; FAIL=0; SKIP=0
 skip() { SKIP=$((SKIP + ${1:-1})); }
+# ck location algorithm threat priority [note], all substring matches. The algorithm ignores case: root reads the fixture
+# host keys as RSA-3072 and ED25519-256, other users read the .pub files as ssh-rsa.
 ck() {
   if awk -F'\t' -v l="$1" -v a="$2" -v t="$3" -v p="$4" -v n="${5:-}" 'index($2,l)&&(a==""||index(tolower($4),tolower(a)))&&(t==""||index($5,t))&&(p==""||index($6,p))&&(n==""||index($7" "$8,n)){f=1} END{exit !f}' "$ROWS"
   then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); echo "  FAIL: $*"; fi; }

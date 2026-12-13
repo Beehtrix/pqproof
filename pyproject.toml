@@ -52,7 +52,7 @@ path = "src/pqproof/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pqproof"]
 
-# Build from a clean checkout, as CI release.yml does: force-include copies whole folders, so __pycache__, bin/ and proof-out-* would ship.
+# Build from a clean checkout, as CI release.yml does: force-include copies whole folders, so __pycache__ or scan output left in them would ship.
 [tool.hatch.build.targets.wheel.force-include]
 "prove.sh" = "pqproof/_tool/prove.sh"
 "prove.py" = "pqproof/_tool/prove.py"

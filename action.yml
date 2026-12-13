@@ -178,9 +178,9 @@ runs:
         if [ ! -f "$OUT_DIR/receipt.json" ]; then echo "sarif-file=" >> "$GITHUB_OUTPUT"; exit 0; fi
         # prefix SARIF locations with the converted folder's workspace path so they are repo-relative
         prefix=$("$IN_PYTHON" -I -c 'import os,sys; c,w=os.path.realpath(sys.argv[1]),os.path.realpath(sys.argv[2]); r=os.path.relpath(c,w); print("" if (not os.path.isdir(c)) or r.startswith("..") or r=="." else r)' "$IN_CONVERTED" "$GITHUB_WORKSPACE")
-        [ -n "$IN_SARIF" ] || IN_SARIF="$RUNNER_TEMP/pqproof.sarif"  # 0.7.0: 작업 공간에 두면 같은 작업 공간의 다음 실행이 SARIF 를 코드로 읽었다
+        [ -n "$IN_SARIF" ] || IN_SARIF="$RUNNER_TEMP/pqproof.sarif"  # in the workspace, the next run there read the SARIF file as code
         args=("$OUT_DIR" -o "$IN_SARIF" --uri-prefix "$prefix")
-        if [ -n "$IN_ANCHOR" ]; then  # 0.7.0: 없는 파일을 앵커로 주면 위치 없는 검사가 없는 파일에 붙었다
+        if [ -n "$IN_ANCHOR" ]; then  # an anchor file that does not exist would get the findings that have no location
           if [ -f "$IN_CONVERTED/$IN_ANCHOR" ]; then
             args+=(--anchor "$IN_ANCHOR")
           else

@@ -103,7 +103,7 @@ def _shell_scan(line, quote, heredocs):
         elif c == "\\":
             j += 1
         elif c == "#" and (j == 0 or line[j - 1] in " \t;|&()"):
-            break
+            break  # a trailing comment: quotes inside it do not count
         elif c in "'\"":
             quote = c
         elif c == "$" and line[j + 1:j + 2] == "'":

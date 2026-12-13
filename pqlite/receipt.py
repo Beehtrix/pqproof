@@ -199,7 +199,7 @@ def is_impl(r):
     return isinstance(r, dict) and isinstance(r.get("params"), dict) and r["params"].get("mode") == "impl"
 
 
-# Top-level field -> first format with it: required from then on, refused before. Checked in version_problems because one SCHEMA reads every format.
+# Top-level field -> first format with it (two-tree and one-tree evidence only): required from then on, refused before. Checked in version_problems because one SCHEMA reads every format.
 FORMAT_ONLY = {"skip_dirs": 3}
 # Optional field -> the format that added it. Older formats refuse it (version_problems) and their schema files omit it (tests/make_schemas.py).
 FORMAT_ONLY_NESTED = {("tls", "probe_build"): 3, ("params", "profile"): 3, ("params", "mode"): 3, ("params", "fail_on_review"): 3, ("params", "require_resolved"): 3,
@@ -2217,7 +2217,7 @@ def render_html(r):
     w = _words(r)
     basis = (f"<div><div class=\"muted\">판정 근거</div>pqproof {_e(r.get('tool_version'))} · 규칙 묶음 {_e(r.get('ruleset_version'))} · "
              f"증적 형식 {_num(r['format_version'])}<br>{_short(r.get('ruleset_sha256'))}</div>" if format_version(r) >= 2 else "")
-    # a pass with allow entries not yet reviewed by a person gets the yellow badge
+    # a pass with anything still waiting for review gets the yellow badge
     verdict = f'<span class="badge {_e("undecided" if pending_note(r) else r["verdict"])}">{_e(verdict_text(r))}</span>'
     inputs = "".join(
         f"<div><div class=\"muted\">{_e(label)}</div><code>{_e(i['path'])}</code><br>"

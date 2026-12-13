@@ -25,7 +25,7 @@ defaults:
     shell: bash  # explicit bash runs with -eo pipefail, so '| tee' steps still fail
 
 env:
-  PYTHONDONTWRITEBYTECODE: "1"  # 작업 폴더에 __pycache__ 가 생겨 휠에 섞이지 않게
+  PYTHONDONTWRITEBYTECODE: "1"  # no __pycache__ in the work folder, so none ends up in the wheel
   SARIF_SCHEMA_URL: https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json
   SARIF_SCHEMA_SHA256: c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e
   CDX_SCHEMA_BASE: https://raw.githubusercontent.com/CycloneDX/specification/1.7.2/schema

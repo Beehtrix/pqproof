@@ -48,7 +48,7 @@ from pqlite import skipdirs  # noqa: E402
 from pqlite import scan as scanmod  # noqa: E402
 from pqlite import systems, tlsprobe, verify  # noqa: E402
 from pqlite import version as ver  # noqa: E402
-# Verdict rules live only in pqlite/rules.py, which is in the ruleset hash (prove.py is not).
+# The verdict rules imported here live in pqlite/rules.py, which the ruleset hash covers (prove.py is not in it).
 from pqlite.rules import (FAMILIES, HYBRID_REASON, LEGACY_REASONS, RANK, STATUS_LABEL, Lines, hybrid_ok,  # noqa: E402
                           java_left, merge_cbom, parse_residue, read_text, reclass_residue, tls_signals)
 
@@ -467,7 +467,8 @@ def csv_text(head, rows):
     return "\ufeff" + buf.getvalue()
 
 
-# Known limit: the unpacked input copy in/ keeps the original text; every other output is masked.
+# Masks secrets in excerpts: keytool and jarsigner -storepass and -keypass values, OpenSSL pass: values, password= and token=
+# style values, and known token prefixes. The raw scanner output in artifacts/ and the unpacked zip input in/ stay as they are.
 REDACT = (
     r"(?i)(-(?:src|dest)?(?:storepass|keypass)\s+)(\"[^\"]*\"|'[^']*'|[^\s\"'`]+)",
     r"(?i)(\bpass:)(\"[^\"]*\"|'[^']*'|[^\s\"'`]+)",
@@ -568,6 +569,7 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
                 res = tlsprobe.probe_target(runner, addr, servername=name, ca=ca_in, label=tag, hybrid_group=group,
                                             tofu=trust == tlsprobe.TRUST_TOFU)
                 hyb, cls, both = res["hybrid"][0], res["classical"][0], res["both"][0]
+                # only exit 0 and 1 are handshake results: the empty output of exit 2 (usage error) or a timeout would parse as no cipher
                 broken = [f"{tag} {k}: exit={rc}" for k, (_, _, rc) in res.items() if rc not in (0, 1)]
                 if broken and not problem:
                     problem = f"tls_probe 도구 오류({', '.join(broken)}), 핸드셰이크 결과로 읽지 않음"
@@ -773,7 +775,7 @@ def report_md(r, fixed_items, ev):
                 if bits:
                     by = "" if src == "hybrid" else f"{rc.HANDSHAKE_NAME[src][0]} 접속의 "
                     seen += f"; {by}{' '.join(bits)}"
-            elif h.get("chain_sig"):  # evidence from tool versions before the chain fields: keep the old wording
+            elif h.get("chain_sig"):  # evidence from before 0.14.0: keep the wording it had
                 seen += f"; 사슬 서명 `{h['chain_sig']}` 검증 사슬 공개키 `{h.get('verified_key') or ''}`"
             note = rc.ca_p256_note(rc.ca_p256(t)) if p256 else ""
             if note:
@@ -1212,7 +1214,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                                       r["allowlist"]["entries"], b_tls != "undecided", planned,
                                       systems.unmatched(sysdef, sorted({x[0] for x in files_o} | {x[0] for x in files_f}
                                                                      | {systems.loc_path(it["loc"]) for v in cbom_items.values() for it in v}),
-                                                       planned))
+                                                       planned))  # CBOM locations too: the same set --verify checks against
     sys_warn = (systems.unused(r["systems"]["unmatched"]) if sysdef else []) + sys_skip
     t0 = now()
     say(T(f"[6/{len(steps)}] (d) 표·검증 증적", f"[6/{len(steps)}] (d) tables and evidence"))

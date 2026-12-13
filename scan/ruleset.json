@@ -1211,7 +1211,7 @@
    "aliases": []
   },
   "13": {
-   "sha256": "8c2758d83fb80eebbdff6029f79f87514cc58af99112e3544edbf2667e0b10e6",
+   "sha256": "77a4d6a12977d2d89b7451b65e88a2dc3842a0b2c2e12fc323ca4bca1fe9d3d7",
    "since": "0.14.0",
    "verdict_impact": "yes",
    "files": [
@@ -1245,7 +1245,7 @@
     },
     {
      "path": "scan/cbom-scan.sh",
-     "sha256": "039d9952929a144122010a8397efe695d0588e9742e637fbe7cc9b80c4097ddc"
+     "sha256": "a0b36a7035fc1782f2fdc9d527118e7dcdaab79ab7364f44d855fb2bdb3482f3"
     },
     {
      "path": "scan/kat",
