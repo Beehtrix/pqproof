@@ -241,7 +241,7 @@ class Args(unittest.TestCase):
             pathlib.Path(fake).write_text("#!/bin/sh\n[ -z \"$PQV_X$LD_X\" ] || exit 7\necho 'pq-verify 2.19.0'\n", encoding="utf-8")
             os.chmod(fake, 0o755)
             self.assertEqual(deps.find_pqverify({"PQ_VERIFY": fake}), (fake, "2.19.0"))
-            self.assertEqual(deps.find_pqverify({"PQ_VERIFY": fake, "PQV_X": "1", "LD_X": "1"}), (fake, "2.19.0"))  # the fake exits 7 if PQV_* or LD_* reach it
+            self.assertEqual(deps.find_pqverify({"PQ_VERIFY": fake, "PQV_X": "1", "LD_X": "1"}), (fake, "2.19.0"))  # the fake exits 7 if PQV_X or LD_X reaches it
             self.assertEqual(deps.find_pqverify({"PATH": d}), (fake, "2.19.0"))
             self.assertEqual(deps.find_pqverify({"PQ_VERIFY": os.path.join(d, "none"), "PATH": d}), (None, ""))
             rep = deps.check({"PQ_VERIFY": fake, "PATH": os.environ.get("PATH", "")}, need_tls=False, need_pqverify=False)

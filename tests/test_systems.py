@@ -120,7 +120,7 @@ class Assign(unittest.TestCase):
                                                             "tools/b.py"]}), ["배포 도구", "봉인 서비스"])
 
     def test_masked_rows_keep_folder_rule_literal_mask_and_ranges(self):
-        # scan.py writes non-ASCII and spaces as '?'. A masked spot matches only a literal '?' (so v1/ is not a two-letter Hangul folder),
+        # scan.py writes every character outside [A-Za-z0-9._/-] as '?'. A masked spot matches only a literal '?' (so v1/ is not a two-letter Hangul folder),
         # and bracket ranges stay unmasked so [a-가] does not become a reversed range.
         defs = {"systems": [{"name": "L", "paths": ["legacy app"]}, {"name": "P", "paths": ["결제"]}, {"name": "Q", "paths": ["배송/**"]},
                             {"name": "R", "paths": ["src/[a-가]*.java"]}]}

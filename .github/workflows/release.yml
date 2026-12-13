@@ -109,7 +109,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/build-env"
           "$RUNNER_TEMP/build-env/bin/pip" install --quiet --require-hashes -r .github/requirements/build.txt
-          "$RUNNER_TEMP/build-env/bin/python" -m build --no-isolation
+          "$RUNNER_TEMP/build-env/bin/python" -m build --no-isolation  # build with the hash-pinned tools above, not an unpinned isolated env
           python3 - <<'EOF'
           import pathlib, zipfile
           whl = next(pathlib.Path("dist").glob("pqproof-*.whl"))

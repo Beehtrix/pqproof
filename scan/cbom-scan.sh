@@ -153,6 +153,7 @@ function mask(s,   w, v, k, b, t) {
 # --- mask end
 MASKAWK="$MASKFN"'
 { print mask($0) }'
+# Evidence excerpts go into the report as is, so long base64 runs that may be keys or tokens are masked too.
 snip() { local s; s=$(trim "$1" | sed -E 's#[A-Za-z0-9+/=]{40,}#<가림>#g' | awk "$MASKAWK"); s=${s//$TAB/ }; [ ${#s} -gt 90 ] && s="${s:0:90}…"; printf '%s' "\`$s\`"; }
 # cd into ROOT and search '.': GNU grep --exclude-dir also matches a directory named on the command line (e.g. a root called build).
 # GX is a list of --exclude-dir=name words (set -f, no spaces or globs)

@@ -108,7 +108,7 @@ class Inputs(unittest.TestCase):
                 with self.subTest(label):
                     zp = os.path.join(d, f"{label}.zip")
                     with warnings.catch_warnings():
-                        warnings.simplefilter("ignore")  # zipfile raises UserWarning on duplicate names
+                        warnings.simplefilter("ignore")  # zipfile warns (UserWarning) on duplicate names
                         with zipfile.ZipFile(zp, "w") as z:
                             for name, text in entries:
                                 z.writestr(name, text)

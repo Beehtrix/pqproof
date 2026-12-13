@@ -1,6 +1,6 @@
 #!/bin/bash
 # Only for the optional CI job (.github/workflows/kpqc-e2e.yml) and development: PQ-Proof itself never builds or runs the code it checks.
-# Pins (url, sha) must equal tools/make_kat_manifest.py SOURCES. Only versions published on GitHub are used:
+# Only versions published on GitHub are used:
 # HAETAE 1.2.0 is only on the official Google Drive, so it is left out.
 # rng.c (NIST AES-256-CTR DRBG) is linked in so the libraries export randombytes_init for the derand questions.
 # Downloaded archives are untrusted: each is unpacked into a new empty folder with python zipfile or tar (zipfile drops absolute paths and '..').
