@@ -1,5 +1,5 @@
 # CodeQL skips test fixtures (deliberately weak crypto, old dependencies), example trees and the generated site:
-# none of it is executed, and analysing it gives only false positives and Go/Java extraction warnings.
+# analysing it gives only false positives and Go/Java extraction warnings.
 paths-ignore:
   - scan/fixtures
   - tests/fixtures
