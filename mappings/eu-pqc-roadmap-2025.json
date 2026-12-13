@@ -137,8 +137,8 @@
    "about_en": "Discovery tools help build inventories, and a standard format such as CBOM is recommended.",
    "about_ko": "발견 도구가 목록 작성을 돕고, CBOM 같은 표준 형식을 권한다.",
    "status": "covered",
-   "note_en": "PQ-Proof is a discovery tool for code, configuration and key files and writes CBOM rows for both trees. From 0.7.0 each run also writes them as a CycloneDX 1.6 CBOM (tables/cbom-orig.cdx.json and tables/cbom-fixed.cdx.json, or tables/cbom.cdx.json for an inventory run), one component per algorithm with one occurrence per row; CI validates the files against the official schema.",
-   "note_ko": "PQ-Proof는 코드·설정·키 파일을 훑는 발견 도구이고 두 트리의 CBOM 행을 쓴다. 0.7.0부터는 실행마다 같은 행을 CycloneDX 1.6 CBOM으로도 쓴다(tables/cbom-orig.cdx.json·tables/cbom-fixed.cdx.json, inventory는 tables/cbom.cdx.json). 알고리즘마다 컴포넌트 하나, 행마다 occurrence 하나이고, CI가 공식 스키마로 검증한다.",
+   "note_en": "PQ-Proof is a discovery tool for code, configuration and key files and writes CBOM rows for both trees. From 0.7.0 each run also writes them as a CycloneDX CBOM (1.6, and 1.7 from 0.14.0) (tables/cbom-orig.cdx.json and tables/cbom-fixed.cdx.json, or tables/cbom.cdx.json for an inventory run), one component per algorithm with one occurrence per row; CI validates the files against the official schema.",
+   "note_ko": "PQ-Proof는 코드·설정·키 파일을 훑는 발견 도구이고 두 트리의 CBOM 행을 쓴다. 0.7.0부터는 실행마다 같은 행을 CycloneDX CBOM으로도 쓴다(1.6, 0.14.0부터 1.7)(tables/cbom-orig.cdx.json·tables/cbom-fixed.cdx.json, inventory는 tables/cbom.cdx.json). 알고리즘마다 컴포넌트 하나, 행마다 occurrence 하나이고, CI가 공식 스키마로 검증한다.",
    "evidence": [
     {
      "file": "scan/cbom-scan.sh",

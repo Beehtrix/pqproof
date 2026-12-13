@@ -76,10 +76,15 @@ class Runs(unittest.TestCase):
                   "    private static final String SIGNING_KEYS = \"ML-DSA-65\";\n}\n")
         fx = self.tree("hollow", {SEALER: hollow})
         os.remove(os.path.join(fx, "tools", "sign_manifest.py"))
+        # 알고 둔 한계: Go crypto/mlkem 은 CBOM 행에 크기가 없어 api 로 세지 않는다(이름 줄로는 규칙 묶음 13부터 센다). 고치면 여기서 드러난다
+        r, _, _ = self.run_("hollow-go-api", fx, EXPECT_FROM="api")
+        self.assertIn("API E-MLKEM768·E-MLKEM1024 0곳", next(c for c in r["checks"] if c["id"] == "c-expect")["actual"])
+        os.remove(os.path.join(fx, "tools", "seal_key.go"))
         r, _, _ = self.run_("hollow-names", fx)
         self.assertEqual(st(r)["c-expect"], "pass")
         r, _, _ = self.run_("hollow-api", fx, EXPECT_FROM="api")
         self.assertEqual(st(r)["c-expect"], "fail")
+        self.assertIn("API E-MLKEM768·E-MLKEM1024 0곳", next(c for c in r["checks"] if c["id"] == "c-expect")["actual"])  # 서명 쪽만이 아니라 KEM 쪽도 0
         self.assertEqual(r["params"]["expect_from"], "api")
         r, _, _ = self.run_("pqc-api", PQC, EXPECT_FROM="api")
         self.assertEqual(st(r)["c-expect"], "pass", next(c for c in r["checks"] if c["id"] == "c-expect"))

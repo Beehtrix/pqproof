@@ -747,7 +747,8 @@ def expect_count(jf, ids):
 
 
 # EXPECT 규칙 이름 → 파이썬 정규식(EXPECT_FROM=api 가 CBOM 행 알고리즘에 맞춘다)
-EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768", "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024",
+EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)768(?![A-Za-z0-9_]))",
+             "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024(?![A-Za-z0-9_]))",
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
              "E-SLHDSA": r"(?i)slh[-_]?dsa[-_.]?(sha2|shake)[-_]?(192|256)",
              "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])"}
@@ -756,7 +757,7 @@ API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange",
 
 def expect_api(items, ids):
     """EXPECT_FROM=api(교차 리뷰 X30): 프로필 이름을 쓰는 PQC API 호출 위치 수. scan.py 의 JCA·BC 호출 행과 cbom-scan 의 API 규칙 행
-    (Node generateKeyPair, Go crypto/mlkem 등, '일반 패턴' 행은 뺀다)만 센다. 상수만 남기고 호출을 지운 판은 0이다."""
+    (Node generateKeyPair 등, '일반 패턴' 행은 뺀다)만 센다. Go crypto/mlkem 가져오기 행은 크기가 없어 세지 않는다. 상수만 남기고 호출을 지운 판은 0이다."""
     rx = [re.compile(EXPECT_RE[i]) for i in ids]
     locs = {it["loc"] for it in items if it["threat"] in (scanmod.PQC, "안전(PQC)")
             and ((it["tool"] == "scan.py" and it["use"] in API_KINDS) or (it["tool"] == "cbom-scan" and "일반 패턴" not in it["note"]))

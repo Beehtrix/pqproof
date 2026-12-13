@@ -36,6 +36,8 @@ def _tool_version():
 
 
 VERSION = _tool_version()
+# SARIF 2.1.0 의 semanticVersion 은 SemVer 2.0 꼴이어야 한다. 개발 판 X.Y.Z.devN(PEP 440)은 X.Y.Z-dev.N 으로 적는다
+SEMANTIC_VERSION = re.sub(r"\.dev([0-9]+)$", r"-dev.\1", VERSION)
 
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 INFO_URI = "https://github.com/g1mn/pqproof"
@@ -495,7 +497,7 @@ class Builder:
         for st in self.status.values():
             counts[st] = counts.get(st, 0) + 1
         run = {
-            "tool": {"driver": {"name": "PQ-Proof", "informationUri": INFO_URI, "version": VERSION, "semanticVersion": VERSION,
+            "tool": {"driver": {"name": "PQ-Proof", "informationUri": INFO_URI, "version": VERSION, "semanticVersion": SEMANTIC_VERSION,
                                 "rules": rules}},
             "invocations": [{"executionSuccessful": True, "toolExecutionNotifications": self.notes}],
             "results": self.results,

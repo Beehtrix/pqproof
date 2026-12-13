@@ -24,7 +24,7 @@ bash prove.sh --unit
 python3 -I tests/test_mappings.py   # after a mapping change
 ```
 
-CI는 모든 시험을 `STRICT=1`로 돌리고, 건너뛴 시험이 하나라도 있으면 실패합니다. 로컬에서 그렇게 하려면 네 가지가 더 필요합니다: `tls_probe`(`bash build-probe.sh`, Go 1.27 이상), `jsonschema`와 `SARIF_SCHEMA`에 둔 SARIF 스키마 파일과 `CDX_SCHEMA_DIR` 폴더에 둔 CycloneDX 1.6 스키마 파일 셋, 시험 라이브러리 둘을 갖춘 pq-verify(`bash tests/pqverify_targets.sh <new folder>`가 만들고 `PQPROOF_PQV_LIB=`와 `PQPROOF_PQV_BAD_LIB=` 줄을 찍습니다. 나머지는 `.github/workflows/ci.yml` 참고). 이것들이 없으면 `STRICT=1`은 건너뜀 때문에 exit 1로 끝나는데, 그게 정상입니다. 규칙을 바꾸기 전에는 전부 돌립니다.
+CI는 모든 시험을 `STRICT=1`로 돌리고, 건너뛴 시험이 하나라도 있으면 실패합니다. 로컬에서 그렇게 하려면 네 가지가 더 필요합니다: `tls_probe`(`bash build-probe.sh`, Go 1.27 이상), `jsonschema`와 `SARIF_SCHEMA`에 둔 SARIF 스키마 파일과 `CDX_SCHEMA_DIR` 폴더에 둔 CycloneDX 1.7 스키마 파일 넷(`jsonschema`가 없으면 CycloneDX 시험은 표준 라이브러리로 더 좁게 검사합니다), 시험 라이브러리 둘을 갖춘 pq-verify(`bash tests/pqverify_targets.sh <new folder>`가 만들고 `PQPROOF_PQV_LIB=`와 `PQPROOF_PQV_BAD_LIB=` 줄을 찍습니다. 나머지는 `.github/workflows/ci.yml` 참고). 이것들이 없으면 `STRICT=1`은 건너뜀 때문에 exit 1로 끝나는데, 그게 정상입니다. 규칙을 바꾸기 전에는 전부 돌립니다.
 
 ```bash
 STRICT=1 bash prove.sh --unit && STRICT=1 bash prove.sh --selftest \
@@ -93,7 +93,7 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 
 ## 릴리스
 
-1. `src/pqproof/__init__.py`의 `__version__`을 정하고, `README.md`와 `README.ko.md` 맨 위 PyPI 배지도 같은 판으로 맞춥니다(`img.shields.io/badge/pypi-vX.Y.Z-blue`. PyPI를 그때그때 읽는 배지는 GitHub 이미지 캐시 때문에 몇 시간 옛 판으로 보이고, 둘이 다르면 `tests/version_policy.py`가 실패합니다). 그리고 `CHANGELOG.md`의 `[Unreleased]`를 판정 영향을 적은 날짜 붙은 절로 바꿉니다.
+1. `src/pqproof/__init__.py`의 `__version__`을 정하고(릴리스 사이에는 `0.14.0.dev0`처럼 다음 판에 `.devN`을 붙여 둘 수 있습니다. 여기서 `.devN`을 뗍니다), `README.md`와 `README.ko.md` 맨 위 PyPI 배지도 같은 판으로 맞춥니다(`img.shields.io/badge/pypi-vX.Y.Z-blue`. PyPI를 그때그때 읽는 배지는 GitHub 이미지 캐시 때문에 몇 시간 옛 판으로 보이고, 둘이 다르면 `tests/version_policy.py`가 실패합니다). 그리고 `CHANGELOG.md`의 `[Unreleased]`를 판정 영향을 적은 날짜 붙은 절로 바꿉니다.
 2. 새 판에 맞춰 `docs/index.html`을 다시 만들고 판 변경과 함께 커밋합니다. README는 짧고 나머지는 모두 사이트에 있으므로, 사이트의 숫자, 예시 출력, 릴리스 항목, 한계, 자주 묻는 질문도 새 판에 맞게 검토합니다. 사이트 생성기는 이 저장소에 없고 관리자가 돌립니다. 사이트가 다른 판, 규칙 묶음, 증적 형식, KAT 목록을 가리키는 동안에는 `tests/version_policy.py`가 실패하므로 CI, 릴리스 워크플로, Pages 배포가 멈춥니다.
 3. `main`을 push하고 CI를 기다린 뒤 그 커밋에 `vX.Y.Z` 태그를 답니다. 릴리스 워크플로는 CI를 다시 돌리고, `main`에 없는 태그는 받지 않습니다.
 4. 릴리스 뒤에는 `examples/`의 고정값을 옮깁니다: `examples/github-actions/pqproof-sarif.yml`의 `g1mn/pqproof@<commit>` 줄(커밋 SHA와 주석), GitHub·GitLab·Jenkins 예시의 `pqproof==` 버전.

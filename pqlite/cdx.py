@@ -1,14 +1,16 @@
-# cdx.py: 병합한 CBOM 항목(pqlite/rules.py merge_cbom)을 CycloneDX 1.6 CBOM JSON 으로 쓴다(표준 라이브러리만, 0.7.0).
+# cdx.py: 병합한 CBOM 항목(pqlite/rules.py merge_cbom)을 CycloneDX 1.7 CBOM JSON 으로 쓴다(표준 라이브러리만, 0.7.0).
 # 판정은 하지 않는다. status·threat·reason 은 CSV(tables/cbom-*.csv)에 적힌 그대로 옮기고, 판정의 기록은 receipt.json 과 CSV 다.
 # 같은 입력이면 바이트가 같다: timestamp 를 넣지 않고 serialNumber 는 내용 해시에서 만든다(CycloneDX 의 SHOULD '매번 새 serial'을
-# 일부러 따르지 않는다, DESIGN.md). 1.7 전용 필드(algorithmFamily, ellipticCurve)는 1.6 검증에 걸려 쓰지 않는다.
-"""Write merged CBOM items as a CycloneDX 1.6 CBOM. No verdict logic: status, threat and reason are copied as written."""
+# 일부러 따르지 않는다, DESIGN.md). 곡선은 1.7 에서 deprecated 된 algorithmProperties.curve 대신 ellipticCurve 에
+# cryptography-defs.schema.json 의 식별자(secg/secp256r1 꼴)로 적는다.
+"""Write merged CBOM items as a CycloneDX 1.7 CBOM. No verdict logic: status, threat and reason are copied as written."""
 import hashlib
 import json
 import re
 import uuid
 
-SCHEMA = "http://cyclonedx.org/schema/bom-1.6.schema.json"
+SCHEMA = "http://cyclonedx.org/schema/bom-1.7.schema.json"
+SPEC_VERSION = "1.7"
 # nistQuantumSecurityLevel: FIPS 203(ML-KEM 512·768·1024 = 범주 1·3·5), FIPS 204(ML-DSA 44·65·87 = 2·3·5), FIPS 205(SLH-DSA 128·192·256 = 1·3·5)
 MLKEM = {"512": (1, "2.16.840.1.101.3.4.4.1"), "768": (3, "2.16.840.1.101.3.4.4.2"), "1024": (5, "2.16.840.1.101.3.4.4.3")}
 MLDSA = {"44": (2, "2.16.840.1.101.3.4.3.17"), "65": (3, "2.16.840.1.101.3.4.3.18"), "87": (5, "2.16.840.1.101.3.4.3.19")}
@@ -40,7 +42,7 @@ RX = [  # (정규식, 함수(match) -> (name, algorithmProperties, oid)). alg �
     (re.compile(r"rsa[-_ :]?([0-9]{3,5})", _F), lambda m: (f"RSA-{m[1]}", {"parameterSetIdentifier": m[1]}, None)),
     (re.compile(r"rsa", _F), lambda m: ("RSA", {}, None)),
     (re.compile(r"(?:ec[-_ ]?(?:256|384|521)?[-_ ]+)?(?:secp(256|384|521)r1|prime(256)v1|p-?(256|384|521))", _F),
-     lambda m: (f"EC-{CURVES[m[1] or m[2] or m[3]]}", {"curve": CURVES[m[1] or m[2] or m[3]]}, None)),
+     lambda m: (f"EC-{CURVES[m[1] or m[2] or m[3]]}", {"ellipticCurve": "secg/" + CURVES[m[1] or m[2] or m[3]]}, None)),
     (re.compile(r"(?:aes\S*(?:gcm|ccm)\S*|chacha20[-_]?poly1305)", _F), lambda m: (m[0], {"primitive": "ae"}, None)),
     (re.compile(r"aes\S*", _F), lambda m: (m[0], {"primitive": "block-cipher"}, None)),
     (re.compile(r"(?:sha[-_]?(?:1|224|256|384|512)|sha3[-_]?\S*|md5)", _F), lambda m: (m[0], {"primitive": "hash"}, None)),
@@ -109,7 +111,7 @@ def _props(pairs):
 
 
 def build(items, meta):
-    """CycloneDX 1.6 문서(dict). items: merge_cbom 항목(note 는 이미 가린 것). meta: mode, tree, tree_sha256, tool_version,
+    """CycloneDX 1.7 문서(dict). items: merge_cbom 항목(note 는 이미 가린 것). meta: mode, tree, tree_sha256, tool_version,
     ruleset_version, ruleset_sha256, scope. 행마다 occurrence 하나(합치지 않음), 컴포넌트는 (type, name) 마다 하나."""
     comps = {}
     for it in items:
@@ -155,7 +157,7 @@ def build(items, meta):
             comp["properties"] = _props(c["props"])
         out.append(comp)
     out.sort(key=lambda x: x["bom-ref"])
-    doc = {"$schema": SCHEMA, "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+    doc = {"$schema": SCHEMA, "bomFormat": "CycloneDX", "specVersion": SPEC_VERSION, "version": 1,
            "metadata": {"tools": {"components": [{"type": "application", "name": "pqproof", "version": str(meta.get("tool_version") or "")}]},
                         "component": {"type": "application", "bom-ref": "tree", "name": str(meta.get("tree") or "tree")},
                         "properties": _props([("cdx:reproducible", "true")]

@@ -1,4 +1,4 @@
-"""CycloneDX 1.6 CBOM 내보내기(0.7.0, pqlite/cdx.py): 이름·primitive·보안 범주 대응, 결정성, 가림, 실행 산출물, 공식 스키마 검증."""
+"""CycloneDX 1.7 CBOM 내보내기(0.7.0, pqlite/cdx.py): 이름·primitive·보안 범주 대응, 결정성, 가림, 실행 산출물, 공식 스키마 검증."""
 import json
 import os
 import pathlib
@@ -15,7 +15,7 @@ from pqlite import cdx  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 from pqlite import version as ver  # noqa: E402
 
-SCHEMA_FILES = ("bom-1.6.schema.json", "spdx.schema.json", "jsf-0.82.schema.json")
+SCHEMA_FILES = ("bom-1.7.schema.json", "cryptography-defs.schema.json", "spdx.schema.json", "jsf-0.82.schema.json")
 
 
 def it(alg, use="", threat="", status="info", loc="src/a.py:1", tool="cbom-scan", reason="", note=""):
@@ -92,10 +92,26 @@ class Mapping(unittest.TestCase):
         self.assertEqual((r["primitive"], r["parameterSetIdentifier"], r["nistQuantumSecurityLevel"]), ("signature", "3072", 0))
         self.assertEqual(alg_props(comp(self.doc, "RSA"))["primitive"], "unknown")  # 서명·암호화 is ambiguous
         ec = comp(self.doc, "EC-secp256r1", "algorithm")
-        self.assertEqual((alg_props(ec)["curve"], len(ec["evidence"]["occurrences"])), ("secp256r1", 2))
+        self.assertEqual((alg_props(ec)["ellipticCurve"], len(ec["evidence"]["occurrences"])), ("secg/secp256r1", 2))
         self.assertEqual(sum(1 for p in ec["properties"] if p["name"] == "pqproof:alg_raw"), 2)
         for name in ("KCDSA", "EC-KCDSA", "ECKCDSA", "SHA256withKCDSA", "HAS160withKCDSA"):  # 규칙 묶음 9: 용도 칸이 비어도 서명으로 분류
             self.assertEqual(cdx.classify(name, "")[1], {"primitive": "signature"}, name)
+
+    def test_spec_1_7(self):
+        """1.7 의 꼴: specVersion·$schema, deprecated 된 algorithmProperties.curve 대신 ellipticCurve(cryptography-defs 식별자)."""
+        self.assertEqual((self.doc["specVersion"], self.doc["$schema"]), ("1.7", "http://cyclonedx.org/schema/bom-1.7.schema.json"))
+        aps = [c["cryptoProperties"]["algorithmProperties"] for c in self.doc["components"]
+               if "algorithmProperties" in c.get("cryptoProperties", {})]
+        self.assertFalse([a for a in aps if "curve" in a], "curve is deprecated in 1.7")
+        # 1.7.2 cryptography-defs.schema.json ellipticCurvesEnum 에 있는 이름(Schema 시험이 공식 스키마로 다시 본다)
+        for bits in ("256", "384", "521"):
+            self.assertEqual(cdx.classify(f"secp{bits}r1", "")[1].get("ellipticCurve"), f"secg/secp{bits}r1")
+        self.assertEqual(cdx.classify("prime256v1", "")[1].get("ellipticCurve"), "secg/secp256r1")
+
+    def test_readme_names_the_version_the_evidence_was_written_with(self):
+        r = json.loads((PROOF / "tests" / "golden" / "evidence" / "f4-v0.12.0-tls" / "receipt.json").read_text(encoding="utf-8"))
+        self.assertIn("as CycloneDX 1.6,", rc.render_readme(r))  # --verify redraws an old README.txt byte for byte
+        self.assertIn("as CycloneDX 1.7,", rc.render_readme(dict(r, tool_version="0.14.0")))
 
     def test_unknown_and_lists_stay_raw(self):
         self.assertEqual(alg_props(comp(self.doc, "unknown")), {"primitive": "unknown"})
@@ -178,29 +194,112 @@ def _schema_dir():
     return d if d and all(os.path.isfile(os.path.join(d, f)) for f in SCHEMA_FILES) else None
 
 
+class MiniDraft7:
+    """jsonschema 가 없는 기계에서 쓰는 draft-07 일부(표준 라이브러리만): CycloneDX 1.7 스키마가 쓰는 낱말 가운데 $ref(같은 파일·다른 파일),
+    type, enum, const, required, properties, additionalProperties, items, minItems, uniqueItems, minimum, maximum, minLength,
+    maxLength, pattern, allOf, anyOf, oneOf, not, if/then/else 를 본다. format 은 보지 않는다. CI 는 jsonschema 로 전부 본다."""
+
+    TYPES = {"object": dict, "array": list, "string": str, "boolean": bool}
+
+    def __init__(self, schemas):
+        self.files = {s["$id"].rsplit("/", 1)[-1]: s for s in schemas}
+        self.root = schemas[0]["$id"].rsplit("/", 1)[-1]
+
+    def resolve(self, ref, base):
+        name, _, pointer = ref.partition("#")
+        name = name or base
+        node = self.files[name]
+        for part in [x for x in pointer.split("/") if x]:
+            node = node[part.replace("~1", "/").replace("~0", "~")]
+        return node, name
+
+    def typed(self, x, t):
+        if t == "integer":
+            return isinstance(x, int) and not isinstance(x, bool)
+        if t == "number":
+            return isinstance(x, (int, float)) and not isinstance(x, bool)
+        if t == "null":
+            return x is None
+        return isinstance(x, self.TYPES[t]) and (t == "boolean" or not isinstance(x, bool))
+
+    def errors(self, x, sch=None, base=None, path=""):
+        sch, base = (self.files[self.root], self.root) if sch is None else (sch, base)
+        if sch is True or sch == {}:
+            return []
+        if sch is False:
+            return [f"{path}: not allowed"]
+        out = []
+        if "$ref" in sch:
+            target, where = self.resolve(sch["$ref"], base)
+            out += self.errors(x, target, where, path)
+        t = sch.get("type")
+        if t is not None and not any(self.typed(x, k) for k in ([t] if isinstance(t, str) else t)):
+            return out + [f"{path}: {x!r} is not of type {t}"]
+        if "enum" in sch and x not in sch["enum"]:
+            out.append(f"{path}: {x!r} is not one of the enum")
+        if "const" in sch and x != sch["const"]:
+            out.append(f"{path}: {x!r} is not {sch['const']!r}")
+        if isinstance(x, dict):
+            out += [f"{path}: {k!r} is required" for k in sch.get("required", []) if k not in x]
+            props = sch.get("properties", {})
+            for k, v in x.items():
+                if k in props:
+                    out += self.errors(v, props[k], base, f"{path}/{k}")
+                elif sch.get("additionalProperties") is False:
+                    out.append(f"{path}: additional property {k!r}")
+                elif isinstance(sch.get("additionalProperties"), dict):
+                    out += self.errors(v, sch["additionalProperties"], base, f"{path}/{k}")
+        if isinstance(x, list):
+            if len(x) < sch.get("minItems", 0):
+                out.append(f"{path}: fewer than {sch['minItems']} items")
+            if sch.get("uniqueItems") and len({json.dumps(v, sort_keys=True) for v in x}) != len(x):
+                out.append(f"{path}: items are not unique")
+            if isinstance(sch.get("items"), dict):
+                for i, v in enumerate(x):
+                    out += self.errors(v, sch["items"], base, f"{path}/{i}")
+        if isinstance(x, str):
+            if len(x) < sch.get("minLength", 0) or len(x) > sch.get("maxLength", len(x)):
+                out.append(f"{path}: length out of range")
+            if "pattern" in sch and not re.search(sch["pattern"], x):
+                out.append(f"{path}: {x!r} does not match {sch['pattern']!r}")
+        if isinstance(x, (int, float)) and not isinstance(x, bool):
+            if x < sch.get("minimum", x) or x > sch.get("maximum", x):
+                out.append(f"{path}: {x} out of range")
+        for s in sch.get("allOf", []):
+            out += self.errors(x, s, base, path)
+        if "anyOf" in sch and all(self.errors(x, s, base, path) for s in sch["anyOf"]):
+            out.append(f"{path}: matches none of anyOf")
+        if "oneOf" in sch and sum(not self.errors(x, s, base, path) for s in sch["oneOf"]) != 1:
+            out.append(f"{path}: does not match exactly one of oneOf")
+        if "not" in sch and not self.errors(x, sch["not"], base, path):
+            out.append(f"{path}: matches not")
+        if "if" in sch:
+            branch = sch.get("then") if not self.errors(x, sch["if"], base, path) else sch.get("else")
+            out += self.errors(x, branch, base, path) if branch is not None else []
+        return out
+
+
 class Schema(unittest.TestCase):
-    """CycloneDX 1.6.2 공식 스키마(CDX_SCHEMA_DIR 에 세 파일, CI 가 SHA-256 을 맞춰 받는다)와 jsonschema 로 검증한다. 네트워크는 쓰지 않는다."""
+    """CycloneDX 1.7.2 공식 스키마(CDX_SCHEMA_DIR 에 네 파일, CI 가 SHA-256 을 맞춰 받는다)로 검증한다. 네트워크는 쓰지 않는다.
+    jsonschema 가 있으면 그것으로, 없으면 표준 라이브러리 MiniDraft7 로 본다."""
 
     def setUp(self):
-        try:
-            from jsonschema import Draft7Validator  # noqa: F401
-            from referencing import Registry, Resource  # noqa: F401
-        except ImportError:
-            self.skipTest("jsonschema 없음(CI 는 설치한다)")
         if not _schema_dir():
-            self.skipTest("CDX_SCHEMA_DIR 에 CycloneDX 1.6 스키마 세 파일 없음(CI 는 받는다)")
+            self.skipTest("CDX_SCHEMA_DIR 에 CycloneDX 1.7 스키마 네 파일 없음(CI 는 받는다)")
 
-    def validator(self):
-        from jsonschema import Draft7Validator
-        from referencing import Registry, Resource
-        from referencing.jsonschema import DRAFT7
-        d = _schema_dir()
-        schemas = [json.loads(pathlib.Path(d, f).read_text(encoding="utf-8")) for f in SCHEMA_FILES]
-        reg = Registry().with_resources([(s["$id"], Resource.from_contents(s, default_specification=DRAFT7)) for s in schemas])
-        return Draft7Validator(schemas[0], registry=reg)
+    def schemas(self):
+        return [json.loads(pathlib.Path(_schema_dir(), f).read_text(encoding="utf-8")) for f in SCHEMA_FILES]
 
     def errors(self, doc):
-        return [f"{'/'.join(map(str, e.path))}: {e.message}" for e in self.validator().iter_errors(doc)]
+        try:
+            from jsonschema import Draft7Validator
+            from referencing import Registry, Resource
+            from referencing.jsonschema import DRAFT7
+        except ImportError:
+            return MiniDraft7(self.schemas()).errors(doc)
+        schemas = self.schemas()
+        reg = Registry().with_resources([(s["$id"], Resource.from_contents(s, default_specification=DRAFT7)) for s in schemas])
+        return [f"{'/'.join(map(str, e.path))}: {e.message}" for e in Draft7Validator(schemas[0], registry=reg).iter_errors(doc)]
 
     def test_every_kind_fits(self):
         self.assertEqual(self.errors(cdx.build(ALL_KINDS, META)), [])
@@ -214,6 +313,14 @@ class Schema(unittest.TestCase):
     def test_the_schema_is_applied(self):
         doc = cdx.build(ALL_KINDS, META)
         alg_props(comp(doc, "ML-KEM-768"))["nistQuantumSecurityLevel"] = 7
+        self.assertTrue(self.errors(doc))
+        for bad in ({"ellipticCurve": "secp256r1"}, {"primitive": "no-such-primitive"}, {"no_such_field": 1}):
+            with self.subTest(bad=bad):
+                doc = cdx.build(ALL_KINDS, META)
+                alg_props(comp(doc, "EC-secp256r1", "algorithm")).update(bad)
+                self.assertTrue(self.errors(doc))
+        doc = cdx.build(ALL_KINDS, META)
+        del doc["specVersion"]
         self.assertTrue(self.errors(doc))
 
 

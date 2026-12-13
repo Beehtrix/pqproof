@@ -19,7 +19,7 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 ## 0.7.0 (released)
 
-- The inventory is also written as a CycloneDX 1.6 CBOM (EU PQC roadmap, section 6.2), validated in CI against the official schema.
+- The inventory is also written as a CycloneDX 1.7 CBOM (1.6 before 0.14.0; EU PQC roadmap, section 6.2), validated in CI against the official schema.
 - First-run and CI fixes from a new-user review: `pqproof examples`, English reading notes in the evidence, input errors, and CI examples that keep the base tree outside the converted tree.
 
 ## 0.8.0

@@ -115,8 +115,8 @@
    "about_en": "Keep the assets found as an inventory linked to systems and services, and as a CBOM where useful (a CBOM is not required).",
    "about_ko": "찾은 암호자산은 시스템·서비스와의 관계가 보이게 인벤토리로 관리하고, 필요하면 CBOM으로 구체화한다(CBOM은 필수가 아님).",
    "status": "partial",
-   "note_en": "Each run writes a CBOM of both trees as CSV and CycloneDX 1.6 JSON, with algorithm, use, file and line, quantum threat and verdict status per row. With SYSTEMS, each row, allowlist entry and TLS target also names the information system or service it belongs to (pqproof:system in CycloneDX), and the evidence keeps the systems file and a per-system table that --verify checks against that file and the CBOM tables.",
-   "note_ko": "실행마다 두 트리의 CBOM을 CSV와 CycloneDX 1.6 JSON으로 쓴다. 행마다 알고리즘, 쓰임, 파일과 줄, 양자 위협과 판정이 있다. SYSTEMS를 주면 행·허용 목록 항목·TLS 대상마다 속한 정보시스템·서비스 이름이 붙고(CycloneDX는 pqproof:system), 증적에 시스템 파일과 시스템별 집계 표가 남는다. --verify가 그 표를 시스템 파일과 CBOM 표로 다시 맞춰 본다.",
+   "note_en": "Each run writes a CBOM of both trees as CSV and CycloneDX 1.7 JSON (1.6 before 0.14.0), with algorithm, use, file and line, quantum threat and verdict status per row. With SYSTEMS, each row, allowlist entry and TLS target also names the information system or service it belongs to (pqproof:system in CycloneDX), and the evidence keeps the systems file and a per-system table that --verify checks against that file and the CBOM tables.",
+   "note_ko": "실행마다 두 트리의 CBOM을 CSV와 CycloneDX 1.7 JSON(0.14.0 전에는 1.6)으로 쓴다. 행마다 알고리즘, 쓰임, 파일과 줄, 양자 위협과 판정이 있다. SYSTEMS를 주면 행·허용 목록 항목·TLS 대상마다 속한 정보시스템·서비스 이름이 붙고(CycloneDX는 pqproof:system), 증적에 시스템 파일과 시스템별 집계 표가 남는다. --verify가 그 표를 시스템 파일과 CBOM 표로 다시 맞춰 본다.",
    "evidence": [
     {
      "file": "scan/cbom-scan.sh",

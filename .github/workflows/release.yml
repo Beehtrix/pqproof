@@ -55,6 +55,7 @@ jobs:
           tag = sys.argv[1]
           init = re.search(r'^__version__ = "([^"]+)"', pathlib.Path("src/pqproof/__init__.py").read_text(), re.M)[1]
           assert tag == f"v{init}", f"tag {tag}, src/pqproof/__init__.py {init}"
+          assert re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", init), f"{init} is not a release X.Y.Z (a development version .devN is never published)"
           log = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
           head = re.search(rf"(?m)^## \[{re.escape(init)}\] - (.+)$", log)
           assert head, f"CHANGELOG.md has no '## [{init}] - <date>' entry"

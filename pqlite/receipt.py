@@ -1154,6 +1154,75 @@ TLS_TABLE_FROM_RECORD = {"협상 그룹(또는 오류)": lambda h: h.get("group"
                          "검증 사슬 공개키(앵커까지)": lambda h: h.get("verified_key") or ""}
 
 
+# Chrome 보안 블로그(CA_P256_URL, 2026-12-03 게시·2026-12-11 고침): "As of March 15, 2027, Chrome intends to stop trusting Certification
+# Authority (CA) keys using ECDSA P-256 (secp256r1) in certificate chains that lead to a root included in the Chrome Root Store.",
+# "Chrome will not block P-256 root or intermediate CAs in locally trusted private PKIs as a part of this change."
+# 사슬의 루트가 Chrome Root Store 에 있는지는 신뢰 방식(system·ca-file·tofu)으로 가릴 수 없다(CA 파일로 공개 루트를 고정하기도 한다).
+# 그래서 모든 대상에 표시하고 글을 조건으로 쓴다.
+# 루트와 중간을 가르지 않으므로 잎 다음의 모든 자리를 본다. 잎은 권고뿐이라 보지 않는다.
+# CA 자리는 위치로만 정한다: 서버가 사슬과 무관한 인증서를 덧붙여 보내도 tls_probe 는 받은 순서대로 적기 때문이다.
+# 판정 규칙이 아니라 사람이 볼 표시라서 규칙 묶음 밖(이 파일)에 두고, 형식 5 에 이미 있는 chain_key·verified_key 에서 다시 읽는다
+CA_P256_KEY = "ECDSA-P-256"  # tls_probe keyName(): "ECDSA-" + Go 곡선 이름
+CA_P256_URL = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
+CA_P256_SINCE = (0, 14, 0)  # receipt.html 은 옛 증적을 바이트까지 다시 맞추므로 이 판부터 쓴 증적에만 그린다
+# 접속 이름은 receipt.html 머리 칸과 pqlite/console.py 의 영어 바꿈과 같은 낱말
+HANDSHAKE_NAME = {"hybrid": ("하이브리드 전용 제시", "hybrid-only offer"), "classical": ("옛 클라이언트", "old client"),
+                  "both": ("함께 제시", "combined offer")}
+NOTE_WORD = ("참고", "note")  # 검사 상태(검토 필요)와 헷갈리지 않게 상태 배지 대신 쓰는 낱말
+
+
+def ca_p256_applies(r):
+    """이 증적에 P-256 CA 표시와 사슬 칸 대체 접속을 쓰는가. receipt.html·report.md·콘솔이 모두 이 한 곳으로 판단한다."""
+    return _tool_at_least(r, CA_P256_SINCE)
+
+
+def ca_p256(target):
+    """TLS 대상 기록(tls.targets[] 한 칸)에서 잎 다음 자리에 ECDSA P-256 키가 있는 곳: [(접속, 'chain_key' | 'verified_key', 몇째 인증서)].
+    서버가 보낸 사슬과 검증 사슬(앵커 포함) 모두 둘째 인증서부터, 세 접속을 하이브리드·옛 클라이언트·함께 제시 순으로 본다."""
+    found = []
+    for name in ("hybrid", "classical", "both"):
+        h = target.get(name)
+        if not isinstance(h, dict):
+            continue
+        for field in ("chain_key", "verified_key"):
+            for i, key in enumerate(str(h.get(field) or "").split(",")[1:], 2):
+                if key == CA_P256_KEY:
+                    found.append((name, field, i))
+    return found
+
+
+def chain_source(target):
+    """사슬 칸에 그릴 접속: (접속 이름, 그 접속 기록). 하이브리드에 사슬이 없으면 사슬이 있는 첫 접속(함께 제시, 옛 클라이언트 순).
+    하이브리드가 거부되고 옛 클라이언트에만 P-256 CA 가 있을 때 표시만 붙고 칸이 '-' 로 남지 않게 한다."""
+    for name in ("hybrid", "both", "classical"):
+        h = target.get(name)
+        if isinstance(h, dict) and (h.get("chain_sig") or h.get("chain_key") or h.get("verified_key")):
+            return name, h
+    return "hybrid", _obj(target.get("hybrid"))
+
+
+def ca_p256_note(where, en=False):
+    """ca_p256() 결과를 적는 글('' 이면 없음). 같은 자리를 본 접속끼리 묶는다. 앞의 '참고'(NOTE_WORD)는 부르는 쪽이 붙인다."""
+    if not where:
+        return ""
+    groups = {}
+    for name in ("hybrid", "classical", "both"):
+        at = tuple((f, i) for n, f, i in where if n == name)
+        if at:
+            groups.setdefault(at, []).append(HANDSHAKE_NAME[name][1 if en else 0])
+    if en:
+        parts = "; ".join(", ".join(f"{'sent chain' if f == 'chain_key' else 'verified chain'} certificate {i}" for f, i in at)
+                          + f" ({', '.join(names)})" for at, names in groups.items())
+        return (f"ECDSA P-256 key in a certificate after the leaf, where a CA would sit ({parts}). If this chain leads to a root in the "
+                f"Chrome Root Store, Chrome intends to stop trusting ECDSA P-256 CA keys in it from 2027-03-15; locally trusted private "
+                f"PKIs are not affected ({CA_P256_URL}). Not part of the verdict")
+    parts = "; ".join(", ".join(f"{'보낸 사슬' if f == 'chain_key' else '검증 사슬'} {i}번째" for f, i in at)
+                      + f"({'·'.join(names)})" for at, names in groups.items())
+    return (f"잎 다음 인증서(CA 자리로 보이는 곳)의 키가 ECDSA P-256({parts}). 이 사슬이 Chrome Root Store 의 루트로 "
+            f"이어지면 Chrome 은 2027-03-15부터 그 ECDSA P-256 CA 키를 믿지 않을 계획이다. 로컬에서 신뢰한 사설 PKI 는 해당하지 않는다"
+            f"({CA_P256_URL}). 판정에는 넣지 않는다")
+
+
 def _occ_key(cdx, loc, use):
     """CBOM 표의 (위치, 용도·종류) → pqlite/cdx.py build 가 occurrence 에 적는 (location, line). 끝의 ':숫자' 는 int 가 되어 앞자리 0 을
     잃고 빈 위치는 'unknown' 이 되므로, 서로 다른 표 위치가 한 짝이 될 수 있다."""
@@ -1681,6 +1750,11 @@ CHECK_MEANING = (
 )
 
 
+CDX_17_SINCE = (0, 14, 0)  # pqlite/cdx.py 가 CycloneDX 1.7 을 쓰는 첫 판. README.txt 도 --verify 가 바이트까지 다시 맞춘다
+DEV_MAIN_LINK_SINCE = (0, 14, 0)  # README.txt 가 개발 판(X.Y.Z.devN) 증적의 안내 주소를 main 으로 적는 첫 판
+DEV_VERSION = re.compile(r"\.dev[0-9]+$")
+
+
 def render_readme(r):
     """결과 폴더 안내(README.txt, 형식 3). 먼저 볼 파일, 다시 확인하는 법, 폴더를 넘기기 전에 볼 것. receipt.json 에서만 만든다.
     0.7.0 부터 쓴 증적은 스키마 이름(receipt-v<형식>)·안내 문서 주소를 바로잡고 검사 설명을 더한다. 그 전 판이 쓴 폴더는 --verify 가
@@ -1718,6 +1792,9 @@ def render_readme(r):
 def _readme_070(r, verify_cmd):
     ver = r.get("tool_version", "")
     tag = re.match(r"[0-9]+\.[0-9]+\.[0-9]+", str(ver))
+    # 개발 판은 태그가 아직 없어 prove.doc_url 처럼 main 을 가리킨다. 0.14.0 전 판이 쓴 증적은 --verify 가 바이트로 다시 맞추므로 예전 꼴 그대로
+    if tag and DEV_VERSION.search(str(ver)) and _tool_at_least(r, DEV_MAIN_LINK_SINCE):
+        tag = None
     base = f"https://github.com/g1mn/pqproof/blob/{'v' + tag[0] if tag else 'main'}"
     fmt = format_version(r)
     checks = {c["id"]: c["status"] for c in r.get("checks") or []}
@@ -1730,7 +1807,8 @@ def _readme_070(r, verify_cmd):
         f"  receipt.json          the verification evidence for programs (기계가 읽을 것, schema: {base}/schemas/receipt-v{fmt}.schema.json)",
         "  tables/report.md      a summary to paste into a document (문서에 붙일 표)",
         "  tables/cbom-fixed.csv every cryptographic location in the fixed tree with its status",
-        "  tables/cbom-*.cdx.json the same CBOM rows as CycloneDX 1.6, for tools that read that format",
+        f"  tables/cbom-*.cdx.json the same CBOM rows as CycloneDX {'1.7' if _tool_at_least(r, CDX_17_SINCE) else '1.6'}, "
+        "for tools that read that format",
     ]
     if r.get("systems"):  # SYSTEMS 를 준 실행만: 옛 증적의 README.txt 는 그대로 다시 그려진다
         lines.append(f"  artifacts/systems.json the SYSTEMS file ({len(r['systems']['systems'])} systems); receipt.html and "
@@ -2097,11 +2175,20 @@ def body_sections(r):
         h = h if isinstance(h, dict) else {}
         return (f"서명 {_e(h.get('chain_sig') or '-')}<br>공개키 {_e(h.get('chain_key') or '-')}"
                 f"<br><span class=\"muted\">검증 사슬 {_e(h.get('verified_key') or '-')}</span>")
+    p256 = ca_p256_applies(r)
+
+    def chain_cell(x):  # 판정 칸은 그대로 두고 사슬 칸에만 참고 글을 붙인다. 자기 산출물에만 링크하므로 출처 주소는 글로 둔다
+        if not p256:
+            return chain(x.get("hybrid"))
+        name, h = chain_source(x)
+        head = f"<span class=\"muted\">{_e(HANDSHAKE_NAME[name][0])} 접속</span><br>" if name != "hybrid" else ""
+        note = ca_p256_note(ca_p256(x))
+        return head + chain(h) + (f"<br><span class=\"muted\">{NOTE_WORD[0]}: {_e(note)}</span>" if note else "")
     tls_rows = [[f"<code>{_e(x['target'])}</code>", _e(x.get("trust")), _hs(x.get("hybrid")), _hs(x.get("classical"))]
                 + ([_hs(x.get("both"))] if both else [])
                 + [_e(_obj(x.get("hybrid")).get("cert_sig")), _e(_obj(x.get("hybrid")).get("cert_key"))]
                 + ([_e(_obj(x.get("hybrid")).get("cert_not_after"))] if expiry else [])
-                + ([chain(x.get("hybrid"))] if both else [])
+                + ([chain_cell(x)] if both else [])
                 + ([_e(sys_of.get(x["target"], ""))] if sys_of is not None else [])
                 + [_hs(x.get("openssl")), _status("pass" if x.get("ok") else "fail"), _e("; ".join(x.get("why", [])))]
                 for x in t["targets"]]

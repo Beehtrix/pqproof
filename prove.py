@@ -76,7 +76,7 @@ EXIT_TOOL_ERROR = 4  # 예상 못 한 예외(도구 오류, 교차 리뷰 X62). 
 EXIT_REVIEW = 5  # FAIL_ON_REVIEW=1 이고 판정은 통과인데 검토 필요인 검사가 있다(교차 리뷰 X30)
 OTHER_ENV = ("PYTHON", "STRICT", "SELFTEST_DIR", "KEEP", "ORDERS_EDGE", "TEST_PATHS", "SARIF_SCHEMA", "PQPROOF_HOME",
              "PQPROOF_ENTRY", "PQPROOF_PQV_LIB", "PQPROOF_PQV_BAD_LIB", "CDX_SCHEMA_DIR")  # PQPROOF_PQV_*: tests/test_pqverify.py 실측 시험의 ML-KEM 라이브러리
-DOCS = "https://github.com/g1mn/pqproof/blob/v{v}/{page}"
+DOCS = "https://github.com/g1mn/pqproof/blob/{ref}/{page}"
 
 
 def _distance(a, b):
@@ -123,7 +123,8 @@ def entry_cmd():
 
 
 def doc_url(page):
-    return DOCS.format(v=ver.tool_version(), page=page)
+    v = ver.tool_version()  # 개발 판(X.Y.Z.devN)은 태그가 없으므로 main 을 가리킨다
+    return DOCS.format(ref="main" if ".dev" in v else f"v{v}", page=page)
 
 
 def now():
@@ -535,7 +536,7 @@ def cbom_csv(items, with_system=False):
 
 
 def write_cdx(art, path, items, meta):
-    """CBOM 항목을 CycloneDX 1.6 JSON 으로도 쓴다(0.7.0, pqlite/cdx.py). 비고 칸은 cbom_csv 와 같이 redact() 를 거친다."""
+    """CBOM 항목을 CycloneDX 1.7 JSON 으로도 쓴다(0.7.0, pqlite/cdx.py). 비고 칸은 cbom_csv 와 같이 redact() 를 거친다."""
     return art.add_json(path, cdx.build([dict(i, note=redact(i["note"])[0]) for i in items], meta))
 
 
@@ -789,6 +790,7 @@ def report_md(r, fixed_items, ev):
     if r["tls"]["targets"]:
         rows = []
         hg = rules.PROFILES[p.get("profile") or rules.DEFAULT_PROFILE]["tls_group"]
+        p256 = rc.ca_p256_applies(r)
         for i, t in enumerate(r["tls"]["targets"], 1):
             h, c, o = t["hybrid"], t["classical"], t.get("openssl") or {}
             seen = f"`group: {h.get('group') or h.get('error')}` `protocol: {h.get('protocol') or ''}`"
@@ -799,8 +801,18 @@ def report_md(r, fixed_items, ev):
             seen += f"; 옛 클라이언트({tlsprobe.OFFER_CLASSICAL}) `{c.get('group') or c.get('error')}`"
             if t.get("both"):
                 seen += f"; 함께 제시 `{t['both'].get('group') or t['both'].get('error')}`"
-            if h.get("chain_sig"):
+            if p256:  # chain_source 가 고르는 조건(세 칸 가운데 하나라도)과 같게, 있는 칸만 적는다
+                src, ch = rc.chain_source(t)
+                bits = [f"{label} `{ch[k]}`" for k, label in (("chain_sig", "사슬 서명"), ("chain_key", "보낸 사슬 공개키"),
+                                                              ("verified_key", "검증 사슬 공개키")) if ch.get(k)]
+                if bits:
+                    by = "" if src == "hybrid" else f"{rc.HANDSHAKE_NAME[src][0]} 접속의 "
+                    seen += f"; {by}{' '.join(bits)}"
+            elif h.get("chain_sig"):  # 0.14.0 전 증적의 꼴 그대로
                 seen += f"; 사슬 서명 `{h['chain_sig']}` 검증 사슬 공개키 `{h.get('verified_key') or ''}`"
+            note = rc.ca_p256_note(rc.ca_p256(t)) if p256 else ""  # 판정 칸(기대·통과)은 그대로, 사람이 볼 글만
+            if note:
+                seen += f"; {rc.NOTE_WORD[0]}: {note}"
             rows.append([str(i), f"`{t['addr']}` ({t['servername']})",
                          f"{hg}(TLS 1.3), 옛 클라이언트 {'고전 그룹 허용' if p['classic'] == 'allow' else '거부'}, 함께 제시도 {hg}", seen])
         out += ["TLS 대상별 실측", "", md_table(["#", "대상", "기대", "실제 협상(출력 원문)"], rows), ""]
@@ -1349,6 +1361,11 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         lines.append(T(f"  경고  SYSTEMS {ko}", f"  warning  SYSTEMS {en}"))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
+    for tg in r["tls"]["targets"] if rc.ca_p256_applies(r) else []:  # 판정과 무관한 참고 글(Chrome 의 ECDSA P-256 CA 키 신뢰 중단 계획)
+        where = rc.ca_p256(tg)
+        if where:
+            lines.append(T(f"  {rc.NOTE_WORD[0]}  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where)}",
+                           f"  {rc.NOTE_WORD[1]}  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where, en=True)}"))
     for d in deny:
         lines.append(con.line(f"  deny  {d}", None if not E or con.en(d, keep) is None else f"  deny  {con.en(d, keep)}"))
     for x in review:
@@ -2407,12 +2424,18 @@ def selftest(base=None, keep=False):
         return d
     s10o = com_example(classic, "s10-orig")
     s10f = com_example(classic, "s10-fixed")
-    shutil.copyfile(os.path.join(pqc, "tools", "sign_manifest.py"), os.path.join(s10f, "tools", "sign_manifest.py"))
+    for f in ("sign_manifest.py", "seal_key.go"):
+        shutil.copyfile(os.path.join(pqc, "tools", f), os.path.join(s10f, "tools", f))
     r, code, _ = run(s10o, s10f, P(), os.path.join(tmp, "s10a"), cache, quiet=True)
-    ok("S10a Python 만 전환, com/example 의 Java 는 고전 그대로 → a-cbom·c-classic 실패(시험으로 빼지 않음)",
+    # 실패 원인이 com/example 의 Java 뿐인지: 막는 위치와 사유 없이 남은 줄이 모두 그 아래(예제 파일이 늘어도 다른 파일 탓으로 통과하지 않게)
+    with open(os.path.join(tmp, "s10a", "tables", "cbom-fixed.csv"), encoding="utf-8-sig", newline="") as f:
+        s10_blk = [row["위치"] for row in csv.DictReader(f) if row["판정"] == STATUS_LABEL["block"]]
+    s10_left = [x.split(" ", 1)[1] for x in ((r["java"]["fixed"].get("listed") or {}).get("left") or [])]
+    s10_out = [x for x in s10_blk + s10_left if not x.startswith("src/main/java/com/example/")]
+    ok("S10a Python·Go 만 전환, com/example 의 Java 는 고전 그대로 → a-cbom·c-classic 실패(시험으로 빼지 않음), 막는 곳은 그 Java 뿐",
        (r["verdict"], code, st_of(r)["a-cbom"], st_of(r)["c-classic"]) == ("fail", 1, "fail", "fail")
-       and r["java"]["fixed"]["tests"]["count"] == 0 and r["cbom"]["fixed"]["tests"] == 0,
-       json.dumps([st_of(r), r["java"]["fixed"]["tests"]["count"], r["cbom"]["fixed"]["tests"]], ensure_ascii=False))
+       and r["java"]["fixed"]["tests"]["count"] == 0 and r["cbom"]["fixed"]["tests"] == 0 and s10_blk and s10_left and not s10_out,
+       json.dumps([st_of(r), r["java"]["fixed"]["tests"]["count"], r["cbom"]["fixed"]["tests"], s10_out[:5]], ensure_ascii=False))
     r, code, _ = run(com_example(classic, "s10j-orig", tools=False), com_example(pqc, "s10j-fixed", tools=False), P(),
                      os.path.join(tmp, "s10b"), cache, quiet=True)
     ok("S10b com/example 에 Java 만 있는 전환본 → 통과(a-input·c-expect 가 Java 를 본다)",

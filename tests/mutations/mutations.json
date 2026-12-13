@@ -381,8 +381,8 @@
   },
   {
    "id": "m08-evidence-number",
-   "title": "evidence: a count in receipt.json changed (13 blocking positions in the original written as 12)",
-   "title_ko": "증적 숫자 변조(receipt.json 원본 막는 위치 13 → 12)",
+   "title": "evidence: a count in receipt.json changed (the original's blocking positions written as 12)",
+   "title_ko": "증적 숫자 변조(receipt.json 원본 막는 위치를 12로)",
    "kind": "evidence",
    "orig": "classic",
    "base": "pqc",
@@ -1095,6 +1095,42 @@
      "file": "tools/sign_manifest.py",
      "find": "MLKEM768PrivateKey",
      "replace": "MLKEM1024PrivateKey"
+    },
+    {
+     "op": "replace",
+     "file": "tools/seal_key.go",
+     "find": "ML-KEM-768 key pair.",
+     "replace": "ML-KEM-1024 key pair."
+    },
+    {
+     "op": "replace",
+     "file": "tools/seal_key.go",
+     "find": "DecapsulationKey768, error",
+     "replace": "DecapsulationKey1024, error"
+    },
+    {
+     "op": "replace",
+     "file": "tools/seal_key.go",
+     "find": "GenerateKey768()",
+     "replace": "GenerateKey1024()"
+    },
+    {
+     "op": "replace",
+     "file": "tools/seal_key.go",
+     "find": "ML-KEM-768 and AES",
+     "replace": "ML-KEM-1024 and AES"
+    },
+    {
+     "op": "replace",
+     "file": "tools/seal_key.go",
+     "find": "EncapsulationKey768, dataKey",
+     "replace": "EncapsulationKey1024, dataKey"
+    },
+    {
+     "op": "replace",
+     "file": "tools/seal_key.go",
+     "find": "DecapsulationKey768, sealed",
+     "replace": "DecapsulationKey1024, sealed"
     }
    ],
    "expect": {
@@ -1107,6 +1143,10 @@
     "min": {
      "java.fixed.expect.E-MLKEM1024": 1,
      "java.fixed.expect.E-MLDSA87": 1
+    },
+    "eq": {
+     "java.fixed.expect.E-MLKEM768": 0,
+     "java.fixed.expect.E-MLKEM1024": 6
     }
    },
    "sarif": {

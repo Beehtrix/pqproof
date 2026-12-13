@@ -2,15 +2,16 @@
  "schema": "pqproof-mapping 1",
  "id": "nist-ir8547",
  "published": true,
- "checked": "2026-11-21",
+ "checked": "2026-12-11",
  "applies_from": "0.4.0",
  "title_en": "PQ-Proof against NIST IR 8547 (Transition to Post-Quantum Cryptography Standards)",
  "title_ko": "NIST IR 8547(양자내성암호 표준으로의 전환)과 PQ-Proof 대응표",
  "source": {
   "title": "NIST IR 8547, Transition to Post-Quantum Cryptography Standards",
   "publisher": "National Institute of Standards and Technology",
-  "edition": "Final, October 2026",
-  "url": "https://csrc.nist.gov/pubs/ir/8547/final"
+  "edition": "Final, October 2026. Page numbers are the printed page numbers.",
+  "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+  "sha256": "3049cdfdd7c20417cf588a3d55ace6e8813982d1499502b7ef69e9593b2dc280"
  },
  "wording_en": "How PQ-Proof addresses each item. It does not say that a product meets the document, and the publisher has not reviewed or endorsed it.",
  "wording_ko": "항목마다 PQ-Proof가 어떻게 대응하는지 보인다. 제품이 이 문서를 충족한다는 뜻이 아니며, 발행처가 검토하거나 승인한 표가 아니다.",
@@ -78,10 +79,12 @@
     }
    ],
    "remaining_en": [
-    "The 2030 and 2035 dates are not encoded; a run judges whether the classical lines are gone."
+    "The 2030 and 2035 dates are not encoded; a run judges whether the classical lines are gone.",
+    "Nor are the earlier federal deadlines on the same page: high value assets and high impact systems adopt PQC for key establishment by December 31, 2030 and for digital signatures by December 31, 2031 (EO 14412, OMB M-26-15)."
    ],
    "remaining_ko": [
-    "2030·2035 날짜는 규칙에 없다. 기존 공개키 줄이 없어졌는지를 판정한다."
+    "2030·2035 날짜는 규칙에 없다. 기존 공개키 줄이 없어졌는지를 판정한다.",
+    "같은 쪽의 더 이른 연방 기한도 규칙에 없다. 고가치 자산(high value assets)과 고영향 시스템(high impact systems)은 키 수립을 2030년 12월 31일까지, 디지털 서명을 2031년 12월 31일까지 PQC로 바꾼다(EO 14412, OMB M-26-15)."
    ]
   },
   {
@@ -147,13 +150,14 @@
   {
    "id": "N5",
    "ref": {
-    "section": "4.1.2",
+    "section": "4.1.1, 4.1.2",
     "table": "3, 5",
+    "note": "footnote 2",
     "page": "16-17"
    },
    "quote": null,
-   "about_en": "Security categories: ML-KEM-512, 768 and 1024 are categories 1, 3 and 5; ML-DSA-44, 65 and 87 are 2, 3 and 5; SLH-DSA 128, 192 and 256 are 1, 3 and 5.",
-   "about_ko": "보안 등급: ML-KEM-512·768·1024는 1·3·5, ML-DSA-44·65·87은 2·3·5, SLH-DSA 128·192·256은 1·3·5.",
+   "about_en": "Security categories: ML-KEM-512, 768 and 1024 are categories 1, 3 and 5; ML-DSA-44, 65 and 87 are 2, 3 and 5 (ML-DSA-44 is reduced to category 1 if an approved RBG with less than 192 bits of security is used); SLH-DSA 128, 192 and 256 are 1, 3 and 5.",
+   "about_ko": "보안 등급: ML-KEM-512·768·1024는 1·3·5, ML-DSA-44·65·87은 2·3·5(ML-DSA-44는 보안 강도 192비트 미만의 승인된 RBG를 쓰면 등급 1로 낮아진다), SLH-DSA 128·192·256은 1·3·5.",
    "status": "covered",
    "note_en": "Below category 3 is blocked (G-WEAK-PQC, the CBOM scanner and the Java scanner: ML-KEM-512, ML-DSA-44, SLH-DSA 128). EXPECT counts category 3 and above; cnsa2 asks for category 5 only.",
    "note_ko": "보안 등급 3 미만은 막는다(G-WEAK-PQC, CBOM 스캐너, Java 스캐너: ML-KEM-512, ML-DSA-44, SLH-DSA 128). EXPECT는 등급 3 이상만 세고, cnsa2는 등급 5만 받는다.",

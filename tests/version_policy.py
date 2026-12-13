@@ -29,6 +29,10 @@ sys.path.insert(0, ROOT)
 from pqlite import version as V  # noqa: E402
 
 SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+# 다음 판을 만드는 동안의 개발 판(PEP 440 X.Y.Z.devN). 증적의 tool_version 이 다음 판 기준(CycloneDX 1.7 안내 등)을 따르게 하려고 둔다.
+# 릴리스는 .devN 을 떼고 [Unreleased] 를 날짜 붙은 절로 바꿀 때다(CONTRIBUTING.md 'Releases'). release.yml 은 __version__ 이 X.Y.Z 꼴이어야 태그를 받고,
+# check_tree 는 개발 판일 때 [X.Y.Z.devN] 절을 거부한다. 날짜 붙은 [0.14.0.dev0] 절 하나로 release.yml 의 날짜 확인을 넘어 PyPI 까지 가는 길을 막는다
+DEV = re.compile(r"^(.+)\.dev(0|[1-9][0-9]*)$")
 SECTION = re.compile(r"(?m)^## \[([^\]]+)\](?: - (.+))?$")
 IMPACT = re.compile(r"(?m)^\*\*Verdict impact \(판정 영향\): (yes|none)\b")
 SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -49,6 +53,26 @@ REBUILD_SAME = ("rebuild docs/index.html for this version (the maintainer runs t
 def semver(s):
     m = SEMVER.match(s or "")
     return tuple(int(x) for x in m.groups()) if m else None
+
+
+def release_of(version):
+    """(릴리스 판, 개발 판인가): '0.14.0.dev0' -> ('0.14.0', True), '0.13.0' -> ('0.13.0', False)."""
+    m = DEV.match(version or "")
+    return (m[1], True) if m and semver(m[1]) else (version, False)
+
+
+def last_release(version, changelog):
+    """CHANGELOG 의 날짜 붙은 절 가운데 version 의 릴리스 판보다 앞선 가장 새 판(없으면 None)."""
+    rel = semver(release_of(version)[0])
+    done = [n for n, (date, _) in changelog_sections(changelog).items() if date and semver(n) and rel and semver(n) < rel]
+    return max(done, key=semver, default=None)
+
+
+def shown_version(version, changelog):
+    """사이트·README 배지가 보일 판. 개발 판이면 last_release(없으면 version)."""
+    if not release_of(version)[1]:
+        return version
+    return last_release(version, changelog) or version
 
 
 def verdict_release_ok(v):
@@ -117,11 +141,20 @@ def check_ruleset(doc):
 def check_tree(version, changelog, ruleset_doc):
     """지금 트리의 버전·CHANGELOG·ruleset.json 이 정책에 맞는지. 어긋난 것의 목록([] 이면 맞다)."""
     bad = []
-    v = semver(version)
+    rel, dev = release_of(version)
+    v = semver(rel)
     if v is None:
-        return [f"tool version {version!r} is not X.Y.Z"]
+        return [f"tool version {version!r} is not X.Y.Z or X.Y.Z.devN"]
     sections = changelog_sections(changelog)
-    if version not in sections:
+    if dev:
+        if rel in sections:
+            bad.append(f"CHANGELOG.md already has '## [{rel}]', but the tool version is still {version}: drop .dev from __version__")
+        if "Unreleased" not in sections:
+            bad.append(f"the development version {version} needs a '## [Unreleased]' entry in CHANGELOG.md")
+        for n in sections:
+            if release_of(n)[1]:
+                bad.append(f"CHANGELOG.md has '## [{n}]': a development version gets no entry of its own, write under [Unreleased]")
+    elif version not in sections:
         bad.append(f"CHANGELOG.md has no '## [{version}]' entry")
     for name in [n for n in (version, "Unreleased") if n in sections]:
         if impact_of(sections[name][1]) is None:
@@ -136,17 +169,18 @@ def check_tree(version, changelog, ruleset_doc):
         if not isinstance(e, dict) or semver(e.get("since")) is None:
             continue
         since = semver(e["since"])
+        later = since > v or (dev and since == v)  # 개발 판에서는 그 릴리스 판의 묶음도 아직 안 낸 것
         if e.get("verdict_impact") == "yes":
             if not verdict_release_ok(since):
                 bad.append(f"ruleset {name} has verdict impact yes but first ships in {e['since']}, a PATCH release")
-            sec = e["since"] if e["since"] in sections else ("Unreleased" if since > v else None)
+            sec = e["since"] if e["since"] in sections else ("Unreleased" if later else None)
             if sec is None:
                 bad.append(f"ruleset {name}: CHANGELOG.md has no entry for {e['since']}")
             elif sec not in sections:
                 pass  # 아직 안 낸 묶음인데 [Unreleased] 가 없다: 아래에서 한 번 알린다
             elif impact_of(sections[sec][1]) != "yes":
                 bad.append(f"ruleset {name} has verdict impact yes, but CHANGELOG.md [{sec}] does not say yes")
-        if since > v and "Unreleased" not in sections:
+        if later and "Unreleased" not in sections:
             bad.append(f"ruleset {name} ships in {e['since']}, after this version {version}, but CHANGELOG.md has no [Unreleased] entry")
     return bad
 
@@ -174,7 +208,8 @@ def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, go
     버전은 올렸지만 그 버전이 앞 판과 같은 규칙 묶음으로 나갔고 지금 규칙 묶음이 아직 안 낸 것(since 가 이 버전보다 뒤)이면, 판정 이동은
     다음 릴리스 몫으로 보고 버전이 같을 때처럼 다룬다(0.1.1 을 올린 뒤 0.2.0 규칙을 고치는 동안)."""
     bad, notes = [], []
-    v, b = semver(version), semver(base_version)
+    rel, dev = release_of(version)
+    v, b = semver(rel), semver(base_version)
     if v is None or b is None:
         return [f"cannot compare versions {version!r} and {base_version!r}"], notes
     moved = golden_moves(gold_base, gold_now)
@@ -185,7 +220,7 @@ def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, go
     why = ", ".join(([f"golden cases moved: {', '.join(moved)}"] if moved else [])
                     + ([f"ruleset {cur_base} -> {cur_now} with verdict impact yes"] if rs_impact == "yes" else []))
     pending = v > b and new_rs and shipped_ruleset(ruleset_now, version) == cur_base
-    if v < b:
+    if v < b or (dev and v == b):
         bad.append(f"version {version} is older than {base_version}")
     elif v == b or pending:
         since = (ruleset_now.get("versions", {}).get(cur_now) or {}).get("since")
@@ -196,9 +231,12 @@ def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, go
     elif needs_minor and v[0] >= 1 and v[0] == b[0]:
         bad.append(f"{version} keeps MAJOR {v[0]} after {base_version}, but {why}: from 1.0 a verdict change bumps MAJOR")
     if needs_minor and changelog is not None and v >= b:
-        sec = "Unreleased" if v == b or pending else version
-        if impact_of(changelog_sections(changelog).get(sec, (None, ""))[1]) != "yes":
-            bad.append(f"{why}, but CHANGELOG.md [{sec}] does not say verdict impact yes")
+        sections = changelog_sections(changelog)
+        # 개발 판: 앞 판 뒤에 낸(태그 없는) 절이나 [Unreleased] 가운데 하나가 판정 영향 yes 면 된다
+        secs = ([n for n in sections if n == "Unreleased" or (semver(n) and b < semver(n) < v)] if dev
+                else ["Unreleased" if v == b or pending else version])
+        if not any(impact_of(sections.get(sec, (None, ""))[1]) == "yes" for sec in secs):
+            bad.append(f"{why}, but CHANGELOG.md {', '.join(f'[{sec}]' for sec in secs) or '[Unreleased]'} does not say verdict impact yes")
     return bad, notes
 
 
@@ -302,13 +340,14 @@ def site_problems(notes=None):
     """지금 트리의 docs/index.html 검사(check_site 를 지금 값으로). docs/ 가 없으면(설치본) None. notes(list)를 주면 알림을 더한다."""
     if not os.path.isfile(SITE):
         return None
-    version = V.tool_version()
+    changelog = read("CHANGELOG.md")
+    version = shown_version(V.tool_version(), changelog)
     expect, pending = site_expected(version, json.loads(read("scan/ruleset.json")))
     if pending and notes is not None:
         notes.append(pending)
     kat = None if pending else kat_counts(json.loads(read("scan/kat-kpqc.json")))
     fmt, reads = (None, None) if pending else (V.FORMAT_VERSION, V.FORMAT_READS)
-    date = (changelog_sections(read("CHANGELOG.md")).get(version) or (None, ""))[0]
+    date = (changelog_sections(changelog).get(version) or (None, ""))[0]
     with open(SITE, encoding="utf-8") as f:
         text = f.read()
     return check_site(version, expect, fmt, reads, site_info(text=text), kat, release_date=(date or "").strip(), visible=site_visible(text))
@@ -375,7 +414,7 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print(f"version policy: cannot read {e}", file=sys.stderr)
         return 2
-    bad = check_tree(version, changelog, raw_rules) + readme_problems(version)
+    bad = check_tree(version, changelog, raw_rules) + readme_problems(shown_version(version, changelog))
     notes = list(site_notes)
     if a.base:
         try:

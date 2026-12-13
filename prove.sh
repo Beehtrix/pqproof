@@ -48,7 +48,7 @@
 #   PROBE_BIN_DIR=<폴더>   tls_probe 바이너리 폴더. 기본 bin/(build-probe.sh가 만든다)
 #   FAIL_ON_REVIEW=1       판정이 통과여도 검토 필요인 검사가 있으면 종료 코드 5(판정은 그대로). CI 에서 사람이 보게 할 때
 #   REQUIRE_RESOLVED=1     열지 못한 키 자료(암호화된 PKCS#8·못 연 키스토어)와 알고리즘을 못 읽은 공개키 API 가 남으면 a-cbom 실패
-#   EXPECT_FROM=names | api   c-expect 를 이름 줄(기본)로 셀지, PQC API 호출 위치(JCA·Node·Go)로 셀지. api 면 상수만 남긴 판이 실패한다
+#   EXPECT_FROM=names | api   c-expect 를 이름 줄(기본)로 셀지, PQC API 호출 위치(JCA·Node, Go 는 크기가 없어 못 셈)로 셀지. api 면 상수만 남긴 판이 실패한다
 #   REVIEW_MAX_AGE_DAYS=N  허용 목록의 reviewed_at 이 N일보다 오래되면 사람 확인 전으로 센다
 #   MAX_FILE_MIB=N         scan.py·약화·허용 검사가 읽는 파일 크기 한도(기본 1). 넘은 코드·설정 파일은 a-input 검토 필요로 적는다
 #   PQ_VERIFY=<pq-verify>  --impl judge --pq-verify 가 부를 pq-verify 실행 파일. 비우면 PATH 의 pq-verify. 없으면 i-nist 는 미판정

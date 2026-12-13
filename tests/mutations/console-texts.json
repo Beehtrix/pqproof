@@ -32,7 +32,7 @@
  {
   "case": "c01-examples-classic-to-pqc",
   "where": "checks[c-expect].actual",
-  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 2 + E-MLDSA87 0 + E-SLHDSA 0 = 2",
+  "text": "E-MLKEM768 6 + E-MLKEM1024 0 = 6 · E-MLDSA65 2 + E-MLDSA87 0 + E-SLHDSA 0 = 2",
   "values": []
  },
  {
@@ -470,7 +470,7 @@
  {
   "case": "m20-x25-node-sign-null",
   "where": "checks[c-expect].actual",
-  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 3 + E-MLDSA87 0 + E-SLHDSA 0 = 3",
+  "text": "E-MLKEM768 6 + E-MLKEM1024 0 = 6 · E-MLDSA65 3 + E-MLDSA87 0 + E-SLHDSA 0 = 3",
   "values": []
  },
  {
@@ -524,7 +524,7 @@
  {
   "case": "m25-x11-level5",
   "where": "checks[c-expect].actual",
-  "text": "E-MLKEM768 0 + E-MLKEM1024 2 = 2 · E-MLDSA65 0 + E-MLDSA87 2 + E-SLHDSA 0 = 2",
+  "text": "E-MLKEM768 0 + E-MLKEM1024 6 = 6 · E-MLDSA65 0 + E-MLDSA87 2 + E-SLHDSA 0 = 2",
   "values": []
  },
  {
@@ -596,7 +596,7 @@
  {
   "case": "m30-slhdsa-192",
   "where": "checks[c-expect].actual",
-  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 0 + E-MLDSA87 0 + E-SLHDSA 2 = 2",
+  "text": "E-MLKEM768 6 + E-MLKEM1024 0 = 6 · E-MLDSA65 0 + E-MLDSA87 0 + E-SLHDSA 2 = 2",
   "values": []
  },
  {
@@ -608,7 +608,7 @@
  {
   "case": "m30b-slhdsa-128",
   "where": "checks[c-expect].actual",
-  "text": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 0 + E-MLDSA87 0 + E-SLHDSA 0 = 0",
+  "text": "E-MLKEM768 6 + E-MLKEM1024 0 = 6 · E-MLDSA65 0 + E-MLDSA87 0 + E-SLHDSA 0 = 0",
   "values": []
  },
  {

@@ -41,7 +41,7 @@ class SingleVersion(unittest.TestCase):
         init = init_path.read_text(encoding="utf-8")
         want = re.search(r'^__version__\s*=\s*"([^"]+)"', init, re.M)[1]
         self.assertEqual(V.tool_version(), want)
-        self.assertRegex(want, r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        self.assertRegex(want, r"^[0-9]+\.[0-9]+\.[0-9]+(\.dev[0-9]+)?$")  # 릴리스 X.Y.Z 또는 다음 판 개발 판 X.Y.Z.devN
         if src.is_file():
             py = (PROOF / "pyproject.toml").read_text(encoding="utf-8")
             self.assertIn('dynamic = ["version"]', py)
@@ -65,11 +65,13 @@ class SingleVersion(unittest.TestCase):
         ev = PROOF / "tests" / "golden" / "evidence" / "f2-v0.1.0"
         tmp = tempfile.mkdtemp(prefix="pqproof-sarifver-")
         try:
-            for init, want in ((None, V.tool_version()), ('__version__ = "9.8.7"\n', "9.8.7")):
+            for init, want, sem in ((None, V.tool_version(), V.tool_version().replace(".dev", "-dev.")),
+                                    ('__version__ = "9.8.7"\n', "9.8.7", "9.8.7"),
+                                    ('__version__ = "9.8.7.dev2"\n', "9.8.7.dev2", "9.8.7-dev.2")):  # semanticVersion 은 SemVer 꼴
                 with self.subTest(want=want):
                     script = sarif
                     if init:
-                        d = pathlib.Path(tmp, "copy")
+                        d = pathlib.Path(tmp, "copy-" + want)
                         d.mkdir()
                         shutil.copy(sarif, d / "sarif.py")
                         (d / "__init__.py").write_text(init, encoding="utf-8")
@@ -79,13 +81,14 @@ class SingleVersion(unittest.TestCase):
                                          capture_output=True, text=True)
                     self.assertEqual(run.returncode, 0, run.stderr)
                     driver = json.loads(out.read_text(encoding="utf-8"))["runs"][0]["tool"]["driver"]
-                    self.assertEqual((driver["version"], driver["semanticVersion"]), (want, want))
+                    self.assertEqual((driver["version"], driver["semanticVersion"]), (want, sem))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
 
     def test_changelog_has_this_version(self):
         log = (PROOF / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertRegex(log, rf"(?m)^## \[{re.escape(V.tool_version())}\]")
+        rel, dev = VP.release_of(V.tool_version())
+        self.assertRegex(log, r"(?m)^## \[Unreleased\]" if dev else rf"(?m)^## \[{re.escape(rel)}\]")
         current, _ = V.ruleset_history()
         self.assertIn(f"ruleset {current}", log)
 
@@ -416,6 +419,40 @@ class VersionPolicy(unittest.TestCase):
                                        ruleset_with(since="0.2.0", verdict_impact="yes")), [])
         self.assertEqual(VP.check_tree("1.0.0", changelog(("1.0.0", "yes")), ruleset_with(since="1.0.0", verdict_impact="yes")), [])
 
+    def test_development_versions(self):
+        # 다음 판 개발 판(X.Y.Z.devN): [Unreleased] 가 있어야 하고, 그 판의 날짜 붙은 절이 생기면 .dev 를 떼야 한다
+        log = changelog(("Unreleased", "none"), ("0.1.0", "yes"))
+        one = ruleset_with(since="0.1.0")  # 0.1.0 이 낸 묶음
+        self.assertEqual(VP.release_of("0.2.0.dev0"), ("0.2.0", True))
+        self.assertEqual(VP.release_of("0.2.0"), ("0.2.0", False))
+        self.assertEqual(VP.check_tree("0.2.0.dev0", log, one), [])
+        self.assertIn("needs a '## [Unreleased]'", "\n".join(VP.check_tree("0.2.0.dev0", changelog(("0.1.0", "yes")), one)))
+        self.assertIn("drop .dev", "\n".join(VP.check_tree("0.2.0.dev0", changelog(("Unreleased", "none"), ("0.2.0", "none")), one)))
+        self.assertIn("is not X.Y.Z", "\n".join(VP.check_tree("0.2.0dev0", log, one)))
+        # [X.Y.Z.devN] 절은 날짜가 있든 없든 거부한다: 날짜 붙은 절이면 release.yml 날짜 확인을 넘어 개발 판이 PyPI 로 나간다
+        dev_log = changelog(("Unreleased", "none"), ("0.2.0.dev0", "none"), ("0.1.0", "yes"))
+        for text in (dev_log, dev_log.replace("## [0.2.0.dev0] - 2026-12-01", "## [0.2.0.dev0]")):
+            self.assertIn("has '## [0.2.0.dev0]'", "\n".join(VP.check_tree("0.2.0.dev0", text, one)))
+        # 그 릴리스 판의 묶음은 아직 안 낸 것: [Unreleased] 가 yes 여야 한다
+        self.assertIn("[Unreleased] does not say yes",
+                      "\n".join(VP.check_tree("0.2.0.dev0", log, ruleset_with(since="0.2.0", verdict_impact="yes"))))
+        self.assertEqual(VP.check_tree("0.2.0.dev0", changelog(("Unreleased", "yes"), ("0.1.0", "yes")),
+                                       ruleset_with(since="0.2.0", verdict_impact="yes")), [])
+        # 사이트와 README 배지는 마지막 릴리스를 보인다
+        self.assertEqual(VP.shown_version("0.2.0.dev0", log), "0.1.0")
+        self.assertEqual(VP.shown_version("0.1.0", log), "0.1.0")
+        gold = json.loads((PROOF / "tests" / "golden" / "verdicts.json").read_text(encoding="utf-8"))["runs"]
+        moved = copy.deepcopy(gold)
+        moved["m01-trust-all"]["verdict"] = "pass"
+        base = VP.ruleset_doc(json.dumps(V010))
+        self.assertIn("older than 0.1.0", "\n".join(VP.check_release("0.1.0.dev0", "0.1.0", base, base, gold, gold, log)[0]))
+        self.assertIn("PATCH release after 0.1.0", "\n".join(VP.check_release("0.1.1.dev0", "0.1.0", base, base, moved, gold, log)[0]))
+        self.assertIn("[Unreleased] does not say verdict impact yes",
+                      "\n".join(VP.check_release("0.2.0.dev0", "0.1.0", base, base, moved, gold, log)[0]))
+        # 앞 판 뒤에 태그 없이 낸 절(0.1.5)이 yes 면 된다
+        between = changelog(("Unreleased", "none"), ("0.1.5", "yes"), ("0.1.0", "yes"))
+        self.assertEqual(VP.check_release("0.2.0.dev0", "0.1.0", base, base, moved, gold, between)[0], [])
+
     def test_release_comparison(self):
         gold = json.loads((PROOF / "tests" / "golden" / "verdicts.json").read_text(encoding="utf-8"))["runs"]
         moved = copy.deepcopy(gold)
@@ -492,6 +529,25 @@ class VersionPolicy(unittest.TestCase):
         # 사이트만 바뀐 push 는 ci.yml 이 돌지 않으므로(paths-ignore docs/**) Pages 배포 앞에서 사이트 판을 따로 본다
         self.assertIn("python3 -I tests/version_policy.py --site-only", (wf / "pages.yml").read_text(encoding="utf-8"))
 
+    def test_release_refuses_a_development_version(self):
+        # release.yml 의 태그 확인 스크립트를 그대로 꺼내 돌린다: 날짜 붙은 [X.Y.Z.devN] 절이 있어도 .devN 판은 태그로 못 나간다
+        wf = PROOF / ".github" / "workflows" / "release.yml"
+        if not wf.is_file():
+            self.assertEqual(PROOF.name, "_tool")
+            return
+        m = re.search(r"python3 - \"\$TAG\" <<'EOF'\n(.*?)\n\s*EOF\n", wf.read_text(encoding="utf-8"), re.S)
+        self.assertIsNotNone(m, "release.yml 의 태그 확인 스크립트를 찾지 못했다")
+        script = "\n".join(line.strip() for line in m[1].splitlines())
+        for version, ok in (("0.2.0", True), ("0.2.0.dev0", False)):
+            with self.subTest(version), tempfile.TemporaryDirectory() as d:
+                pathlib.Path(d, "src", "pqproof").mkdir(parents=True)
+                pathlib.Path(d, "src", "pqproof", "__init__.py").write_text(f'__version__ = "{version}"\n', encoding="utf-8")
+                pathlib.Path(d, "CHANGELOG.md").write_text(changelog(("Unreleased", "none"), (version, "none"), ("0.1.0", "yes")), encoding="utf-8")
+                run = subprocess.run([sys.executable, "-I", "-c", script, f"v{version}"], cwd=d, capture_output=True, text=True)
+                self.assertEqual(run.returncode == 0, ok, run.stderr)
+                if not ok:
+                    self.assertIn("is not a release X.Y.Z", run.stderr)
+
 
 def site_html(info):
     return ('<html><body><p>site</p><script type="application/json" id="data-build">' + json.dumps(info)
@@ -500,7 +556,7 @@ def site_html(info):
 
 class ReadmeBadge(unittest.TestCase):
     def test_the_pypi_badge_names_this_version(self):
-        version = VP.V.tool_version()
+        version = VP.shown_version(VP.V.tool_version(), (PROOF / "CHANGELOG.md").read_text(encoding="utf-8"))
         self.assertEqual(VP.readme_problems(version), [])
         bad = VP.readme_problems("9.9.9")
         self.assertEqual(len(bad), 2, bad)
@@ -513,7 +569,7 @@ class SiteCheck(unittest.TestCase):
 
     def setUp(self):
         self.kat = VP.kat_counts(json.loads((PROOF / "scan" / "kat-kpqc.json").read_text(encoding="utf-8")))
-        self.ver = V.tool_version()
+        self.ver = VP.shown_version(V.tool_version(), (PROOF / "CHANGELOG.md").read_text(encoding="utf-8"))  # 개발 판이면 마지막 릴리스
         self.rs = VP.shipped_ruleset(RULESET, self.ver) or RULESET["current"]  # 사이트가 보일 묶음: 이 판이 낸 것
         self.good = {"schema": "pqproof-site-build 1", "tool_version": self.ver, "release_date": "2026-11-20", "ruleset": str(self.rs),
                      "format_version": V.FORMAT_VERSION, "format_reads": list(V.FORMAT_READS), "tests_version": self.ver,
