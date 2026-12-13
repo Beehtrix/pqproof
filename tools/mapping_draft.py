@@ -1,11 +1,4 @@
-# mapping_draft.py: 새 기준 문서(예: KISA PQC 전환 가이드)가 나왔을 때 mappings/<id>.json 초안을 빨리 만드는 개발용 도구(표준 라이브러리만).
-#   python3 -I tools/mapping_draft.py extract guide.pdf > guide.txt
-#       pdftotext -layout 으로 글을 꺼내 쪽마다 '=== page N ===' 줄을 붙인다(인용과 쪽 번호를 고를 때 본다).
-#   python3 -I tools/mapping_draft.py draft items.tsv --into mappings/kisa-pqc-guide.json > draft.json
-#       사람이 고른 항목 목록(TSV: id, page, section, quote, about_ko, about_en)으로 항목 초안을 만든다. 상태는 "todo",
-#       대응 글·근거는 비워 두고, 주제가 같은 기존 대응표 항목(상태·근거)을 "_suggest" 에 붙인다.
-# 초안은 일부러 tests/test_mappings.py 를 통과하지 못한다("todo" 상태, "_suggest" 칸). 사람이 항목마다 상태·대응 글·근거·남은 것을
-# 정하고 "_suggest" 를 지운 뒤 mappings/ 에 넣는다. 문서 내용을 추측해 채우지 않는다(mappings/README.md).
+# Drafts fail tests/test_mappings.py on purpose (status todo, the _suggest field). A person sets each item, removes _suggest, and only then adds the file to mappings/. Never fill items by guessing what the document says (mappings/README.md).
 """Draft a mappings/<id>.json file from a published document: extract its text, then turn chosen items into reviewable stubs."""
 import argparse
 import csv
@@ -19,8 +12,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TSV_COLUMNS = ["id", "page", "section", "quote", "about_ko", "about_en"]
 
-# 주제 → 그 주제를 가리키는 말(영어·한국어). 새 항목과 기존 항목이 같은 주제에 걸리면 기존 항목의 상태·근거를 제안한다.
-# ponytail: 낱말 맞추기다. 제안일 뿐이고 판단은 사람이 한다.
+# ponytail: plain word matching; it only suggests, a person decides.
 TOPICS = {
     "inventory": r"inventor|discover|CBOM|자산|목록|현황|인벤토리",
     "algorithms": r"ML-KEM|ML-DSA|SLH-DSA|KpqC|SMAUG|NTRU|HAETAE|AIMer|algorithm|알고리즘",

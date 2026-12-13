@@ -1,6 +1,5 @@
-# OpenSSF Scorecard: 저장소의 공급망 보안 점수. 결과는 code scanning(SARIF)과 scorecard.dev(publish_results, README 배지)로 간다.
-# Scorecard 규칙: 워크플로 수준 쓰기 권한 없음, id-token·security-events 쓰기는 이 작업에만, 단계는 허용된 액션만(checkout·scorecard·upload-sarif).
-# 액션은 커밋 해시로 고정한다(나온 지 2주 넘은 판). Dependabot 이 새 판을 제안한다.
+# Scorecard publish_results rules: no workflow-level write permission, id-token and security-events write
+# only on this job, and only allowed actions (checkout, scorecard, upload-sarif).
 name: Scorecard
 
 on:
@@ -8,7 +7,7 @@ on:
     branches: [main]
   schedule:
     - cron: "17 3 * * 1"
-  # GitHub 예약 실행은 건너뛰어질 수 있어, 저장소 설정만 바꾼 뒤에도 손으로 다시 잴 수 있게 둔다
+  # GitHub can skip scheduled runs, and a settings-only change needs a re-run, so manual runs stay possible.
   workflow_dispatch:
 
 permissions: {}

@@ -1,32 +1,22 @@
-# console.py: 판정 명령이 터미널에 찍는 글의 언어(--lang en|ko, PQPROOF_LANG). 기본은 한국어이고 영어는 명시했을 때만 쓴다.
-# 언어는 화면 출력만 바꾼다. 결과 폴더의 파일은 언어와 상관없이 같은 바이트여야 해서(언어를 receipt.json 에 적으면 receipt_id 가 갈린다)
-# 이 모듈은 증적을 만드는 코드가 부르지 않는다. 규칙 묶음(pqlite/version.py RULESET_FILES)에도 넣지 않는다: 판정에 영향이 없다.
-# 검사 행의 actual 글은 증적에 한국어로 남는다(pqlite/rules.py 는 규칙 묶음 해시에 들어 손대면 묶음이 바뀐다). 영어는 찍을 때
-# 정해진 문구 표(RULES)로 만든다. 표로 다 옮기지 못하면 그 줄 전체를 원래 한국어로 찍는다: 한 줄에 도구 문구의 두 말이 섞이지 않게.
-# 사용자 값(트리 안 경로, 허용 목록 where, 입력 폴더 경로 등)에 든 한글은 도구 문구가 아니라서 옮기지 않는다. 두 길로 가린다.
-# (1) 증적에서 아는 경로 값(keep)은 번역 전에 자리표로 바꾼다. 자유 글 칸(why·what·reviewed_by 등)은 넣지 않는다: 화면 줄에 나오지
-#     않고, '확인'·'검토 필요' 같은 짧은 값이 같은 글자의 도구 문구를 가려 영어 줄에 한국어가 섞인다. 도구 낱말로만 된 값도 같은 까닭으로 뺀다.
-# (2) 문구 표의 규칙이 도구가 사용자 값을 끼워 넣는 자리를 무리(group)로 받으면(규칙의 셋째 칸) 그 무리를 자리표로 바꾼다.
-# 번역 뒤 한글이 남았는지는 자리표를 뺀 글에서만 본다. 그래서 사용자 값을 도구 문구로 잘못 옮기지 않고, 표에 없는 도구 문구는 한글로
-# 남아 그 줄이 한국어로 돌아간다. (1)의 값이 그 자리에서 도구 문구로도 읽히면 둘을 가를 수 없어 그 줄도 한국어로 둔다(en).
-# 다른 pqlite 모듈을 가져오지 않는다: 변이 시험 실행기(tests/mutations/run_mutations.py)가 이 파일만 읽어 증적의 글을 옮겨 본다.
+# Language changes screen output only. Result files must be the same bytes in every language (a language field in receipt.json would change receipt_id), so evidence code never calls this module and it is not in RULESET_FILES.
+# Check row text stays Korean in the evidence (pqlite/rules.py is in the rule set hash). English is made at print time from RULES; a line that cannot be fully translated is printed whole in Korean, so no line mixes the two.
+# Hangul in user values is never translated: known path values are masked first and leftover Hangul is checked outside the masks. Free text fields (why, what, reviewed_by) are not masked: a short value would hide the tool phrase with the same letters.
+# Imports no other pqlite module: tests/mutations/run_mutations.py loads this file alone.
 """Console language for PQ-Proof judging commands: Korean by default, English with --lang en or PQPROOF_LANG=en."""
 import re
 
 LANGS = ("ko", "en")
 DEFAULT = "ko"
 ENV = "PQPROOF_LANG"
-HANGUL = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]")  # src/pqproof/sarif.py HANGUL 과 같은 범위
-# pqlite/receipt.py 의 STATUS_KO·STATUS_EN 에 콘솔 요약이 쓰는 check 를 더한 것
+HANGUL = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]")
 STATUS_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정", "na": "해당 없음", "review": "검토 필요", "check": "확인"}
 STATUS_EN = {"pass": "pass", "fail": "fail", "na": "not applicable", "review": "needs review", "undecided": "undecided", "check": "check"}
 KO_TO_EN = {STATUS_KO[k]: STATUS_EN[k] for k in STATUS_KO}
-# 이름에 넣으면 안 되는 글자. pqlite/allowlist.py CONTROL 의 사본이다(이 모듈은 다른 pqlite 모듈을 가져오지 않는다)
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
-# 도구가 사용자 값을 잘라 적는 길이(허용 목록 where 는 48·60·80자, 링크 대상 60·200자 등). 잘린 값도 사용자 값으로 알아본다
+# Lengths at which the tool truncates user values, so a cut value is still masked as a user value.
 CUTS = (40, 48, 60, 80, 120, 160, 200)
 MAX_TEXT = 8000
-OPEN, CLOSE = "\ue000", "\ue001"  # 자리표 테두리(유니코드 사용자 정의 영역 글자). 파일 이름에 들어 있을 수 있어 en() 은 이 글자가 든 글을 옮기지 않는다
+OPEN, CLOSE = "\ue000", "\ue001"
 
 
 class LangError(ValueError):
@@ -69,8 +59,6 @@ def status(st, lang):
     return STATUS_EN.get(st, st) if lang == "en" else STATUS_KO.get(st, st)
 
 
-# ---------------------------------------------------------------------------------------------
-# 사용자 값
 def keep_values(values):
     """한글이 든 사용자 값과 도구가 잘라 적는 앞부분 → 긴 것부터 정렬한 목록(자리표로 바꿀 순서). 두 글자 미만은 뺀다
     (한 글자짜리 경로 조각이 도구 낱말 '외' 같은 것을 가리지 않게). 도구 낱말로만 된 값('확인', '원본 13')도 뺀다: 같은 글자의 도구
@@ -102,7 +90,7 @@ def _strings(obj, *keys):
 LOC_HEAD = re.compile(r"^(.*?):[0-9]+(?:[- ].*)?$")
 LOC_TAIL = re.compile(r":[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$")
 SKIPPED = re.compile(r"^(?:링크 (?P<link>.*?) -> (?P<target>.*?)(?: · (?:트리 밖|건너뛴 폴더))?(?: · zip 에서 풀지 않음)?"
-                     r"|(?P<dir>.*)/ 파일 [0-9,]+ · 코드 [0-9,]+|(?P<big>.*) \([0-9,]+바이트\))$")  # prove.prepare_input 이 적는 꼴
+                     r"|(?P<dir>.*)/ 파일 [0-9,]+ · 코드 [0-9,]+|(?P<big>.*) \([0-9,]+바이트\))$")
 
 
 def receipt_values(r):
@@ -150,11 +138,7 @@ def receipt_values(r):
     return vals
 
 
-# ---------------------------------------------------------------------------------------------
-# 문구 표: 도구가 actual·경고·메모에 쓰는 한국어 문구 → 영어. 위에서부터 차례로 바꾼다(긴 문구가 짧은 문구보다 먼저).
-# 숫자·경로 같은 값은 무리(group)로 받아 그대로 옮긴다. 셋째 칸은 사용자 값이 들어가는 무리 번호다(그 무리의 한글은 옮기지 않는다).
-# 무리 번호를 줄 때는 앞뒤를 도구가 쓰는 고정 글로 막는다: 무리가 도구 문구까지 삼키면 그 문구가 옮겨지지 않은 채 가려진다.
-# 영어 낱말은 src/pqproof/sarif.py 와 guide/outputs.md 를 따른다.
+# Rules apply top to bottom: put a longer phrase before a shorter one. The optional third field lists the groups that hold user values (their Hangul is not translated). Bound such a group with fixed tool text on both sides, or it swallows tool text that then stays untranslated. English wording follows src/pqproof/sarif.py and guide/outputs.md.
 N = r"(-?[0-9][0-9,]*)"
 NN = r"(-?[0-9][0-9,]*|None)"
 
@@ -172,8 +156,7 @@ def _days(m):
     return f": expires {'today' if m[1] == '0' else 'in ' + _pl(m[1], 'day')} ({m[2]})"
 
 
-_RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수가 줄마다 달라 원소 타입을 묶지 않는다
-    # a-input
+_RULE_TABLE: list[tuple] = [
     (r"단일 트리 점검: 공통 파일·원본 근거·사라진 파일은 보지 않음",
      "one-tree check: common files, evidence in the original and vanished files are not looked at"),
     (r"단일 트리 점검: 바뀐 파일이 없어 보지 않음", "one-tree check: there are no changed files to look at"),
@@ -207,7 +190,6 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"원본 막는 위치 " + N + r"(?= · |$)", r"original blocking locations \1"),
     (r"원본 공개키 code " + N, r"original public-key code \1"),
     (r"TLS 실측 대상 " + N, r"TLS targets measured \1"),
-    # a-cbom
     (r"남은 고전 키 교환 " + N + r"곳\(원본 " + N + r"\)", r"classical key exchange left \1 (original \2)"),
     (r"막는 위치 " + N + r"곳\(원본 " + N + r"\)", r"blocking locations \1 (original \2)"),
     (r"주석·테스트 " + N + r"\(시험 " + N + r"\)", r"comment or test \1 (tests \2)"),
@@ -220,9 +202,7 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"112비트 미만 고전 키 " + N + r"곳\(허용 안 함\)", r"classical keys under 112 bits \1 (never allowed)"),
     (r"PQ/PQ 하이브리드 " + N + "곳", r"PQ/PQ hybrids \1"),
     (r"cbom-scan 실패", "cbom-scan failed"),
-    # b-weakening
     (r"본 파일 " + N, r"files read \1"),
-    # b-tls
     (r"원본 TLS 서버 신호 " + N + r"곳\((.*?)\)이 고친 판에서 0: TLS를 걷어 냈는지 사람이 확인\(TLS 제거는 약화다\. 일부러 앞단으로 "
      r"옮겼으면 그 앞단 주소를 TLS_TARGETS로\)",
      r"TLS server signals in the original \1 (\2), 0 in the converted tree: check by hand whether TLS was taken out (removing TLS "
@@ -286,12 +266,11 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"tls_probe 릴리스 빌드 아님\(직접 빌드했거나 바뀐 바이너리, 사람이 확인\)",
      "tls_probe not a release build (built locally or a changed binary, needs a manual check)"),
     (r"tls_probe 릴리스 해시 목록 없음\(소스에서 실행\)", "tls_probe without a release hash list (run from source)"),
-    # c-classic
     (r"범위 밖 · 참고로 공개키 code " + NN + r"\(원본 " + NN + r"\)", r"out of scope · for reference, public-key code \1 (original \2)"),
     (r"residue를 못 돌림", "residue did not run"),
     (r"공개키 code " + NN + r"\(원본 " + NN + r"\)", r"public-key code \1 (original \2)"),
     (r"보안레벨 3 미만 " + N, r"PQC below NIST level 3: \1"),
-    (r"범주 3 미만 " + N, r"PQC below NIST level 3: \1"),  # 옛 증적(tests/golden/evidence/f1-public-a)의 말
+    (r"범주 3 미만 " + N, r"PQC below NIST level 3: \1"),  # wording in old evidence (tests/golden/evidence/f1-public-a)
     (r"레거시 쓰기 " + N, r"legacy writes \1"),
     (r"residue code " + N + r"에서 허용 목록 " + N + r"·하이브리드 " + N + r"·검토 필요 " + N + r"줄 뺌",
      r"residue code \1 minus allowlist \2, hybrid \3 and needs review \4 lines"),
@@ -301,10 +280,8 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"복합 서명 " + N + r"줄 검토 필요\(줄 수에는 안 넣음\): ", r"composite signature lines that need review \1 (not in the line count): "),
     (r": 남은 LEFT ", ": LEFT "),
     (r"시험 경로 코드 " + N + r"줄\(판정에 안 넣고 따로 셈: ", r"test path code lines \1 (counted separately, not judged: "),
-    # c-expect
     (r"API (\S+) " + N + "곳", lambda m: f"API {m[1]} at {_pl(m[2], 'location')}"),
     (r" → b-tls (통과|실패|미판정|해당 없음|검토 필요|확인)", lambda m: " → b-tls " + KO_TO_EN[m[1]]),
-    # r-allow
     (r"줄을 허용한 항목 0", "entries that allow a line 0"),
     (r"허용 목록 없음", "no allowlist"),
     (r"허용 항목 " + N + r"건 중 사람 확인 전 " + N + r"건: ", r"allowed entries \1, without human review \2: "),
@@ -319,7 +296,6 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"만료된 항목 " + N + "건: ", r"expired entries \1: "),
     (r"이름 규칙\(legacy\)으로만 허용한 곳 " + N + r"곳\(허용 목록 항목·사람 확인 없음\): ",
      lambda m: f"{_pl(m[1], 'location')} allowed by the name rule (legacy) alone (no allowlist entry, no human review): "),
-    # 허용 목록 경고(pqlite/allowlist.py, rules.judge 의 예외 칸 경고)
     (r"^허용 목록 파일 없음: (.+)$", r"allowlist file not found: \1", (1,)),
     (r"^허용 목록을 못 읽음\((\w+)\): (.*)$", r"the allowlist cannot be read (\1): \2", (2,)),
     (r"허용 목록이 배열이 아님\(항목 배열 또는 (\{\"unconverted\": \[\.\.\.\]\})\)", r"the allowlist is not an array (a list of entries or \1)"),
@@ -386,7 +362,6 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"^(#[0-9]+) kind exception 인데 (.*?) 칸이 없다\(남겨 둔 곳의 잔여 위험·보완통제·교체 계획, guide/allowlist\.md\)$",
      r"\1 kind exception without the \2 fields (residual risk, compensating control and replacement plan of what stays, "
      r"guide/allowlist.md)"),
-    # 실행 데이터 제외 메모(prove.run, pqlite/allowlist.py from_recon)
     (r"^recon\.json을 못 읽음\((\w+)\): (.+)$", r"recon.json cannot be read (\1): \2", (2,)),
     (r"^EXCLUDE (.*): 앱 폴더 밖이거나 앱 루트를 몰라 뺄 것 없음\(상대 글롭으로 준다\)$",
      r"EXCLUDE \1: outside the app folder, or the app root is unknown, so nothing is excluded (give a relative glob)", (1,)),
@@ -397,9 +372,8 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"^(.*): 앱 폴더\(모름\) 밖이라 뺄 것 없음$", r"\1: outside the app folder (unknown), nothing to exclude", (1,)),
     (r"^(.*): 앱 폴더\((.*)\) 밖이라 뺄 것 없음$", r"\1: outside the app folder (\2), nothing to exclude", (1, 2)),
     (r"^(.*): 앱 폴더 자체라 빼지 않음$", r"\1: the app folder itself, not excluded", (1,)),
-    (r"^(.+) → ([^→]+/\*\*)$", r"\1 → \2", (1, 2)),  # allowlist.from_recon 의 '데이터 폴더 → 상대 글롭'
+    (r"^(.+) → ([^→]+/\*\*)$", r"\1 → \2", (1, 2)),  # identity rule: marks both sides as user values (allowlist.from_recon)
     (r"\(앱 모름\)", "(app unknown)"),
-    # 구현 검증 i-kpqc·i-nist(pqlite/impl.py)
     (r"답안을 주지 않았다\(KpqC KAT 대조를 하지 않음\)", "no answer was given (no KpqC KAT comparison)"),
     (r"--pq-verify 를 주지 않았다\(NIST 구현 감사를 하지 않음\)", "--pq-verify was not given (no NIST implementation audit)"),
     (r"자기 점검 실패: ", "self-check failed: "),
@@ -436,7 +410,6 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"" + N + r"행: 첫 count 줄 앞에 (\S+) 가 있다", r"line \1: \2 before the first count line"),
     (r"" + N + r"행: 레코드가 상한 " + N + r"건을 넘는다\(참조 KAT 는 100건\)",
      r"line \1: more records than the limit of \2 (a reference KAT has 100)"),
-    # .rsp 칸 검사(impl._norm_field). 앞의 'N행: ' 은 아래 줄 번호 규칙이 옮긴다
     (r"키와 값은 문자열이어야 한다\((.*?)\)$", r"key and value must be strings (\1)"),
     (r"키 이름이 " + N + r"자로 상한 " + N + r"자를 넘는다: ", r"the key name is \1 characters, over the limit of \2: "),
     (r"키 이름이 아니다: ", "not a key name: "),
@@ -447,7 +420,6 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"정규화 뒤 키 (\S+) 가 겹친다", r"key \1 repeats after normalization"),
     (r"record_digest 꼴이 아니다: ", "not of the record_digest form: "),
     (r"(?<![\w])" + N + r"행: ", r"line \1: "),
-    # JSON 읽기(impl._loads_strict). 꼬리표 '답안'·'pq-verify 보고서' 는 그 뒤에 옮긴다
     (r"(?<!\S)(\S+): JSON 이 아니다\(문법 오류\. 위치는 python3 -m json\.tool 로 본다\)", r"\1: not JSON (syntax error; python3 -m json.tool shows where)"),
     (r"(?<!\S)(\S+): UTF-8 BOM 으로 시작한다", r"\1: starts with a UTF-8 BOM"),
     (r"(?<!\S)(\S+): UTF-8 이 아니다\(위치 " + N + r"\)", r"\1: not UTF-8 (position \2)"),
@@ -493,7 +465,7 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"pq-verify 보고서가 JSON 객체가 아니다", "the pq-verify report is not a JSON object"),
     (r": pq-verify 판 모름", ": pq-verify version unknown"),
     (r"대상 모름", "unknown target"),
-    (r"^(.+?)(?=: pq-verify )", r"\1", (1,)),  # i-nist 머리의 대상 파일 이름(impl._target_text)
+    (r"^(.+?)(?=: pq-verify )", r"\1", (1,)),  # identity rule: marks the i-nist target file name as a user value
     (r"검사 " + N + "/" + N, r"checks \1/\2"),
     (r", 범위 완전\(", ", full scope ("),
     (r", 통과 못 한 단계: ", ", stages that did not pass: "),
@@ -535,7 +507,7 @@ _RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수�
     (r"머리 줄 '# (.*)' 이 아는 이름이 아니다", r"the header line '# \1' is not a known name", (1,)),
     (r"\.rsp 에 머리 줄이 없다", "the .rsp has no header line"),
     (r" 외 " + N + "개", r" and \1 more"),
-    # 둘 이상의 검사에 같이 쓰는 짧은 문구(긴 문구가 다 바꾼 뒤에)
+    # Short phrases shared by several checks: keep them after every longer phrase.
     (r"(?<![\w])범위 밖 " + N, r"out of scope \1"),
     (r"(?<![\w])허용 " + N + r"(?= · |$)", r"allowed \1"),
     (r"(?<![\w])확인 " + N + r"(?= · |$)", r"check \1"),
@@ -550,7 +522,7 @@ RULES = [(re.compile(x[0]), x[1], frozenset(x[2]) if len(x) > 2 else frozenset()
 HANGUL_WORD = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]+")
 TOOL_WORDS = frozenset(w for rx, _, _ in RULES for w in HANGUL_WORD.findall(rx.pattern)) | frozenset(
     w for v in STATUS_KO.values() for w in v.split())
-PLAIN = re.compile("^[ᄀ-ᇿ㄰-㆏가-힣0-9 ·,]+$")  # 경로 글자('/'·'.' 등)가 없는 값: 도구 낱말로만 되었는지 볼 대상
+PLAIN = re.compile("^[ᄀ-ᇿ㄰-㆏가-힣0-9 ·,]+$")
 
 
 def _mask(text, keep):
@@ -595,10 +567,10 @@ def en(text, keep=()):
     if text is None:
         return None
     text = str(text)
-    # 몇몇 규칙은 글 길이의 제곱으로 느려진다. 트리에서 온 값이 아주 긴 줄은 옮기지 않고 한국어로 둔다
+    # Some rules are quadratic in text length, so a very long line (values come from the tree) stays in Korean.
     if len(text) > MAX_TEXT:
         return None
-    if OPEN in text or CLOSE in text:  # 자리표 글자가 든 이름(받은 소스의 파일 이름일 수 있다)은 자리표와 가를 수 없다
+    if OPEN in text or CLOSE in text:  # a received file name may contain the mask marks; cannot tell them apart
         return None
     masked, slots = _mask(text, keep)
     kept = list(slots)
@@ -606,9 +578,7 @@ def en(text, keep=()):
     if HANGUL.search(masked):
         return None
     if kept:
-        # 가린 사용자 값이 그 자리에서 도구 문구로도 읽히면(가리지 않고 옮기면 그 값이 바뀌면) 사용자 값인지 도구 문구인지 가를 수
-        # 없다. 트리의 파일 이름이 도구 문구와 같은 글자일 때('TLS 서버·클라이언트 신호 0') 그 문구를 사용자 값으로 지켜 영어 줄에
-        # 도구 한국어가 섞이는 것을 막는다. 그런 줄은 통째로 한국어로 둔다
+        # If a masked value would also be translated as tool text in place, user value and tool text cannot be told apart (a file name can equal a tool phrase), so the whole line stays in Korean.
         bare_slots = []
         bare = _unmask(_translate(text, bare_slots), bare_slots)
         if any(bare.count(v) < text.count(v) for v in kept):

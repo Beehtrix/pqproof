@@ -24,7 +24,7 @@ def _sibling(name):
         return sys.modules[f"pqlite_{name}"]
     spec = importlib.util.spec_from_file_location(f"pqlite_{name}", os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{name}.py"))
     mod = importlib.util.module_from_spec(spec)
-    # tlsprobe 의 @dataclass 가 sys.modules[cls.__module__] 를 찾는다(없으면 3.9~3.14 에서 AttributeError)
+    # @dataclass in tlsprobe looks up sys.modules[cls.__module__]; without this it raises AttributeError
     sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
     return mod
@@ -33,28 +33,26 @@ def _sibling(name):
 if __package__:
     from . import allowlist as al
     from . import tlsprobe
-else:  # pqlite/receipt.py 를 스크립트로 돌릴 때 이 파일도 파일로 읽힌다(sys.path 를 건드리지 않는다)
+else:  # receipt.py run as a script loads this file by path; sys.path stays untouched
     al, tlsprobe = _sibling("allowlist"), _sibling("tlsprobe")
 
 MAX_BYTES = 1 << 20
 MAX_SYSTEMS = 1000
-MAX_ITEMS = 200  # 시스템 하나의 paths·tls 각각
-MAX_TOTAL = 5000  # 파일 전체의 paths+tls: CBOM 행마다 글롭을 다 대 보므로 값이 실행 시간을 정한다
+MAX_ITEMS = 200
+MAX_TOTAL = 5000  # every CBOM row is tried against every glob, so this bounds run time
 UNASSIGNED = "(미지정)"
 FIELDS = ("name", "paths", "tls", "owner", "plan")
-CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")  # pqlite/allowlist.py CONTROL 과 같은 범위(방향 제어 문자로 이름을 꾸미지 못하게)
-SURROGATE = re.compile("[\ud800-\udfff]")  # JSON 의 짝 없는 \ud800 같은 값은 UTF-8 로 쓸 수 없어 표·증적을 쓰다 멈춘다
-SCAN_SAFE = re.compile(r"[A-Za-z0-9._/-]")  # pqlite/scan.py PATH_SAFE 의 글자들
-KEYSTORE_LOC = re.compile(r"(.+?\.(?:jks|keystore|truststore|p12|pfx|jceks|bks))#")  # scan/cbom-scan.sh scan_keys 의 키스토어 이름
+CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")  # control and bidi characters could disguise a name
+SURROGATE = re.compile("[\ud800-\udfff]")  # a lone surrogate (\ud800 in JSON) cannot be written as UTF-8
+SCAN_SAFE = re.compile(r"[A-Za-z0-9._/-]")
+KEYSTORE_LOC = re.compile(r"(.+?\.(?:jks|keystore|truststore|p12|pfx|jceks|bks))#")
 SSH_LOC = re.compile(r"(.+?)(?::[0-9]+)?#[0-9]+")
-HOSTPORT = re.compile(r"[A-Za-z0-9_.\[\]:-]+:[0-9]{1,5}")  # prove.py TARGET 의 주소 부분과 같은 꼴
+HOSTPORT = re.compile(r"[A-Za-z0-9_.\[\]:-]+:[0-9]{1,5}")
 RANGES = re.compile(r":[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$")
-ALLOWED_PREFIX = "허용 목록 #"  # pqlite/rules.py merge_cbom 이 허용 목록으로 남긴 행의 사유 앞머리
-# tables/cbom-fixed.csv 판정 칸(pqlite/rules.py STATUS_LABEL)에서 집계가 쓰는 세 낱말. --verify 가 표에서 집계를 다시 만들 때 쓴다
+ALLOWED_PREFIX = "허용 목록 #"
 STATUS_FROM_LABEL = {"막음": "block", "검토 필요": "review", "허용": "allow"}
 
 
-# 이름은 CSV 칸(표 프로그램이 = + - @ 로 시작하는 칸을 수식으로 읽는다)과 CycloneDX additionalContext('k=v; k=v')에 들어간다
 NAME_BAD = re.compile(r"^[=+\-@]|[;=]")
 
 
@@ -99,9 +97,9 @@ def load(raw):
         raise SystemsError(f"UTF-8 이 아니다({e.reason})") from None
     except json.JSONDecodeError as e:
         raise SystemsError(f"JSON 이 아니다({e.msg}, {e.lineno}줄 {e.colno}칸)") from None
-    except (RecursionError, MemoryError):  # 파이썬 3.11 까지의 json 은 깊은 중첩에서 RecursionError 를 낸다
+    except (RecursionError, MemoryError):
         raise SystemsError("JSON 중첩이 너무 깊거나 크다") from None
-    except ValueError as e:  # 4300자리를 넘는 정수(int 변환 한도, 파이썬 3.11+) 등
+    except ValueError as e:  # e.g. an int over 4300 digits (int conversion limit)
         raise SystemsError(f"JSON 값을 읽지 못한다({str(e)[:120]})") from None
     if not isinstance(data, dict) or set(data) != {"systems"} or not isinstance(data["systems"], list):
         raise SystemsError('맨 위는 {"systems": [...]} 하나여야 한다')
@@ -120,7 +118,7 @@ def load(raw):
             raise SystemsError(f"{where}.name {UNASSIGNED} 은 시스템에 안 걸린 위치를 뜻하는 이름이라 쓸 수 없다")
         if NAME_BAD.search(name):
             raise SystemsError(f"{where}.name 은 = + - @ 로 시작하거나 ; = 를 담을 수 없다(표 수식·CycloneDX 칸 주입): {name!r}")
-        key = unicodedata.normalize("NFC", name)  # 화면에서 같아 보이는 NFC·NFD 이름을 한 이름으로 본다
+        key = unicodedata.normalize("NFC", name)
         if key in seen:
             raise SystemsError(f"시스템 이름이 두 번 나온다: {name!r}")
         seen.add(key)
@@ -129,9 +127,10 @@ def load(raw):
             p = al.Exclusions.norm(raw)
             if p.startswith("/") or ".." in p.split("/"):
                 raise SystemsError(f"{where}.paths[{j}] 는 검사 트리 안의 상대 글롭이어야 한다(/ 로 시작하거나 .. 가 있음): {p!r}")
-            if any(seg in ("", ".") for seg in p.split("/")):  # 트리 상대 경로에는 빈 구간·'.' 이 없어 아무 데도 맞지 않는다
+            if any(seg in ("", ".") for seg in p.split("/")):  # tree paths never have empty or '.' parts, so this would match nothing
                 raise SystemsError(f"{where}.paths[{j}] 에 빈 구간이나 '.' 이 있다(정규화한 값 {p!r})")
-            # 역순 범위([z-a])는 파이썬 3.9~3.10 의 fnmatch 에서 re.error, 3.11+ 에서는 빈 범위라 판마다 다르게 읽힌다
+            # A reversed range ([z-a]) is re.error in fnmatch on Python 3.9-3.10 but an empty range on 3.11+, so versions
+            # would disagree.
             if _reversed_range(p):
                 raise SystemsError(f"{where}.paths[{j}] 에 시작이 끝보다 큰 대괄호 범위가 있다: {p!r}")
             try:
@@ -143,8 +142,8 @@ def load(raw):
         for j, raw in enumerate(_texts(s.get("tls"), f"{where}.tls", 300)):
             if not HOSTPORT.fullmatch(raw):
                 raise SystemsError(f"{where}.tls[{j}] 는 host:port 여야 한다: {raw!r}")
-            t = raw.lower()  # 호스트 이름은 대소문자를 가리지 않는다(TLS_TARGETS 주소도 소문자로 대 본다)
-            if t in owner_of:  # 한 대상은 첫 시스템에만 붙으므로 두 번째 기록은 조용히 버려진다
+            t = raw.lower()
+            if t in owner_of:  # a target belongs to the first system only; a repeat would be dropped silently
                 raise SystemsError(f"{where}.tls[{j}] {t} 는 {owner_of[t]!r} 에도 적혀 있다")
             owner_of[t] = name
             tls.append(t)

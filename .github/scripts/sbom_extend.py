@@ -1,9 +1,4 @@
-# sbom_extend.py: cyclonedx-py 가 만든 SBOM(휠만 깐 환경의 구성 목록)에 릴리스 심사에 필요한 것을 더한다(교차 리뷰 X63).
-#   (1) pqproof 구성요소에 휠·sdist 파일의 SHA-256
-#   (2) tls_probe 바이너리마다 구성요소(SHA256SUMS 의 해시, BUILDINFO 의 Go 버전·빌드 플래그·소스 해시)
-#   (3) 실행 중에 부르는 바깥 프로그램(bash, openssl, keytool): 필수·선택과 요구 버전
-#   python3 -I sbom_extend.py --bom pqproof-X.cdx.json --dist dist/ --probe-dir assets/ --probe-version 0.4.0
-# 표준 라이브러리만 쓴다. 같은 입력이면 같은 출력(정렬해서 쓴다).
+# Standard library only: release.yml runs this with plain python3 -I. Output is sorted, so the same input gives the same SBOM.
 """Add file hashes, the tls_probe binaries and the external programs PQ-Proof runs to the CycloneDX SBOM of the wheel."""
 import argparse
 import glob

@@ -1,10 +1,6 @@
 #!/bin/bash
-# pqverify_targets.sh: tests/test_pqverify.py 의 실측 시험(Live)이 pq-verify 로 감사할 ML-KEM-768 공유 라이브러리 둘을 만든다.
-# CI 와 개발용이다(PQ-Proof 런타임은 이것을 쓰지 않고, 검사 대상 코드를 빌드하지 않는다).
-#   bash tests/pqverify_targets.sh <새 출력 폴더> [mlkem-native 소스 묶음 .tar.gz]
-# mlkem-native(pq-code-package, Apache-2.0 OR ISC OR MIT) 고정 커밋의 소스 묶음을 내려받아(파일을 주면 그것) SHA-256 을 맞춘 뒤 이식 가능한
-# C 판(mlkem/mlkem_native.c)을 공유 라이브러리로 빌드한다: good(그대로)과 bad(decaps 끝에서 공유 비밀 첫 바이트를 바꾼 것). randombytes 는
-# 고정 값을 내는 함수다(pq-verify 는 derand 진입점만 감사한다). 끝에 PQPROOF_PQV_LIB=·PQPROOF_PQV_BAD_LIB= 두 줄을 찍는다.
+# Builds two ML-KEM-768 shared libraries from mlkem-native (Apache-2.0 OR ISC OR MIT) for the Live test in tests/test_pqverify.py: good, and bad (first shared-secret byte flipped at the end of decaps).
+# CI and development only; the PQ-Proof runtime never builds target code. randombytes returns fixed bytes because pq-verify audits only the derand entry points.
 set -euo pipefail
 OUT=${1:?usage: bash tests/pqverify_targets.sh <new out dir> [mlkem-native tar.gz]}
 COMMIT=fc269bc2d1068486625a3775310c2c1f28d74732

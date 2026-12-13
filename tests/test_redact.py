@@ -35,7 +35,7 @@ class Patterns(unittest.TestCase):
         for text, want in cases.items():
             with self.subTest(text=text):
                 got, n = prove.redact(text)
-                if want is None:  # key-store-password 는 password 앞이 '-' 라 \b 가 맞고 값이 가려진다
+                if want is None:  # the '-' before password in key-store-password lets \b match
                     self.assertNotIn("changeit", got)
                     continue
                 self.assertIn(want, got)
@@ -62,7 +62,6 @@ class Patterns(unittest.TestCase):
         self.assertEqual(prove.MASK, sarif.MASK, msg)
 
 
-# 같은 줄을 prove.py REDACT 와 cbom-scan.sh MASKAWK(스캐너 원본 출력 artifacts/ 의 발췌 가림)에 넣었을 때 비밀 값이 사라지는가
 MASK_CASES = [
     ("keytool -genkeypair -keyalg RSA -storepass s3cr3tpass1 -keystore a.p12", "s3cr3tpass1"),
     ("keytool -importkeystore -srcstorepass oldpw1234 -deststorepass newpw5678", "oldpw1234"),
@@ -79,7 +78,7 @@ MASK_CASES = [
     ('{"refresh_token": "rt-0123456789abcdef"}', "rt-0123456789abcdef"),
     (f'Cipher c = Cipher.getInstance("RSA"); String k = "{AWS}";', AWS),
 ]
-# 가리면 안 되는 값: ssh-keygen -n 은 인증서 주체 이름, 8자 미만 Bearer 는 자리표시, 숫자 상수
+# Not secrets: ssh-keygen -n takes certificate principals, and a Bearer value under 8 characters is a placeholder.
 KEEP_CASES = [
     ("ssh-keygen -s ca -n alice,bob -I id k.pub", "alice,bob"),
     ("Authorization: Bearer token", "token"),
@@ -136,7 +135,7 @@ class EndToEnd(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_tables_and_sarif_hide_the_secrets(self):
         self.assertEqual(self.code, 1)
@@ -145,7 +144,7 @@ class EndToEnd(unittest.TestCase):
         tables += "".join(pathlib.Path(self.out, n).read_text(encoding="utf-8") for n in ("receipt.json", "receipt.html", "deck.json",
                                                                                          "evidence-fragment.json"))
         self.assertIn("make-keys.sh", tables)
-        self.assertTrue(pathlib.Path(self.out, "tables", "cbom-fixed.cdx.json").is_file())  # the CycloneDX copy is in the scan above
+        self.assertTrue(pathlib.Path(self.out, "tables", "cbom-fixed.cdx.json").is_file())
         for s in secrets:
             self.assertNotIn(s, tables)
         doc = sarif.convert(self.out)
@@ -157,7 +156,7 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(any("*** 로 가렸다" in line for line in self.lines), self.lines[-6:])
 
     def test_scanner_output_hides_them_too(self):
-        # 규칙 묶음 6부터 artifacts/ 의 스캐너 출력(CBOM 발췌, residue 줄)도 가린다. 입력 사본 in/ 만 원문이다(zip 입력일 때)
+        # in/ is the input copy and keeps the original text; everything else, scanner output in artifacts/ included, must be masked.
         secrets = ("s3cr3tpass1", "hunter2hunter2", "shpassphrase999", GH, AWS)
         left = []
         for path in pathlib.Path(self.out).rglob("*"):

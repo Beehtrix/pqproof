@@ -1,8 +1,6 @@
-# cdx.py: 병합한 CBOM 항목(pqlite/rules.py merge_cbom)을 CycloneDX 1.7 CBOM JSON 으로 쓴다(표준 라이브러리만, 0.7.0).
-# 판정은 하지 않는다. status·threat·reason 은 CSV(tables/cbom-*.csv)에 적힌 그대로 옮기고, 판정의 기록은 receipt.json 과 CSV 다.
-# 같은 입력이면 바이트가 같다: timestamp 를 넣지 않고 serialNumber 는 내용 해시에서 만든다(CycloneDX 의 SHOULD '매번 새 serial'을
-# 일부러 따르지 않는다, DESIGN.md). 곡선은 1.7 에서 deprecated 된 algorithmProperties.curve 대신 ellipticCurve 에
-# cryptography-defs.schema.json 의 식별자(secg/secp256r1 꼴)로 적는다.
+# Same input, same bytes: no timestamp, and serialNumber is derived from a content hash, deliberately against the CycloneDX SHOULD
+# of a new serial per run (DESIGN.md). Curves go in ellipticCurve as cryptography-defs.schema.json ids (secg/secp256r1);
+# algorithmProperties.curve is deprecated in 1.7.
 """Write merged CBOM items as a CycloneDX 1.7 CBOM. No verdict logic: status, threat and reason are copied as written."""
 import hashlib
 import json
@@ -11,17 +9,16 @@ import uuid
 
 SCHEMA = "http://cyclonedx.org/schema/bom-1.7.schema.json"
 SPEC_VERSION = "1.7"
-# nistQuantumSecurityLevel: FIPS 203(ML-KEM 512·768·1024 = 범주 1·3·5), FIPS 204(ML-DSA 44·65·87 = 2·3·5), FIPS 205(SLH-DSA 128·192·256 = 1·3·5)
+# nistQuantumSecurityLevel: security categories from FIPS 203, 204 and 205.
 MLKEM = {"512": (1, "2.16.840.1.101.3.4.4.1"), "768": (3, "2.16.840.1.101.3.4.4.2"), "1024": (5, "2.16.840.1.101.3.4.4.3")}
 MLDSA = {"44": (2, "2.16.840.1.101.3.4.3.17"), "65": (3, "2.16.840.1.101.3.4.3.18"), "87": (5, "2.16.840.1.101.3.4.3.19")}
 SLH_LEVEL = {"128": 1, "192": 3, "256": 5}
 HYBRID_GROUPS = {"x25519mlkem768": "X25519MLKEM768", "secp256r1mlkem768": "SecP256r1MLKEM768", "secp384r1mlkem1024": "SecP384r1MLKEM1024"}
 CURVES = {"256": "secp256r1", "384": "secp384r1", "521": "secp521r1"}
-# loc 가 host:port 인 행(TLS 실측)은 줄 번호로 자르지 않는다
 HOSTPORT_USES = ("TLS 엔드포인트", "키교환(TLS 협상)", "암호화(협상 스위트)")
 
 _F = re.IGNORECASE
-RX = [  # (정규식, 함수(match) -> (name, algorithmProperties, oid)). alg 전체가 맞을 때만(fullmatch)
+RX = [
     (re.compile(r"ml[-_]?kem[-_]?(512|768|1024)", _F),
      lambda m: (f"ML-KEM-{m[1]}", {"primitive": "kem", "parameterSetIdentifier": m[1], "nistQuantumSecurityLevel": MLKEM[m[1]][0]}, MLKEM[m[1]][1])),
     (re.compile(r"ml[-_]?dsa[-_]?(44|65|87)", _F),
@@ -131,7 +128,7 @@ def build(items, meta):
         raw = (it.get("alg") or "").strip()
         if raw and raw != name:
             c["props"].add(("pqproof:alg_raw", raw))
-        for k in ("status", "threat", "use", "system"):  # system: SYSTEMS 를 줬을 때만 있다(pqlite/systems.py)
+        for k in ("status", "threat", "use", "system"):
             v = (it.get(k) or "").strip()
             if v:
                 c["props"].add((f"pqproof:{k}", v))

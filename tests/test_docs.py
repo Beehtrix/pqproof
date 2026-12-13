@@ -82,9 +82,7 @@ class SiteMatchesVersion(unittest.TestCase):
         self.assertIn("https://g1mn.github.io/pqproof/", readme)
 
     def test_readme_is_english_only(self):
-        # Korean text belongs on the site, which switches between Korean and English. README and the PyPI page stay English.
         readme = (PROOF / "README.md").read_text(encoding="utf-8")
-        # 예외는 한국어 사본(README.ko.md)으로 가는 언어 전환 한 줄뿐이다
         hangul = [(n, line) for n, line in enumerate(readme.splitlines(), 1) if re.search("[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]", line)
                   and "README.ko.md" not in line]
         self.assertEqual(hangul, [], "README.md must stay English; put Korean on the site or in README.ko.md")

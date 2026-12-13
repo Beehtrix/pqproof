@@ -1,5 +1,4 @@
-# GitHub Pages: docs/ 를 그대로 배포한다(사이트는 docs/index.html 한 파일과 docs/assets/). 배포 전에 사이트가 지금 판으로 만들어졌는지 본다.
-# 저장소 Settings > Pages > Source 를 GitHub Actions 로 둔다. 액션은 커밋 SHA 로 고정한다(주석은 태그).
+# Deploys docs/ as is. Requires repository Settings > Pages > Source = GitHub Actions.
 name: Deploy GitHub Pages
 
 on:
@@ -29,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Site matches the package version
-        # ci.yml 은 docs/** 만 바뀐 push 를 돌리지 않으므로, 판·규칙 묶음·증적 형식·KAT 목록과 다른 사이트는 여기서 배포를 멈춘다
+        # ci.yml skips pushes that only touch docs/**, so a site built for another version, ruleset, evidence format or KAT list is stopped here.
         run: python3 -I tests/version_policy.py --site-only
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0

@@ -35,7 +35,7 @@ class Runs(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def tree(self, name, files, base=PQC):
         d = os.path.join(self.tmp, name)
@@ -58,7 +58,6 @@ class Runs(unittest.TestCase):
         self.assertEqual(bad, [], f"{name}: the evidence does not re-verify")
         return r, code, lines
 
-    # X30 -------------------------------------------------------------------------------------
     def test_fail_on_review_gives_exit_5_and_keeps_the_verdict(self):
         fx = self.tree("review", {"vendor/acme/key.go": 'package acme\nimport "crypto/rsa"\nvar _ = rsa.GenerateKey\n'})
         r, code, lines = self.run_("review", fx)
@@ -71,12 +70,11 @@ class Runs(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_expect_from_api_does_not_count_bare_constants(self):
-        # 암호 호출을 지우고 상수만 남긴 판(교차 리뷰 X30 hollow): 이름 줄로 세면 통과, API 로 세면 실패
         hollow = ("package demo.sealer;\n\nfinal class Sealer {\n    private static final String KEM_KEYS = \"ML-KEM-768\";\n"
                   "    private static final String SIGNING_KEYS = \"ML-DSA-65\";\n}\n")
         fx = self.tree("hollow", {SEALER: hollow})
         os.remove(os.path.join(fx, "tools", "sign_manifest.py"))
-        # 알고 둔 한계: Go crypto/mlkem 은 CBOM 행에 크기가 없어 api 로 세지 않는다(이름 줄로는 규칙 묶음 13부터 센다). 고치면 여기서 드러난다
+        # Known limit: Go crypto/mlkem CBOM rows carry no size, so api mode counts 0 here. Fixing that makes this assert fail.
         r, _, _ = self.run_("hollow-go-api", fx, EXPECT_FROM="api")
         self.assertIn("API E-MLKEM768·E-MLKEM1024 0곳", next(c for c in r["checks"] if c["id"] == "c-expect")["actual"])
         os.remove(os.path.join(fx, "tools", "seal_key.go"))
@@ -84,12 +82,11 @@ class Runs(unittest.TestCase):
         self.assertEqual(st(r)["c-expect"], "pass")
         r, _, _ = self.run_("hollow-api", fx, EXPECT_FROM="api")
         self.assertEqual(st(r)["c-expect"], "fail")
-        self.assertIn("API E-MLKEM768·E-MLKEM1024 0곳", next(c for c in r["checks"] if c["id"] == "c-expect")["actual"])  # 서명 쪽만이 아니라 KEM 쪽도 0
+        self.assertIn("API E-MLKEM768·E-MLKEM1024 0곳", next(c for c in r["checks"] if c["id"] == "c-expect")["actual"])
         self.assertEqual(r["params"]["expect_from"], "api")
         r, _, _ = self.run_("pqc-api", PQC, EXPECT_FROM="api")
         self.assertEqual(st(r)["c-expect"], "pass", next(c for c in r["checks"] if c["id"] == "c-expect"))
 
-    # X13 -------------------------------------------------------------------------------------
     def test_check_mode_judges_one_tree(self):
         out = os.path.join(self.tmp, "out-check-pqc")
         r, code, lines = prove.run(PQC, PQC, prove.Params({"ALLOW": "none", "RECON": "none"}, mode="check"), out, self.cache, quiet=True)
@@ -100,12 +97,10 @@ class Runs(unittest.TestCase):
         r, code, _ = prove.run(CLASSIC, CLASSIC, prove.Params({"ALLOW": "none", "RECON": "none"}, mode="check"), out, self.cache,
                                quiet=True)
         self.assertEqual((r["verdict"], code, st(r)["a-cbom"], st(r)["c-classic"]), ("fail", 1, "fail", "fail"))
-        # 같은 트리를 두 번 넣는 옛 방법은 a-input 미판정이었다(원본에서 고칠 것을 못 찾음)
         r, code, _ = self.run_("pair-same", PQC, orig=PQC)
         self.assertEqual((r["verdict"], st(r)["a-input"]), ("undecided", "undecided"))
 
     def test_check_mode_code_link_outside_the_tree_is_undecided(self):
-        # 한 트리 점검에서 a-input 은 처음에 na 다. 트리 밖 코드 링크는 짝 판정과 같이 미판정, REQUIRE_REVIEW=1 이면 실패여야 한다
         ext = os.path.join(self.tmp, "outside-ext")
         os.makedirs(ext, exist_ok=True)
         pathlib.Path(ext, "Rsa.java").write_text('class Rsa { Object k = java.security.KeyPairGenerator.getInstance("RSA"); }\n',
@@ -123,7 +118,7 @@ class Runs(unittest.TestCase):
         self.assertEqual((r["verdict"], code, st(r)["a-input"]), ("fail", 1, "fail"))
 
     def test_inventory_default_folder_name_keeps_the_working_folder(self):
-        # cwd 이름에 'proof-' 가 들어 있어도 결과 폴더 이름만 inventory-out-<시각> 이다(형제 폴더를 새로 만들지 않는다)
+        # The cwd name contains 'proof-' on purpose: only the result folder name may change, and no sibling folder is made.
         cwd = os.path.join(self.tmp, "pqproof-demo")
         os.makedirs(cwd, exist_ok=True)
         here = os.getcwd()
@@ -154,7 +149,6 @@ class Runs(unittest.TestCase):
             self.assertEqual(prove.main(["--inventory"]), 2)
             self.assertEqual(prove.main(["--check", PQC, PQC]), 2)
 
-    # 결과 폴더 안내 파일(README.txt, 형식 3) -------------------------------------------------
     def test_readme_in_the_result_folder_is_checked(self):
         out = os.path.join(self.tmp, "out-readme")
         r, _, _ = prove.run(CLASSIC, PQC, prove.Params({"ALLOW": "none", "RECON": "none"}), out, self.cache, quiet=True)
@@ -167,7 +161,6 @@ class Runs(unittest.TestCase):
         os.remove(os.path.join(out, "README.txt"))
         self.assertTrue(any(not ok and w.startswith("README.txt cannot be read") for ok, w in rc.verify(out)))
 
-    # X62 -------------------------------------------------------------------------------------
     def test_unexpected_exception_is_exit_4(self):
         with mock.patch.object(prove, "run", side_effect=RuntimeError("boom")), mock.patch("sys.stderr"):
             self.assertEqual(prove.main([CLASSIC, PQC]), prove.EXIT_TOOL_ERROR)
@@ -177,7 +170,6 @@ class Runs(unittest.TestCase):
             pathlib.Path(d, "receipt.json").write_text("{}", encoding="utf-8")
             self.assertEqual(rc.main(["verify", d]), 4)
 
-    # X56 -------------------------------------------------------------------------------------
     def test_oversize_code_file_needs_review_and_the_limit_is_a_setting(self):
         big = "// padding\n" * 100_000 + 'class Big { Object k = java.security.KeyPairGenerator.getInstance("RSA"); }\n'
         fx = self.tree("big", {"src/main/java/demo/sealer/Big.java": big})
@@ -185,14 +177,13 @@ class Runs(unittest.TestCase):
         self.assertEqual(st(r)["a-input"], "review")
         self.assertTrue(r["inputs"]["fixed"]["oversize"][0].startswith("src/main/java/demo/sealer/Big.java ("))
         self.assertEqual(r["params"]["max_file_bytes"], 1 << 20)
-        self.assertEqual(st(r)["c-classic"], "fail")  # residue.sh 는 큰 파일도 읽는다
+        self.assertEqual(st(r)["c-classic"], "fail")  # residue.sh still reads files over the size limit
         r, _, _ = self.run_("big-limit", fx, MAX_FILE_MIB="2")
         self.assertEqual(r["inputs"]["fixed"]["oversize"], [])
         self.assertEqual(r["params"]["max_file_bytes"], 2 << 20)
         with self.assertRaises(prove.UsageError):
             prove.Params({"MAX_FILE_MIB": "0"})
 
-    # X27 -------------------------------------------------------------------------------------
     def test_unresolved_key_material_needs_review_and_fails_with_require_resolved(self):
         enc = ("-----BEGIN ENCRYPTED PRIVATE KEY-----\n" + "MIIFHDBOBgkqhkiG9w0BBQ0wQTApBgkqhkiG9w0BBQwwHAQI" * 2 + "\n"
                "-----END ENCRYPTED PRIVATE KEY-----\n")
@@ -208,7 +199,6 @@ class Runs(unittest.TestCase):
         self.assertEqual(r["cbom"]["fixed"]["check"], 0)
         self.assertEqual(r["cbom"]["fixed"]["unresolved"], 0)
 
-    # X31 -------------------------------------------------------------------------------------
     def allow(self, name, entries, top=None):
         data = dict(top or {}, unconverted=entries)
         p = os.path.join(self.tmp, f"{name}.json")
@@ -242,7 +232,7 @@ class Runs(unittest.TestCase):
         self.assertIn("다 적은 것 1건", ra["actual"])
         self.assertFalse(any("칸이 없다" in x for x in r["allowlist"]["warnings"]))
         kept = json.loads(pathlib.Path(self.tmp, "out-exc-full", "artifacts", "allow-list.json").read_text(encoding="utf-8"))
-        self.assertEqual(kept["unconverted"][0]["replacement_plan"], full["replacement_plan"])  # 증적의 목록 사본에 남는다
+        self.assertEqual(kept["unconverted"][0]["replacement_plan"], full["replacement_plan"])
 
     def test_expired_entry_needs_review_and_fails_under_require_review(self):
         fx = self.tree("expired", {self.LEGACY_LINE: self.OLD})
@@ -271,7 +261,7 @@ class Runs(unittest.TestCase):
         self.assertIn("모르는 칸 expires, ticket 은 읽지 않는다", w)
         self.assertIn("목록 맨 위의 모르는 칸 owner", w)
         self.assertIn("kind 'temporary' 은 정해 둔 낱말이 아니다", w)
-        self.assertEqual(r["allowlist"]["entries"][0]["status"], "allowed")  # 경고만, 허용은 그대로
+        self.assertEqual(r["allowlist"]["entries"][0]["status"], "allowed")
 
     def test_review_max_age(self):
         fx = self.tree("age", {self.LEGACY_LINE: self.OLD})
@@ -286,7 +276,6 @@ class Runs(unittest.TestCase):
 
 class SmallInputs(unittest.TestCase):
     def test_report_cells_escape_html(self):
-        # 링크 대상처럼 입력이 정하는 글이 report.md 표에 날것의 태그로 남지 않는다(receipt.html 은 이미 이스케이프한다)
         self.assertEqual(prove.md_cell("/x/<img src=x onerror=alert(1)>"), "/x/&lt;img src=x onerror=alert(1)&gt;")
         self.assertEqual(prove.md_cell("a|b & c"), "a\\|b &amp; c")
         self.assertEqual(prove.md_cell("a<b", html=False), "a<b")

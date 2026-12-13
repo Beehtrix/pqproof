@@ -1,22 +1,8 @@
-# impl.py: 구현 검증(pqproof impl)의 순수 함수(표준 라이브러리만, tlsprobe.py 와 같은 꼴). 이 파일은 규칙 묶음 해시에 든다.
-#   KpqC 네 알고리즘(SMAUG-T, NTRU+, HAETAE, AIMer)의 구현이 어느 참조판(판 이름 + .rsp SHA-256)의 KAT 와 일치하는지 본다.
-#   PQ-Proof 는 검사 대상 구현을 빌드하거나 실행하지 않는다. 문제지(emit_prompt)를 내고, 사용자가 자기 하네스로 만든 답안
-#   (답안 JSON 또는 PQCgenKAT .rsp)을 참조 KAT 와 대조만 한다(match_versions). 표준 준수나 공인 시험(KCMVP)이 아니다.
-#   - .rsp 읽기와 digest: parse_rsp, record_digest, rsp_digest(참조판 목록을 만드는 tools/make_kat_manifest.py 도 쓴다)
-#   - 참조판 목록 읽기: load_manifest(scan/kat-kpqc.json + scan/kat/ 발췌, 깨졌으면 ManifestError), build_key(판정할 파라미터만 담은
-#     정답 묶음, 증적에 사본으로 남아 --verify 가 다시 판정한다), check_key, key_problem(사본을 이 도구의 목록과 판 기록마다 맞춘다)
-#   - 문제지와 답안: emit_prompt, parse_input(답안 JSON 또는 .rsp, 64 MiB 상한), example_answers(어느 판 구현이라면 낼 답안. 자기
-#     점검과 시험이 쓴다)
-#   - 판정: match_versions(판마다 문항이 모두 맞으면 후보, 받아 줄 판이면 통과, 옛 판·알려진 변형이면 검토 필요), control_problem
-#     (정답 답안은 통과, 한 바이트 바꾼 답안은 실패가 나오는지 먼저 확인), check_row(검사 행 i-kpqc, rules.judge_impl 이 쓴다)
-#   - HAETAE KAT 서명은 .rsp 에 없는 ctx 로 만들어졌다. NIST PQCgenKAT 의 AES-256-CTR DRBG(NistDrbg)를 순수 파이썬으로 따라
-#     seed 에서 ctx 를 다시 뽑아 문제지에 넣는다.
-#   - NIST PQC 는 pq-verify 다리(검사 i-nist, 맨 아래 절): 사용자가 --pq-verify 로 켤 때만 prove.py 가 바깥 도구 pq-verify 를 부르고,
-#     여기 순수 함수가 인자를 검사하고(pqverify_args) 보고서를 읽어 판정한다(pqverify_summary, pqverify_status, nist_check_row).
-# 받는 답안과 .rsp 는 남이 만든 데이터다. 글자로만 읽고, 그 안의 무엇도 실행하지 않는다. 이 파일은 다른 pqlite 모듈을 가져오지 않는다
-# (pqlite/receipt.py 가 --verify 에서 파일 경로로 읽는다).
+# In the ruleset hash. Stdlib only, no other pqlite imports: pqlite/receipt.py loads this file by path for --verify.
+# Never builds or runs the implementation under test; it only compares the user's answers with pinned reference KATs.
+# Answers and .rsp files are untrusted: read them as text, never execute anything in them.
 """Implementation check: KpqC question sheet, answers and matching against pinned reference KAT versions; the pq-verify bridge."""
-from __future__ import annotations  # 맥 기본 python3 3.9
+from __future__ import annotations
 
 import hashlib
 import io
@@ -24,21 +10,19 @@ import json
 import os
 import re
 
-# 10진 정수 칸. PQCgenKAT 가 길이와 번호를 10진으로 쓴다(KEM 은 count 만, 서명은 mlen 과 smlen 또는 siglen)
 DEC_FIELDS = frozenset({"count", "mlen", "smlen", "siglen"})
-DEC_DIGITS = 18  # 10진 칸의 자릿수 상한(앞의 0 을 뗀 뒤). 맥 기본 python 3.9 의 int() 는 긴 숫자에 자릿수 제곱 시간이 걸린다
-JSON_NUMBER_CHARS = 40  # JSON 숫자 글의 길이 상한(같은 까닭. 3.11 부터는 int 가 4300자리에서 스스로 멈춘다)
-KEY_CHARS = 32  # .rsp 칸 이름의 길이 상한(참조판은 count·seed·pk·sk·ct·ss·mlen·msg·siglen·sig·smlen·sm 뿐이다)
-MAX_RSP_RECORDS = 1000  # .rsp 레코드 수 상한(참조 KAT 는 100건). 'count = 0' 줄만 이어 붙인 파일이 메모리를 입력의 백 배 넘게 쓰지 않게
+DEC_DIGITS = 18  # digits after leading zeros; int() on Python 3.9 is quadratic on long numbers
+JSON_NUMBER_CHARS = 40  # same reason: json hands the number text to int()
+KEY_CHARS = 32
+MAX_RSP_RECORDS = 1000  # bare 'count = 0' lines would cost over 100x the input in memory
 _KEY_RE = re.compile(r"[a-z][a-z0-9_]*")
 _HEX_RE = re.compile(r"[0-9A-Fa-f]*")
 _DEC_RE = re.compile(r"[0-9]+")
 _DIGEST_RE = re.compile(r"[0-9a-f]{64}")
 
 
-# 판정 글에 그대로 넣지 않는 글자: C0·DEL·C1 제어 문자, 줄·문단 나눔(U+2028·2029), 양방향 제어(U+061C, U+200E·200F, U+202A~202E,
-# U+2066~2069), 폭 없는 글자(U+200B~200D, U+2060~2064, U+FEFF), 서로게이트. str.isprintable() 은 파이썬에 든 유니코드 판을 따라
-# (3.9 는 13.0, 3.15 는 17.0) 새 글자를 판마다 다르게 보므로 쓰지 않는다: 같은 입력이면 어느 파이썬에서도 같은 판정 글이 나와야 한다
+# Kept out of verdict text: control, bidi, zero-width, line-separator characters and surrogates.
+# Not str.isprintable(): it follows each Python's Unicode version, and the same input must give the same verdict text on any Python.
 _UNSAFE_RANGES = ((0x00, 0x1F), (0x7F, 0x9F), (0x061C, 0x061C), (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x2064),
                   (0x2066, 0x2069), (0xD800, 0xDFFF), (0xFEFF, 0xFEFF))
 _ESCAPES = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
@@ -70,9 +54,9 @@ def shown(text, n=80):
     body = "".join(_escape(c) if unsafe_char(c) else c for c in s[:n])
     return body + ("..." if len(s) > n else "")
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 저장소 루트, 또는 설치본의 pqproof/_tool
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root, or pqproof/_tool when installed
 KAT_FILE = os.path.join(ROOT, "scan", "kat-kpqc.json")
-MAX_INPUT = 64 << 20  # 답안 파일 상한(바이트). 넘으면 읽지 않고 미판정
+MAX_INPUT = 64 << 20
 PROMPT_FORMAT = "pqproof impl prompt 1"
 RESPONSE_FORMAT = "pqproof impl response 1"
 KEY_FORMAT = "pqproof impl key 1"
@@ -93,7 +77,7 @@ def _norm_field(key, value, where=""):
     if key in DEC_FIELDS:
         if not _DEC_RE.fullmatch(value):
             raise ValueError(f"{where}{key} 는 10진 정수여야 한다: {value[:40]!r}")
-        digits = value.lstrip("0") or "0"  # int() 를 쓰지 않는다(긴 숫자에 제곱 시간). 앞의 0 을 뗀 글이 곧 정규형이다
+        digits = value.lstrip("0") or "0"  # no int(): quadratic on long input; the stripped text is the canonical form
         if len(digits) > DEC_DIGITS:
             raise ValueError(f"{where}{key} 가 {len(digits):,}자리로 상한 {DEC_DIGITS}자리를 넘는다")
         return key, digits
@@ -134,7 +118,7 @@ def parse_rsp(text):
     if not text.isascii():
         raise ValueError(".rsp 에 ASCII 밖의 글자가 있다")
     records, cur = [], None
-    for n, raw in enumerate(io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n"), newline="\n"), 1):  # 줄 목록을 한꺼번에 만들지 않는다
+    for n, raw in enumerate(io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n"), newline="\n"), 1):  # iterate lines; do not build the whole list (input can be 64 MiB)
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -233,7 +217,7 @@ def _loads_strict(data, where):
             raise ValueError(f"{where}: UTF-8 이 아니다(위치 {e.start})") from None
     try:
         return json.loads(data, object_pairs_hook=pairs, parse_constant=constant, parse_int=number(int), parse_float=number(float))
-    except json.JSONDecodeError:  # 파이썬 json 의 오류 글과 위치는 판마다 다르다(끝 쉼표: 3.13 부터 'Illegal trailing comma'). 판정 글에 넣지 않는다
+    except json.JSONDecodeError:  # json error text and position vary by Python version: keep them out
         raise ValueError(f"{where}: JSON 이 아니다(문법 오류. 위치는 python3 -m json.tool 로 본다)") from None
     except RecursionError:
         raise ValueError(f"{where}: 값이 너무 깊게 겹쳐 있다(파이썬 재귀 한도)") from None
@@ -241,10 +225,8 @@ def _loads_strict(data, where):
         raise ValueError(f"{where}: 읽다가 메모리가 모자랐다") from None
 
 
-# ---------------------------------------------------------------------------------------------
-# NIST PQCgenKAT 의 DRBG(kat/rng.c 의 randombytes_init, randombytes, AES256_CTR_DRBG_Update). AES-256 은 FIPS 197 을 그대로 짠
-# 순수 파이썬이다(블록 하나 암호화만, 상수 시간이 아니다: 공개 KAT seed 에만 쓴다). tests/test_impl.py 가 FIPS 197 C.3 벡터와
-# 참조 라이브러리로 다시 뽑은 HAETAE ctx 로 확인한다.
+# NIST PQCgenKAT DRBG (kat/rng.c: randombytes_init, randombytes, AES256_CTR_DRBG_Update).
+# The AES-256 is plain FIPS 197 Python, encrypt only and not constant time: use it only on public KAT seeds.
 def _xtime(a):
     return ((a << 1) ^ 0x1B) & 0xFF if a & 0x80 else a << 1
 
@@ -291,7 +273,7 @@ def _aes256_encrypt(round_keys, block):
     s = [b ^ k for b, k in zip(block, round_keys[0])]
     for r in range(1, 15):
         s = [_SBOX[b] for b in s]
-        s = [s[(i + 4 * (i % 4)) % 16] for i in range(16)]  # ShiftRows: 행 c 를 c 칸 왼쪽으로
+        s = [s[(i + 4 * (i % 4)) % 16] for i in range(16)]
         if r != 14:
             mixed = []
             for c in range(4):
@@ -342,7 +324,7 @@ def haetae_context(seed_hex):
     return d.take(d.take(1)[0]).hex().upper()
 
 
-CONTEXT = {"haetae": haetae_context}  # 알고리즘 → seed 에서 ctx 를 뽑는 함수. 없는 서명 알고리즘(AIMer)은 빈 ctx 로 서명했다
+CONTEXT = {"haetae": haetae_context}  # signature algorithms not listed (AIMer) signed their KATs with an empty ctx
 
 
 def context_of(alg, seed_hex):
@@ -350,15 +332,13 @@ def context_of(alg, seed_hex):
     return f(seed_hex) if f else ""
 
 
-# ---------------------------------------------------------------------------------------------
-# 참조판 목록과 정답 묶음
 class ManifestError(ValueError):
     """참조판 목록(scan/kat-kpqc.json), 발췌(scan/kat/), 또는 증적에 남은 정답 묶음 사본이 깨졌다."""
 
 
 KEM_FIELDS = ["count", "seed", "pk", "sk", "ct", "ss"]
 SIG_BASE = ["count", "seed", "mlen", "msg", "pk", "sk"]
-SIG_FIELDS = (SIG_BASE + ["siglen", "sig"], SIG_BASE + ["smlen", "sm"])  # HAETAE 꼴, AIMer 꼴(sm = msg || sig)
+SIG_FIELDS = (SIG_BASE + ["siglen", "sig"], SIG_BASE + ["smlen", "sm"])
 ROLES = ("reference", "known-variant")
 VERSION_KEYS = ("version", "latest", "role", "source", "rsp_sha256", "digest", "records", "record_digests", "sizes")
 _PID_RE = re.compile(r"[a-z0-9][a-z0-9+_-]*/[a-z0-9][a-z0-9_-]*")
@@ -621,8 +601,6 @@ def accept_from_list(items):
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# 문제지
 PROMPT_ABOUT = (
     "PQ-Proof KpqC question sheet. Run each item through your own implementation and write a response JSON: "
     "{\"format\": \"pqproof impl response 1\", \"prompt_sha256\": <prompt_sha256 of this sheet>, \"params\": <params of this sheet>, "
@@ -727,8 +705,6 @@ def example_answers(key, pick, implementation="example answers built from the re
             "implementation": implementation, "answers": answers}
 
 
-# ---------------------------------------------------------------------------------------------
-# 답안 읽기
 RESPONSE_KEYS = {"format", "prompt_sha256", "params", "implementation", "answers"}
 HEX_ANSWERS = {"ss", "pk", "sk", "ct", "sig", "sm"}
 
@@ -746,7 +722,7 @@ def parse_input(data):
     if len(data) > MAX_INPUT:
         return {"kind": None, "problem": oversize_problem(len(data))}
     head = bytes(data).lstrip()
-    if head[:1] == b"{" or head.startswith(b"\xef\xbb\xbf{"):  # BOM 붙은 JSON 은 JSON 으로 읽고 BOM 을 까닭으로 적는다
+    if head[:1] == b"{" or head.startswith(b"\xef\xbb\xbf{"):
         return _parse_response(data)
     return _parse_rsp_input(data)
 
@@ -802,12 +778,12 @@ def _parse_response(data):
 def _parse_rsp_input(data):
     out = {"kind": "rsp", "problem": None, "header": None, "records": []}
     data = bytes(data)
-    skip = 3 if data.startswith(b"\xef\xbb\xbf") else 0  # UTF-8 BOM 은 떼고 읽는다(parse_rsp 와 같은 규칙)
+    skip = 3 if data.startswith(b"\xef\xbb\xbf") else 0
     try:
         text = data[skip:].decode("ascii")
     except UnicodeDecodeError as e:
         return dict(out, problem=f".rsp 에 ASCII 밖의 바이트가 있다(위치 {e.start + skip})")
-    s = re.match(r"[^\r\n]*", text.lstrip())[0].strip()  # 첫 비지 않은 줄(줄 목록을 만들지 않는다)
+    s = re.match(r"[^\r\n]*", text.lstrip())[0].strip()
     if s.startswith("#"):
         out["header"] = shown(s[1:].strip(), 200) or None
     try:
@@ -823,7 +799,7 @@ def input_params(parsed, names, hint=None):
     impl.accept 는 목록 순서다), .rsp 는 hint(--param, 정식 이름) 또는 머리 줄 이름을 쓴다. hint 를 주면 머리 줄이
     다른 파라미터의 알려진 이름일 때만 막고, 모르는 이름(자체 빌드 이름 등)이면 hint 를 따른다(머리 줄은 증적 impl.input.header 에 남는다)."""
     if parsed["kind"] == "response":
-        order = list(dict.fromkeys(names.values()))  # 목록(정답 묶음) 순서. 답안 params 순서와 상관없이 증적은 이 순서로 적는다
+        order = list(dict.fromkeys(names.values()))
         known = sorted((p for p in parsed["params"] if names.get(p.lower()) == p), key=order.index)
         unknown = [p for p in parsed["params"] if p not in known]
         if unknown:
@@ -845,8 +821,6 @@ def input_params(parsed, names, hint=None):
     return [pid], None
 
 
-# ---------------------------------------------------------------------------------------------
-# 판정
 STATUS_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정", "review": "검토 필요"}
 
 
@@ -1102,28 +1076,20 @@ def check_row(results, control=None, problem=None, answered=True):
     return {"id": CHECK_ID, "title": CHECK_TITLE, "status": status, "expected": CHECK_EXPECTED, "actual": actual}
 
 
-# ---------------------------------------------------------------------------------------------
-# pq-verify 다리(검사 i-nist). NIST PQC(FIPS 203·204·205) 구현 감사는 사용자가 켤 때만(pqproof impl judge --pq-verify "<인자>")
-# 바깥 도구 pq-verify(MIT, PyPI)가 한다. 대상 라이브러리를 불러 실행하는 것은 pq-verify 이고 PQ-Proof 는 대상을 빌드하거나 실행하지
-# 않는다. PQ-Proof 는 pq-verify 를 하위 프로세스로 부르고(prove.py, shell 없음, --require-full-coverage 와 --json 을 붙인다) 그 JSON
-# 보고서·종료 코드·출력만 읽는다. 아래는 그 순수 함수다(인자 검사 pqverify_args, 실행 argv pqverify_argv, 넘길 환경 pqverify_env,
-# 보고서 읽기 pqverify_summary, 판정 pqverify_status, 검사 행 nist_check_row). --verify 가 증적의 보고서 사본으로 다시 판정한다.
-# 받은 보고서는 남이 만든 데이터다. JSON 으로 읽고 칸의 꼴을 확인할 뿐 그 안의 무엇도 실행하지 않는다.
+# pq-verify bridge (check i-nist), only when the user passes --pq-verify. The external tool pq-verify (MIT, PyPI) loads and runs the target library; PQ-Proof never does.
+# It is called without a shell and only its JSON report, exit code and output are read. The report is untrusted: check field shapes, never execute anything in it.
 NIST_CHECK_ID = "i-nist"
-PQV_NAME = "pq-verify"  # PATH 에서 찾는 실행 파일 이름(PQ_VERIFY 로 바꾼다)
-PQV_TESTED = "2.19.0"  # 실제 출력 고정물(tests/fixtures/pqverify/)로 시험한 판. 다른 판도 읽지만 보고서 꼴(schema 주 버전)이 같아야 한다
+PQV_NAME = "pq-verify"
+PQV_TESTED = "2.19.0"  # version of tests/fixtures/pqverify/; others need the same schema major
 PQV_SCHEMA_MAJOR = "1"
-PQV_MAX_REPORT = 16 << 20  # 보고서 상한(바이트). 넘으면 읽지 않고 미판정
-PQV_MAX_TEXT = 1 << 20  # 실행 기록에 남기는 stdout·stderr 상한(바이트). 넘으면 앞 256 KiB 와 뒤를 남긴다(DEGRADED 줄은 끝에 나온다)
-# 받는 감사(대상 라이브러리를 NIST 벡터와 대조하는 것): 옵션 → 그 감사가 쓰는 보고서 schema. 모두 PATH PARAM_SET 두 값을 받는다
+PQV_MAX_REPORT = 16 << 20
+PQV_MAX_TEXT = 1 << 20  # keeps head and tail: pq-verify prints the DEGRADED line last
 PQV_AUDITS = {"--audit-kem": "pq-verify/kem-audit-result", "--audit-dsa": "pq-verify/dsa-audit-result",
               "--audit-slhdsa": "pq-verify/slhdsa-audit-result", "--audit-contained": "pq-verify/contained-audit-result"}
-# 감사와 함께 받는 옵션(값 하나를 받는 것, 값 없는 것). 그 밖의 옵션은 받지 않는다(줄임말도 받지 않는다: pq-verify 의 argparse 는
-# 줄임말을 받아서 '--liv' 가 '--live' 로 읽힌다)
+# Any other option is refused, abbreviations too: pq-verify's argparse expands prefixes, so '--liv' means '--live'.
 PQV_VALUE_OPTS = ("--symbol-prefix", "--kem-keypair", "--kem-encaps", "--kem-decaps", "--dsa-abi", "--dsa-symbol", "--slhdsa-symbol",
                   "--accumulated", "--audit-timeout", "--fresh-seed", "--fresh-count")
 PQV_FLAG_OPTS = ("--constant-time", "--require-full-coverage", "--fail-on-finding")
-# 따로 까닭을 들어 막는 옵션(줄임말 포함)
 PQV_REFUSED = {
     "--live": "네트워크에서 NIST 벡터를 새로 받는다(결과가 실행마다 달라질 수 있다). 고정 벡터로만 감사한다",
     "--vector-dir": "고정 벡터 대신 다른 폴더의 벡터로 감사한다",
@@ -1136,8 +1102,8 @@ PQV_REFUSED = {
     "--version": "감사가 아니다",
     "--help": "감사가 아니다",
 }
-KEM_STAGES = ("keyGen", "encaps", "decaps", "ekCheck", "dkCheck", "edgeValid", "edgeEk", "edgeDk", "accumulated")  # scope 칸이 없는 KEM 감사의 완전성
-INPUT_CHECK_STAGES = frozenset({"ekCheck", "dkCheck", "edgeEk", "edgeDk"})  # FIPS 203 7.2·7.3 입력 검사(API 밖에서 해도 된다)
+KEM_STAGES = ("keyGen", "encaps", "decaps", "ekCheck", "dkCheck", "edgeValid", "edgeEk", "edgeDk", "accumulated")
+INPUT_CHECK_STAGES = frozenset({"ekCheck", "dkCheck", "edgeEk", "edgeDk"})  # FIPS 203 7.2/7.3 key checks; the standard lets the caller do them
 _ENV_DROP_PREFIX = ("PQV_", "LD_", "DYLD_")
 _ENV_DROP = frozenset({"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT"})
 
@@ -1191,7 +1157,7 @@ def pqverify_args(text):
                 i += 2
             else:
                 raise ValueError(f"{name} 뒤에 값을 준다('-' 로 시작하는 값은 {name}=값 꼴로 준다)")
-        else:  # 값 없는 옵션
+        else:
             if eq:
                 raise ValueError(f"{name} 는 값을 받지 않는다")
             i += 1
@@ -1305,7 +1271,7 @@ def pqverify_summary(audit, run, report, library_sha256=None, not_run=None):
     for name, st in stages.items():
         if not isinstance(st, dict) or _int(st.get("passed")) is None or _int(st.get("total")) is None:
             s["failed"].append(f"{shown(name, 60)} (칸이 틀림)")
-        elif "unavailable" in str(name).lower():  # 'ct:unavailable' 처럼 돌지 못한 검사를 적는 단계: 통과 못 한 단계로 세지 않는다
+        elif "unavailable" in str(name).lower():  # pq-verify names a check that could not run like 'ct:unavailable'
             s["unavailable"].append(f"{shown(name, 60)} (돌지 못함)")
         elif st["passed"] < st["total"]:
             s["failed"].append(f"{shown(name, 60)} {st['passed']}/{st['total']}")
@@ -1314,7 +1280,7 @@ def pqverify_summary(audit, run, report, library_sha256=None, not_run=None):
     if isinstance(scope, dict):
         s["scope_complete"] = _bool(scope.get("complete"))
         s["scope"] = _str(scope.get("statement")) or ("complete" if s["scope_complete"] else "partial")
-    elif s["schema"] == PQV_AUDITS["--audit-kem"]:  # KEM 보고서에는 scope 칸이 없다: 필수 단계 아홉이 모두 돌았는지(total > 0)로 본다
+    elif s["schema"] == PQV_AUDITS["--audit-kem"]:  # KEM reports have no scope field: every KEM stage must have run (total > 0)
         s["missing"] = [n for n in KEM_STAGES if not (isinstance(stages.get(n), dict) and (_int(stages[n].get("total")) or 0) > 0)]
         s["scope_complete"] = not s["missing"]
         s["scope"] = "KEM 필수 단계 9개 모두 돎" if not s["missing"] else f"돌지 않은 KEM 필수 단계: {', '.join(s['missing'])}"

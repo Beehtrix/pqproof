@@ -61,7 +61,7 @@ class Merge(unittest.TestCase):
 
     def test_pq_pq_families(self):
         self.assertEqual(rules.pqpq_families("mldsa65 + haetae3"), ["ML-DSA", "HAETAE"])
-        self.assertEqual(rules.pqpq_families("sig=ML-DSA-65; kem=SMAUG-T"), [])  # a KEM and a signature are not a hybrid
+        self.assertEqual(rules.pqpq_families("sig=ML-DSA-65; kem=SMAUG-T"), [])
 
 
 class ExceptionDigest(unittest.TestCase):

@@ -1,4 +1,4 @@
 # Regenerate build.txt (hashes for every file of each pin):
-#   uv pip compile --generate-hashes --python-version 3.13 --python-platform x86_64-unknown-linux-gnu --exclude-newer <two weeks ago> --no-header -o .github/requirements/build.txt .github/requirements/build.in
+# uv pip compile --generate-hashes --python-version 3.13 --python-platform x86_64-unknown-linux-gnu --exclude-newer <two weeks ago> --no-header -o .github/requirements/build.txt .github/requirements/build.in
 build==1.6.1
 hatchling==1.33.0

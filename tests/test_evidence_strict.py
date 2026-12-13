@@ -28,7 +28,7 @@ class Copies(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="pqproof-strict-")
 
     def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def copy(self, name=F2):
         d = os.path.join(self.tmp, name)
@@ -53,7 +53,7 @@ class StrictReceipt(Copies):
                 self.assertEqual(raw, R.dumps(R.loads_strict(raw)).encode("utf-8"))
 
     def test_duplicate_key_with_the_same_receipt_id_fails(self):
-        # 앞 값을 읽는 파서는 fail, 뒤 값을 읽는 파이썬은 pass 를 본다. receipt_id 는 그대로라 예전 verify 는 통과시켰다
+        # A first-value parser sees fail, Python (last value) sees pass, and receipt_id does not change.
         d = self.edit(lambda b: b.replace(b"{\n", b'{\n  "verdict": "fail",\n', 1))
         r = json.loads(pathlib.Path(d, "receipt.json").read_text(encoding="utf-8"))
         self.assertEqual(R.compute_id(r), r["receipt_id"])
@@ -94,7 +94,7 @@ class StrictReceipt(Copies):
 
 class Canonical(unittest.TestCase):
     def test_rfc8785_sorting_vector(self):
-        # RFC 8785 3.2.3: 키는 UTF-16 코드 단위 순서. 코드 포인트 순서였다면 이모지(U+1F600)가 U+FB33 뒤로 갔다
+        # RFC 8785 3.2.3: keys sort by UTF-16 code units. In code point order the emoji (U+1F600) would sort after U+FB33.
         value = {"€": "Euro Sign", "\r": "Carriage Return", "דּ": "Hebrew Letter Dalet With Dagesh", "1": "One",
                  "\U0001f600": "Emoji: Grinning Face", "\u0080": "Control", "ö": "Latin Small Letter O With Diaeresis"}
         order = json.loads(R.canonical(value), object_pairs_hook=lambda pairs: [k for k, _ in pairs])

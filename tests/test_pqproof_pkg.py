@@ -21,7 +21,7 @@ PROOF = pathlib.Path(__file__).resolve().parent.parent
 try:
     import pqproof
 except ImportError:
-    sys.path.insert(0, str(PROOF / "src"))  # 저장소 체크아웃
+    sys.path.insert(0, str(PROOF / "src"))
 import pqproof  # noqa: E402
 from pqproof import cli, deps, sarif  # noqa: E402
 
@@ -47,7 +47,7 @@ class SarifTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_classic_to_classic_lists_every_left_position(self):
         self.assertEqual(self.fail_code, 1)
@@ -98,7 +98,7 @@ class SarifTest(unittest.TestCase):
         run = sarif.convert(str(self.fail_out), uri_prefix="./services/app", anchor="services/app/pom.xml")["runs"][0]
         uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in run["results"]}
         self.assertTrue(all(u.startswith("services/app/") for u in uris), uris)
-        self.assertTrue(any(r["ruleId"] == "c-expect" for r in run["results"]))  # 위치 없는 실패 검사는 anchor 1행으로
+        self.assertTrue(any(r["ruleId"] == "c-expect" for r in run["results"]))
         self.assertEqual(sarif.norm_prefix("."), "")
         self.assertEqual(sarif.norm_prefix(".github/x"), ".github/x/")
 
@@ -118,8 +118,6 @@ class SarifTest(unittest.TestCase):
             sarif.convert(str(bad2))
 
     def test_rules_outside_c_classic_are_not_results(self):
-        # AES-128 은 residue 표(G-AES128)에 나오지만 c-classic 판정에 안 들어간다. c-classic 이 다른 줄로 실패해도
-        # AES-128 줄은 SARIF 결과로 내면 안 된다(고전 원본 + AES 파일)
         fixed = pathlib.Path(self.tmp, "aes-fixed")
         shutil.copytree(EXAMPLES / "classic", fixed)
         (fixed / "src/main/java/demo/sealer/Tokens.java").write_text(
@@ -129,7 +127,7 @@ class SarifTest(unittest.TestCase):
         out = pathlib.Path(self.tmp, "aes")
         prove(EXAMPLES / "classic", fixed, out)
         residue = (out / "artifacts" / "residue-fixed.txt").read_text(encoding="utf-8")
-        self.assertRegex(residue, r"GEN\s+G-AES128\s+LEFT")  # 전제: 표에는 남는다
+        self.assertRegex(residue, r"GEN\s+G-AES128\s+LEFT")
         rec = json.loads((out / "receipt.json").read_text(encoding="utf-8"))
         st = {c["id"]: c["status"] for c in rec["checks"]}
         run = sarif.convert(str(out))["runs"][0]
@@ -181,7 +179,6 @@ class DepsTest(unittest.TestCase):
         self.assertTrue(any("tls_probe" in e and "SHA256SUMS" in e for e in rep.errors), rep.errors)
 
     def test_stale_probe_version(self):
-        # 업그레이드 뒤 캐시·PROBE_BIN_DIR 에 남은 옛 탐침: doctor 는 경고, TLS_TARGETS 실행은 시작 전에 멈춘다
         sys.path.insert(0, str(PROOF))
         from pqlite import tlsprobe
         self.assertEqual(deps.PROBE_VERSION, tlsprobe.PROBE_VERSION,
@@ -241,7 +238,7 @@ class CliTest(unittest.TestCase):
                                env={"PATH": "", "PQPROOF_HOME": cli.tool_root()}, timeout=120)
         self.assertEqual(alone.returncode, 0, alone.stdout + alone.stderr)
         self.assertIn("all checks pass", alone.stdout)
-        self.assertIn("evidence intact; the verdict it records: pass", alone.stdout)  # 0.7.0: 종료 0 은 판정 통과가 아니다
+        self.assertIn("evidence intact; the verdict it records: pass", alone.stdout)
         if shutil.which("bash"):
             via_bash = subprocess.run(["bash", os.path.join(cli.tool_root(), "prove.sh"), "--verify", gold],
                                       capture_output=True, text=True, env=dict(os.environ, PYTHON=sys.executable), timeout=120)
@@ -287,7 +284,6 @@ class CliTest(unittest.TestCase):
             self.assertEqual(json.loads(pathlib.Path(p).read_text(encoding="utf-8"))["params"], ["haetae/mode2"])
 
     def test_examples_prints_the_bundled_folder(self):
-        # 0.7.0: python3 -c 'import pqproof ...' 줄은 venv 를 켜지 않으면 다른 파이썬을 불러 빈 경로를 냈다
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             self.assertEqual(cli.main(["examples"]), 0)
@@ -300,7 +296,6 @@ class CliTest(unittest.TestCase):
         self.assertIn("16 parameter sets", line)
 
     def test_folder_named_like_a_command_gets_a_warning(self):
-        # 원본 폴더 이름이 check 이면 'pqproof check fixed' 는 한 트리 점검으로 읽힌다: 바뀐 뜻을 알려 준다
         here = os.getcwd()
         with tempfile.TemporaryDirectory() as d:
             os.mkdir(os.path.join(d, "check"))
@@ -320,7 +315,7 @@ class CliTest(unittest.TestCase):
     def test_entry_marker_only_for_judging(self):
         root = cli.tool_root()
         with mock.patch.dict(os.environ, {"PQPROOF_ENTRY": "pqproof"}):
-            self.assertNotIn("PQPROOF_ENTRY", cli.child_env(root))  # --unit·--selftest·mutations 는 기본 진입점으로
+            self.assertNotIn("PQPROOF_ENTRY", cli.child_env(root))
         self.assertEqual(cli.child_env(root, entry=True)["PQPROOF_ENTRY"], "pqproof")
 
     def test_env_lists_settings_without_bash(self):
@@ -328,7 +323,6 @@ class CliTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(cli.main(["--env"]), 0)
         text = out.getvalue()
-        # 0.7.0: 영어 설정 목록(guide/configuration.md 의 표)이 먼저, prove.sh 머리 주석(한국어)이 뒤에 나온다
         self.assertTrue(text.startswith("PQ-Proof settings"), text[:80])
         self.assertIn("# prove.sh", text)
         for name in ("OUT=", "ALLOW=", "REQUIRE_REVIEW=", "TLS_TARGETS=", "FAIL_ON_REVIEW="):

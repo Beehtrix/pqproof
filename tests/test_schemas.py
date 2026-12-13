@@ -29,7 +29,7 @@ class Generated(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_released_format_schemas_do_not_change(self):
-        # 낸 판의 스키마를 고정해 둔 검증기가 있다: 칸을 더하려면 새 형식(receipt-v<n+1>)을 만든다(guide/outputs.md)
+        # Verifiers pin each released schema: to add a field, make a new format receipt-v<n+1> (guide/outputs.md).
         released = {"receipt-v2.schema.json": "7426f151b526e24c57f0400b5d152c22440aeb1b2c410fa348d8dec26206dd1f",
                     "receipt-v3.schema.json": "7a60f8f8a5360a9e7ca292902eaf06abf237e86b5015919b3d0cf4a212f054f8",
                     "receipt-v4.schema.json": "829cb61e2af8ea15298174cc8b514b93801056dcd54b81a03fd9c5e01a84027f"}
@@ -44,7 +44,7 @@ class Validate(unittest.TestCase):
         cls.receipt2 = cls.validator("receipt-v2.schema.json")
         cls.receipt3 = cls.validator("receipt-v3.schema.json")
         cls.receipt4 = cls.validator("receipt-v4.schema.json")
-        cls.receipt = cls.validator("receipt-v5.schema.json")  # 지금 판이 쓰는 형식(두 트리·한 트리 꼴 또는 구현 검증 꼴)
+        cls.receipt = cls.validator("receipt-v5.schema.json")
         cls.allow = cls.validator("unconverted.schema.json")
 
     @staticmethod
@@ -71,7 +71,7 @@ class Validate(unittest.TestCase):
                     continue
                 self.assertEqual(self.errors(by[fv], r), [])
                 for other in (v for k, v in by.items() if k != fv):
-                    self.assertTrue(self.errors(other, r))  # 다른 형식 스키마에는 맞지 않는다(format_version·note·칸)
+                    self.assertTrue(self.errors(other, r))
         self.assertLessEqual({2, 3, 4}, seen)
 
     def test_a_fresh_run_fits(self):
@@ -84,10 +84,9 @@ class Validate(unittest.TestCase):
             self.assertEqual(self.errors(self.receipt, r), [])
             on_disk = json.loads(pathlib.Path(out, "receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(self.errors(self.receipt, on_disk), [])
-            self.assertTrue(self.errors(self.receipt2, on_disk))  # 형식 5 증적은 형식 2·3·4 스키마에 맞지 않는다
+            self.assertTrue(self.errors(self.receipt2, on_disk))
             self.assertTrue(self.errors(self.receipt3, on_disk))
             self.assertTrue(self.errors(self.receipt4, on_disk))
-            # 형식 5 의 TLS 대상: 세 접속 모두 탐침 0.8.0 의 칸을 다 갖는다(both 가 객체가 아니거나 빠지면 맞지 않는다)
             from pqlite import tlsprobe
             hs = tlsprobe.parse("probe: tls_probe 0.8.0\ntarget: h:1\noffered: X25519MLKEM768\ntrust: ca-file\nresult: connected\n"
                                 "protocol: TLS 1.3\ngroup: X25519MLKEM768\ncert_sig: ML-DSA-65\ncert_key: ML-DSA-65\n").to_json()
@@ -104,9 +103,9 @@ class Validate(unittest.TestCase):
             r, code, _ = prove.impl_judge(ans, [], prove.Params({}, mode="impl"), os.path.join(tmp, "impl"), quiet=True)
             self.assertEqual((r["verdict"], code), ("pass", 0))
             self.assertEqual(self.errors(self.receipt, r), [])
-            self.assertTrue(self.errors(self.receipt, dict(r, inputs={})))  # 구현 검증 꼴에 두 트리 칸을 더하면 맞지 않는다
+            self.assertTrue(self.errors(self.receipt, dict(r, inputs={})))  # inputs is a tree-check field: the impl form must reject it
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_unknown_or_missing_fields_do_not_fit(self):
         r = json.loads((GOLD / "f2-v0.1.0" / "receipt.json").read_text(encoding="utf-8"))
@@ -122,8 +121,8 @@ class Validate(unittest.TestCase):
     def test_allowlist_forms(self):
         example = json.loads((PROOF / "examples" / "allowlist" / "unconverted.json").read_text(encoding="utf-8"))
         self.assertEqual(self.errors(self.allow, example), [])
-        self.assertEqual(self.errors(self.allow, example["unconverted"]), [])  # 배열만 있는 꼴
-        self.assertTrue(self.errors(self.allow, {"unconverted": [{"where": "A.java:1"}]}))  # why 없음
+        self.assertEqual(self.errors(self.allow, example["unconverted"]), [])
+        self.assertTrue(self.errors(self.allow, {"unconverted": [{"where": "A.java:1"}]}))
         self.assertTrue(self.errors(self.allow, {"unconverted": [{"where": "A.java:1", "why": "x", "reviewed_at": "soon"}]}))
         self.assertTrue(self.errors(self.allow, "A.java:1"))
 

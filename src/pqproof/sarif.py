@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-# sarif.py: PQ-Proof 결과 폴더(receipt.json, tables/*, artifacts/*)를 SARIF 2.1.0으로 바꾼다. 표준 라이브러리만 쓴다.
-#   python3 -I sarif.py <결과 폴더> [-o pqproof.sarif] [--uri-prefix services/app/] [--anchor 파일] [--lang en|ko] [--include-notes]
-#   pqproof sarif <결과 폴더> ...                (패키지로 깔았을 때 같은 동작)
-# 결과(result)는 고친 판에 남은 위치다. 규칙 id는 검사 id(a-cbom, c-classic, b-weakening, r-review, r-allow …)이고,
-# 수준은 그 검사가 실패면 error, 검토 필요·미판정이면 warning이다. 위치가 없는 검사(c-expect, b-tls, a-input)는
-# --anchor 를 주면 그 파일 1행의 결과로, 아니면 invocations[0].toolExecutionNotifications 로 남긴다.
-# 건너뛴 검사는 통과로 세지 않는다: 해당 없음(na)·미판정(undecided) 검사는 알림으로 남기고 run.properties.notCountedAsPass 에 적는다.
-# 읽는 파일은 receipt.json 에 적힌 SHA-256과 맞춰 보고, receipt_id(RFC 8785 + SHA-256)도 다시 계산한다. 다르면 쓰지 않고 2로 끝낸다.
-# 종료: 0 씀 · 2 사용법·증적 오류
 """Convert a PQ-Proof evidence folder to SARIF 2.1.0.
 
 Results are the positions that remain in the converted tree. The rule id is the check id and the level follows the check:
@@ -36,7 +27,7 @@ def _tool_version():
 
 
 VERSION = _tool_version()
-# SARIF 2.1.0 의 semanticVersion 은 SemVer 2.0 꼴이어야 한다. 개발 판 X.Y.Z.devN(PEP 440)은 X.Y.Z-dev.N 으로 적는다
+# SARIF 2.1.0 semanticVersion must be SemVer 2.0, so PEP 440 X.Y.Z.devN is written as X.Y.Z-dev.N.
 SEMANTIC_VERSION = re.sub(r"\.dev([0-9]+)$", r"-dev.\1", VERSION)
 
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -44,7 +35,7 @@ INFO_URI = "https://github.com/g1mn/pqproof"
 HELP_URI = "https://g1mn.github.io/pqproof/#sec-checks"
 FINGERPRINT = "pqproof/v1"
 LEVEL = {"fail": "error", "review": "warning", "undecided": "warning", "check": "note"}
-NOT_PASSED = ("na", "undecided", "skip", "skipped")  # 통과로 세지 않는 상태
+NOT_PASSED = ("na", "undecided", "skip", "skipped")
 BLOCK_LABELS = {"막음", "block", "blocking"}
 REVIEW_LABELS = {"검토 필요", "review"}
 FAMILY_EN = {
@@ -79,10 +70,9 @@ RULES = {
                "검사가 있거나 검사 범위 전체를 검증하지 못했다"),
 }
 NO_LOCATION = ("a-input", "b-tls", "c-expect", "i-kpqc", "i-nist")
-# GitHub code scanning 이 경고를 심각도로 거르게 하는 값(0.7.0, properties.security-severity, 0~10 문자열)
+# GitHub code scanning ranks alerts by properties.security-severity, a 0-10 number written as a string.
 SEVERITY = {"a-cbom": "8.0", "c-classic": "8.0", "b-weakening": "7.5", "r-review": "7.0", "b-tls": "6.0", "i-kpqc": "6.0",
             "i-nist": "6.0", "r-allow": "5.0", "c-expect": "4.0", "a-input": "3.0"}
-# --lang en 에서 CBOM 용도 칸(한국어)을 영어로(0.7.0). 다 바꾸지 못한 글은 메시지에서 뺀다(한국어를 섞지 않는다)
 USE_EN = (("키교환", "key exchange"), ("키 교환", "key exchange"), ("암호화", "encryption"), ("복호", "decryption"), ("서명", "signature"),
           ("인증서", "certificate"), ("개인키", "private key"), ("공개키", "public key"), ("키생성", "key generation"),
           ("키 생성", "key generation"), ("프로토콜", "protocol"), ("라이브러리", "library"), ("협상", "negotiation"),
@@ -96,8 +86,6 @@ def en_terms(text):
     for ko, en in USE_EN:
         text = text.replace(ko, en)
     return "" if HANGUL.search(text) else text
-# c-classic 이 세는 residue 규칙: 공개키 9계열, 보안레벨 3 미만 PQC, 레거시 쓰기(LWRITE), 서비스별 SITE.
-# G-AES128 같은 다른 GEN 규칙은 표에만 나오고 판정에 안 들어가므로 결과로 내지 않는다
 COUNTED_GEN = {"G-RSA", "G-EC", "G-CURVE", "G-OAEP-PKCS1", "G-CLASSIC-SIG", "G-JWT-ALG", "G-EDDSA", "G-X25519", "G-DH-DSA", "G-WEAK-PQC"}
 
 
@@ -105,8 +93,7 @@ class EvidenceError(Exception):
     pass
 
 
-# SARIF snippet 에 실린 비밀 값을 가린다(교차 리뷰 X33).
-# 지문(partialFingerprints)도 가린 글로 만든다: 비밀 값의 해시가 code scanning 으로 나가지 않게
+# Mask secret-looking values in SARIF snippets. partialFingerprints are built from the masked text too, so no hash of a secret reaches code scanning.
 REDACT = (
     r"(?i)(-(?:src|dest)?(?:storepass|keypass)\s+)(\"[^\"]*\"|'[^']*'|[^\s\"'`]+)",
     r"(?i)(\bpass:)(\"[^\"]*\"|'[^']*'|[^\s\"'`]+)",
@@ -136,8 +123,6 @@ def redact(text):
     return text, n
 
 
-# ---------------------------------------------------------------------------------------------
-# RFC 8785 정규형(이 증적에 나오는 값: 문자열·정수·참거짓·null·배열·객체, 드물게 실수)
 def _es_number(x):
     if isinstance(x, bool):
         return "true" if x else "false"
@@ -205,7 +190,6 @@ def receipt_id(receipt):
     return hashlib.sha256(jcs(body).encode("utf-8")).hexdigest()
 
 
-# ---------------------------------------------------------------------------------------------
 class Evidence:
     """결과 폴더를 읽는다. 파일은 receipt.json 에 적힌 SHA-256과 맞을 때만 내준다."""
 
@@ -261,7 +245,6 @@ def split_loc(loc):
     return m[1], int(m[2]), int(m[3]) if m[3] else None
 
 
-# ---------------------------------------------------------------------------------------------
 class Builder:
     def __init__(self, ev, uri_prefix="", anchor=None, lang="en", include_notes=False):
         self.ev, self.r = ev, ev.r
@@ -296,7 +279,7 @@ class Builder:
         if level is None:
             return
         if snippet:
-            pre = redact(snippet.replace(MASK, "x" * 8))[1] if MASK in snippet else 0  # 스캐너가 먼저 가린 값도 센다(규칙 묶음 6)
+            pre = redact(snippet.replace(MASK, "x" * 8))[1] if MASK in snippet else 0  # also count values the scanner already masked
             snippet, n = redact(snippet)
             self.masked += max(n, pre)
         key = redact(key)[0]
@@ -316,7 +299,6 @@ class Builder:
     def note(self, check_id, level, text):
         self.notes.append({"level": level, "message": {"text": text}, "descriptor": {"id": check_id}})
 
-    # (a) CBOM 막는 위치·허용 범위 쓰기 경로
     def cbom(self):
         c = (self.r.get("cbom") or {}).get("fixed") or {}
         text = self.ev.read(c.get("csv"), c.get("csv_sha256"))
@@ -346,7 +328,7 @@ class Builder:
                               + (f" ({', '.join(uses_en)})" if uses_en else "") + ". Quantum computers break it (Shor).",
                               f"고전 공개키가 남았다: {', '.join(algs) or '알고리즘 미상'} ({', '.join(uses)}). 쇼어 알고리즘으로 깨진다.")
                 self.add("a-cbom", lv, text, path, line, snippet=snippet, key=",".join(algs) + "|" + (snippet or ""))
-            elif why.startswith("복합 서명"):  # 규칙 묶음 2(교차 리뷰 X26)
+            elif why.startswith("복합 서명"):
                 text = self.t(f"Composite signature (ML-DSA with a classical signature): {', '.join(algs)}. A person decides whether it "
                               "may stay.", f"복합 서명(ML-DSA+고전 서명): {', '.join(algs)}. 남겨도 되는지 사람이 정한다.")
             else:
@@ -357,7 +339,6 @@ class Builder:
                 self.add("a-cbom", "warning", text.strip(), path, line,
                          snippet=snippet, key="review|" + ",".join(algs) + "|" + (snippet or ""))
 
-    # (c) residue 공개키 9계열·보안레벨 3 미만 PQC·레거시 쓰기
     def classic(self):
         j = (self.r.get("java") or {}).get("fixed") or {}
         text = self.ev.read(j.get("output"), j.get("output_sha256"))
@@ -393,7 +374,7 @@ class Builder:
             else:
                 msg = self.t(f"{cur}: {name} remains without a recorded reason.", f"{cur}: 사유 없이 남은 고전 공개키 코드 줄.")
                 self.add("c-classic", lv, msg, d[1], int(d[2]), snippet=d[3].strip(), key=f"{cur}|{d[3]}")
-        for loc in listed.get("composite") or []:  # residue 가 따로 센 복합 서명 줄(검토 필요, 규칙 묶음 2)
+        for loc in listed.get("composite") or []:
             path, line, _ = split_loc(loc)
             self.add("c-classic", "warning", self.t("Composite signature (ML-DSA with a classical signature). A person decides whether it "
                                                     "may stay.", "복합 서명(ML-DSA+고전 서명). 남겨도 되는지 사람이 정한다."),
@@ -402,7 +383,6 @@ class Builder:
             self.note("c-classic", "warning", self.t("c-classic failed but the residue output lists no line (list may be cut short)",
                                                      "c-classic 실패인데 residue 출력에 줄 목록이 없다(목록이 잘렸을 수 있다)"))
 
-    # (b) TLS 약화 수정
     def weakening(self):
         w = self.r.get("weakening") or {}
         lv = self.level("b-weakening", "error")
@@ -425,7 +405,6 @@ class Builder:
             if not files and lv:
                 self.note("r-review", lv, txt)
 
-    # r-allow: 사람 확인 전·안 쓰인 항목
     def allow(self):
         a = self.r.get("allowlist") or {}
         lv = self.level("r-allow", "warning")
@@ -449,7 +428,7 @@ class Builder:
                 path, line, end = split_loc(tgt)
                 if path:
                     self.add("r-allow", lv, text, path, line, end, key=f"#{e.get('n')}|{e.get('where')}")
-        if (self.r.get("format_version") or 1) >= 3:  # 형식 3: 이름 규칙으로만 허용한 줄도 r-allow 몫(교차 리뷰 X01)
+        if (self.r.get("format_version") or 1) >= 3:
             for loc in a.get("legacy") or []:
                 path, line, end = split_loc(loc)
                 if path:
@@ -459,7 +438,6 @@ class Builder:
         for wtxt in a.get("warnings", []):
             self.note("r-allow", "warning", str(wtxt)[:500])
 
-    # 위치 없는 검사와 통과로 세지 않는 검사
     def checks_without_location(self):
         for cid, c in self.checks.items():
             st = c.get("status")

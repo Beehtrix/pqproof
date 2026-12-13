@@ -1,6 +1,3 @@
-# print_mapping.py: mappings/<id>.json 한 파일을 Markdown 표로 찍는다(표준 라이브러리만). 검토자가 풀 리퀘스트에서 대응표를 읽도록.
-#   python3 -I tools/print_mapping.py mappings/nist-ir8547.json > table.md
-# 열: id, reference(section·table·page·note), status, note(영어), remaining(영어). 항목마다 한 줄.
 """mappings/*.json 파일의 항목을 Markdown 표로 찍는다(id, reference, status, note, remaining)."""
 import json
 import pathlib

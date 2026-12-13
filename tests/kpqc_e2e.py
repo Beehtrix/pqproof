@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-# kpqc_e2e.py: 실제 KpqC 빌드로 pqproof impl 을 끝까지 돌려 기대 판정과 맞춘다(선택 CI .github/workflows/kpqc-e2e.yml, 개발용).
-#   python3 -I tests/kpqc_e2e.py --libs <kpqc_targets.sh 의 KPQC_LIBS> --rsp <KPQC_RSP> --out <새 폴더>
-#          [--pqproof <설치한 pqproof 실행 파일>] [--nist-good LIB --nist-bad LIB --nist-pqclean LIB] [--json 결과.json]
-# 라이브러리는 tests/kpqc_targets.sh 가 만든 것이다. 문제지(pqproof impl prompt) → 예제 하네스(examples/impl/kpqc_harness.py, ctypes 로
-# 라이브러리를 실행한다) → 판정(pqproof impl judge) → pqproof --verify 를 경우마다 돌린다. 기대: 최신판 통과, 옛 판 검토 필요,
-# derand 없는 답안은 판을 못 가려 검토 필요, 일부러 틀린 빌드 실패, PQCgenKAT .rsp 통과(100/100). --nist-* 를 주면 PQ_VERIFY(또는 PATH)의
-# pq-verify 로 i-nist 도 본다: mlkem-native 통과, 결함 심은 판 실패, PQClean ML-KEM-768 clean 실패(FIPS 203 입력 검사를 API 안에서 하지 않음).
-# --pqproof 를 안 주면 이 저장소의 bash prove.sh 를 쓴다. 종료: 0 모두 기대와 같음 · 1 하나라도 다름 · 2 사용법 오류.
-# PQ-Proof 런타임은 이 파일을 쓰지 않는다(PQ-Proof 는 검사 대상을 실행하지 않고, 실행은 이 시험과 하네스가 한다).
+# PQ-Proof never runs the targets it checks; only this test and the example harness load and run them.
 """End-to-end check of pqproof impl on real KpqC builds (optional CI)."""
 import argparse
 import glob

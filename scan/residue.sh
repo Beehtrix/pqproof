@@ -1,32 +1,10 @@
 #!/bin/bash
-# residue.sh <폴더>: 고전 공개키 '잔재' 집계(일반판). 읽기만 한다. prove.sh 의 (c) 단계가 원본과 고친 판에 한 번씩 돌린다.
-#   [1] SITE   : 서비스별 '전환 대상 자리'(파일, 고전 흔적 정규식) 쌍. 일반판에는 없다. 서비스에 맞춘 판을 RESIDUE= 로 줄 때만 쓴다.
-#   [2] GEN    : 일반 고전 패턴(RSA·EC·곡선·OAEP/PKCS1·고전 서명·JWT RS/ES/PS·EdDSA·X25519 단독·DH/DSA·AES-128·NIST 보안레벨 3 미만 PQC)
-#                폴더 안 모든 텍스트 파일. 앞의 아홉 줄(G-RSA ~ G-DH-DSA)이 prove.sh 가 세는 '공개키 9계열'이다.
-#   [3] LWRITE : 이름 규칙 레거시 파일(Legacy*.java) 안 쓰기 경로(암호화·서명·키 생성·파일 쓰기). 있으면 LEFT.
-#   [4] EXPECT : 코드 줄(시험 경로 밖)의 PQC 사용 흔적(ML-KEM-768·1024, ML-DSA-65·87, KpqC). 자산 칸이 묶음(kem·sig·kpqc-kem·kpqc-sig)이다.
-#                단독 실행 판정은 kem·sig 묶음마다 한 줄 이상. prove.sh 의 c-expect 는 프로필(scan/profiles.json)이 고른 규칙만 센다.
-# 분류: code=코드 줄 LEFT / allow=이름 규칙 허용 / comment=주석·문서 줄 / test=시험 경로의 코드 줄(comment·test 는 따로 센다, LEFT 아님).
-# 이름 규칙 허용(ALLOW, LEFT 로 세지 않음. 상세 줄은 사람이 다시 본다):
-#   - Legacy*.java 파일 안(옛 데이터 읽기·검증 전용으로 떼어 낸 파일)
-#   - 주석을 뺀 코드에 'legacy'(대소문자 무관)가 있는 줄. 주석의 legacy 는 세지 않는다(교차 리뷰 X01)
-#   - G-X25519 의 같은 줄 ML-KEM(주석을 뺀 코드에서) = 하이브리드
-#   이름 규칙은 새 키·서명·암호화(RES_ALLOW_WRITEOPS, Java·Python·Go·Node)가 있는 줄을 허용하지 않는다. 같은 줄 ML-KEM 허용은
-#   Java 쓰기 연산(RES_WRITEOPS)이 있는 줄을 허용하지 않는다.
-#   prove.sh 는 이 출력의 ALLOW 줄을 같은 규칙(아래 3줄의 쓰기 경로까지)으로 다시 보고, LEFT 줄에서 허용 목록(ALLOW=)과 같은 함수 안
-#   하이브리드 결합을 따로 뺀다.
-# 시험 경로는 scan/test-paths.ere 한 곳에 두고 cbom-scan.sh 와 같이 쓴다(TEST_PATHS=<파일>로 바꿀 수 있다). 그 경로의 코드 줄은
-#   TEST 로 따로 세고 줄마다 적는다(판정에 안 넣지만 숨기지 않는다).
-#   목록 첫 줄은 시험 경로 규칙, 둘째 줄은 본 소스 표시(/src/main/)다. 표시가 있는 경로는 그 앞부분만 첫 줄에 맞춰 본다.
-# 건너뜀: 폴더는 scan/skip-dirs 한 곳(SKIP_DIRS=<파일>로 바꿀 수 있다). .git·node_modules
-#   같은 이름은 어느 깊이든, vendor·build·target·dist 는 트리 맨 위나 빌드 파일 옆일 때만이고 src/main 아래는 본다(교차 리뷰 X02·X03·X09).
-#   키·DB·비밀 모양 파일(.pem .key .p12 .jks .der .crt .sqlite3 .env)은 내용은 읽지 않고 이름 개수만.
-# 파일 목록은 임시 파일로 awk 에 넘긴다(파일 수천 개 저장소에서 인자 한도를 넘지 않게, 교차 리뷰 X08).
-# 종료 코드: 0=CLEAN(잔재 0·PQC 흔적 모두 있음) 1=RESIDUE 2=사용법 오류. bash 3.2·BWK awk 호환.
+# Read-only. Key, DB and secret-like files are counted by name only: never read their contents.
+# Exit: 0 = CLEAN, 1 = RESIDUE, 2 = usage error. Must stay compatible with bash 3.2 and BWK awk.
 ROOT=${1:?사용법: bash residue.sh <폴더>}
 ROOT=${ROOT%/}
 [ -d "$ROOT" ] || { echo "폴더 없음: $ROOT" >&2; exit 2; }
-case "$ROOT" in /*) ;; *) ROOT=$(cd "$ROOT" && pwd) ;; esac  # awk 가 파일 이름을 var=값 대입으로 읽지 않게 절대 경로로
+case "$ROOT" in /*) ;; *) ROOT=$(cd "$ROOT" && pwd) ;; esac  # absolute, so awk cannot read a file name as a var=value assignment
 HERE=$(cd "$(dirname "$0")" && pwd)
 TESTRE_FILE=${TEST_PATHS:-$HERE/test-paths.ere}
 SKIP_FILE=${SKIP_DIRS:-$HERE/skip-dirs}
@@ -36,10 +14,8 @@ RES_MAINRE=$(grep -v -e '^#' -e '^[[:space:]]*$' "$TESTRE_FILE" 2>/dev/null | se
 [ -r "$SKIP_FILE" ] || { echo "건너뛰는 폴더 목록 없음: $SKIP_FILE (SKIP_DIRS=<파일>로 준다)" >&2; exit 2; }
 TMPD=$(mktemp -d "${TMPDIR:-/tmp}/residue.XXXXXX") || exit 2
 trap 'rm -f "$TMPD"/* 2>/dev/null; rmdir "$TMPD" 2>/dev/null' EXIT
-# --- 건너뛰는 폴더(scan/skip-dirs). any 이름은 어느 깊이든 건너뛰되 경로에 main 표시가 있으면 같은 폴더에 buildfile 이
-# 있을 때만 건너뛴다. output 이름은 트리 맨 위이거나 같은 폴더에 buildfile 이 있을 때만, 경로에 main 표시가 없을 때만 건너뛴다.
-# 건너뛴 폴더 안은 보지 않는다.
-skip_load() { # SKIP_FILE → SK_ANYX·SK_OUTX(find 식), SK_ANYL(이름 목록), SK_BFS(빌드 파일), SK_MAIN, SK_MAINP(find -path 꼴)
+# --- skip-dirs (scan/skip-dirs) start
+skip_load() {
   local k v n
   SK_ANYX=""; SK_OUTX=""; SK_ANYL=" "; SK_BFS=""; SK_MAIN=""
   while read -r k v n; do
@@ -52,13 +28,14 @@ skip_load() { # SKIP_FILE → SK_ANYX·SK_OUTX(find 식), SK_ANYL(이름 목록)
       *) echo "skip-dirs 모르는 종류: $k" >&2; return 2;;
     esac
   done < <(grep -v -e '^#' -e '^[[:space:]]*$' "$SKIP_FILE")
-  SK_ANYX=${SK_ANYX:--name /}; SK_OUTX=${SK_OUTX:--name /}   # 빈 목록: '/' 는 이름에 없어 아무것도 안 맞는다
-  SK_MAINP=/; [ -n "$SK_MAIN" ] && SK_MAINP="*$SK_MAIN*"     # main 표시가 없으면 '/' 는 어느 하위 경로에도 안 맞는다
+  SK_ANYX=${SK_ANYX:--name /}; SK_OUTX=${SK_OUTX:--name /}  # empty list: no file name contains '/', so nothing matches
+  SK_MAINP=/; [ -n "$SK_MAIN" ] && SK_MAINP="*$SK_MAIN*"  # no main marker: -path / matches nothing below ROOT
 }
-skip_dirs() { # $1=ROOT → 건너뛸 폴더의 전체 경로를 한 줄에 하나씩(LC_ALL=C 순)
+skip_dirs() {
   local root=$1 d rel parent b p cut="" hit inmain bf
-  # main 표시 아래 any 이름 폴더는 잘라 내지 않고 들어가 본다(빌드 파일 옆이 아니면 운영 소스다). 판단은 아래에서 트리 안 경로로 한다
-  # shellcheck disable=SC2086  # SK_ANYX·SK_OUTX 는 '-name 이름 -o ...' 식이라 나눠 넘긴다(이름에 공백·글롭 문자가 없다)
+  # Any-name dirs under the main marker are entered, not pruned: with no build file beside them they are production source.
+  # SK_ANYX and SK_OUTX are '-name a -o -name b' lists that must word-split
+  # shellcheck disable=SC2086
   find "$root" -mindepth 1 -type d \( $SK_ANYX \) \( -path "$SK_MAINP" -print -o -prune -print \) -o -type d \( $SK_OUTX \) -print 2>/dev/null |
   LC_ALL=C sort | while IFS= read -r d; do
     hit=0
@@ -76,8 +53,8 @@ skip_dirs() { # $1=ROOT → 건너뛸 폴더의 전체 경로를 한 줄에 하�
     cut="$cut$d"$'\n'; printf '%s\n' "$d"
   done
 }
-skip_names() { # $1=ROOT → SK_PRUNEL·SK_PRUNEX: find·grep 이 이름만 보고 잘라 낼 any 이름. main 표시 아래에 같은 이름 폴더가 있는
-  # 이름은 빼고(그 폴더를 읽어야 할 수 있다), 그 이름의 다른 폴더는 skip_out 이 skip_dirs 목록으로 거른다
+skip_names() {
+  # An any-name that also exists as a folder under the main marker is not pruned by name (that folder may be production source); skip_out filters its other copies.
   local keep x
   # shellcheck disable=SC2086
   keep=" $(find "$1" -mindepth 1 -type d \( $SK_ANYX \) \( -path "$SK_MAINP" -print -o -prune \) 2>/dev/null | sed 's#.*/##' | LC_ALL=C sort -u | tr '\n' ' ')"
@@ -85,11 +62,11 @@ skip_names() { # $1=ROOT → SK_PRUNEL·SK_PRUNEX: find·grep 이 이름만 보�
   for x in $SK_ANYL; do case "$keep" in *" $x "*) ;; *) SK_PRUNEL="$SK_PRUNEL $x"; SK_PRUNEX="${SK_PRUNEX:+$SK_PRUNEX -o }-name $x";; esac; done
   SK_PRUNEX=${SK_PRUNEX:--name /}
 }
-skip_out() { # $1=skip_dirs 목록 파일. 표준 입력 줄 중 그 폴더 아래 경로로 시작하는 줄을 뺀다
+skip_out() {
   LC_ALL=C awk -v L="$1" 'BEGIN { while ((getline l < L) > 0) if (l != "") p[++n] = l "/"; close(L) }
     { for (i = 1; i <= n; i++) if (index($0, p[i]) == 1) next; print }'
 }
-# --- 건너뛰는 폴더 끝
+# --- skip-dirs end
 
 IFS= read -r -d '' RES_RULES <<'RULES'
 # KIND@@ID@@자산@@파일(SITE=파일 이름, 나머지 *)@@정규식(ERE)@@설명@@규칙별 허용 정규식(선택)
@@ -115,19 +92,18 @@ EXPECT@@E-KPQC-SIG@@kpqc-sig@@*@@[Hh][Aa][Ee][Tt][Aa][Ee]|(^|[^A-Za-z])(AIMer|AI
 RULES
 export RES_RULES RES_ROOT="$ROOT" RES_TESTRE RES_MAINRE
 export RES_ALLOWLINE='[Ll][Ee][Gg][Aa][Cc][Yy]'
-# 복합 서명 이름(ML-DSA 와 고전 서명을 한 키로 묶은 IETF LAMPS·BouncyCastle 이름, 교차 리뷰 X26). 공개키 9계열에서 LEFT 로 세지 않고
-# ALLOW 로 두면 prove.sh 가 '복합 서명'으로 따로 세어 검토 필요로 올린다. ML-DSA-44 를 묶은 것은
-# 보안레벨 3 미만이라 허용하지 않고(LEFT), G-WEAK-PQC 도 그대로 센다
+# Composite signatures (ML-DSA plus a classical signature in one key; IETF LAMPS and BouncyCastle names) are ALLOW,
+# so prove.sh counts them apart for review. ML-DSA-44 composites are left out on purpose (below security level 3): they stay LEFT.
 export RES_COMPOSITE='[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?(65|87)[-_](RSA|rsa|ECDSA|ecdsa|Ed25519|ed25519|Ed448|ed448)'
 export RES_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair'
-# 이름 규칙의 쓰기 연산: RES_WRITEOPS 에 Python·Go·Node 의 새 서명·새 암호화·새 키 생성과 토큰·인증서 서명 API 를 보탠다
 export RES_ALLOW_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|\.sign[[:space:]]*\(|(^|[^A-Za-z0-9_])Sign(PKCS1v15|PSS|ASN1)?[[:space:]]*\(|\.encrypt[[:space:]]*\(|(^|[^A-Za-z0-9_])Encrypt(OAEP|PKCS1v15)[[:space:]]*\(|generate_private_key|(^|[^A-Za-z0-9_])GenerateKey[[:space:]]*\(|\.generate[[:space:]]*\(|createSign[[:space:]]*\(|publicEncrypt[[:space:]]*\(|generateKeyPair(Sync)?[[:space:]]*\(|(^|[^A-Za-z0-9_])jwt\.encode[[:space:]]*\(|\.SignedString[[:space:]]*\(|\.signWith[[:space:]]*\(|(^|[^A-Za-z0-9_])CreateCertificate[[:space:]]*\('
 
 skip_load || exit 2
 skip_dirs "$ROOT" > "$TMPD/skip" || exit 2
 skip_names "$ROOT"
-find_files() { # 건너뛰는 폴더를 뺀 일반 파일(이름 순)
-  # shellcheck disable=SC2086  # SK_PRUNEX 는 '-name 이름 -o ...' 식이라 나눠 넘긴다(이름에 공백·글롭 문자가 없다)
+find_files() {
+  # SK_PRUNEX is a '-name x -o ...' list that must split (names hold no spaces or globs)
+  # shellcheck disable=SC2086
   find "$ROOT" -mindepth 1 \( -type d \( $SK_PRUNEX \) \) -prune -o -type f -print | skip_out "$TMPD/skip" | LC_ALL=C sort
 }
 FILES=(); SKIP=0; SKIPN=""
@@ -137,7 +113,7 @@ while IFS= read -r f; do
     *.pem|*.key|*.p12|*.pfx|*.jks|*.der|*.crt|*.cer|*.sqlite3|*.sqlite3-*|*.db|.env|*.class|*.jar|*.zip)
       SKIP=$((SKIP+1)); SKIPN="$SKIPN ${f#$ROOT/}"; continue ;;
   esac
-  grep -Iq . "$f" 2>/dev/null || continue   # 바이너리·빈 파일 제외
+  grep -Iq . "$f" 2>/dev/null || continue
   FILES+=("$f")
 done < <(find_files)
 
@@ -148,7 +124,7 @@ if [ -n "$LC" ]; then echo "INFO 레거시 호출처(쓰기 경로에서 부르�
 [ ${#FILES[@]} -gt 0 ] || { echo "검사할 파일 없음"; exit 2; }
 printf '%s\n' "${FILES[@]}" > "$TMPD/files"
 
-# --- 가림(mask) 시작: residue.sh 와 cbom-scan.sh 에 같은 글로 있다. prove.py REDACT 와 같은 값을 *** 로 가린다(교차 리뷰 X33)
+# --- mask start
 MASKFN='function mskv(re, vre,   o, p) {
   o = ""
   while (match(MS_L, re)) {
@@ -189,7 +165,7 @@ function mask(s,   w, v, k, b, t) {
   mskt("(^|[^A-Za-z0-9_])(ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[abprs]-|sk-|AKIA|ASIA|AIza)" t)
   return MS_S
 }'
-# --- 가림 끝
+# --- mask end
 LC_ALL=C awk -v RES_LIST="$TMPD/files" "$MASKFN"'
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 function short(s) { s = trim(s); if (length(s) > 150) s = substr(s, 1, 147) "..."; return s }

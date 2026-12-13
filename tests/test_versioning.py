@@ -36,18 +36,17 @@ def rewrite(d, change):
 
 class SingleVersion(unittest.TestCase):
     def test_one_place(self):
-        # 저장소: src/pqproof/__init__.py 와 pyproject(dynamic). 설치본: pqproof/_tool 바로 위 __init__.py(휠에 pyproject 는 없다)
         src = PROOF / "src" / "pqproof" / "__init__.py"
         init_path = src if src.is_file() else PROOF.parent / "__init__.py"
         init = init_path.read_text(encoding="utf-8")
         want = re.search(r'^__version__\s*=\s*"([^"]+)"', init, re.M)[1]
         self.assertEqual(V.tool_version(), want)
-        self.assertRegex(want, r"^[0-9]+\.[0-9]+\.[0-9]+(\.dev[0-9]+)?$")  # 릴리스 X.Y.Z 또는 다음 판 개발 판 X.Y.Z.devN
+        self.assertRegex(want, r"^[0-9]+\.[0-9]+\.[0-9]+(\.dev[0-9]+)?$")
         if src.is_file():
             py = (PROOF / "pyproject.toml").read_text(encoding="utf-8")
             self.assertIn('dynamic = ["version"]', py)
             self.assertIn('path = "src/pqproof/__init__.py"', py)
-            self.assertNotRegex(py, r'(?m)^version\s*=')  # 버전 숫자를 pyproject 에 따로 적지 않는다
+            self.assertNotRegex(py, r'(?m)^version\s*=')
         else:
             self.assertEqual(PROOF.name, "_tool")
 
@@ -58,17 +57,15 @@ class SingleVersion(unittest.TestCase):
         self.assertIn(f"pqproof {V.tool_version()}", out)
 
     def test_sarif_file_run_uses_the_same_version(self):
-        # prove.sh sarif 와 action.yml 은 sarif.py 를 파일로(-I) 돌린다. 그때도 driver.version 이 __version__ 이어야 한다.
-        # 옆 __init__.py 만 바꾼 사본으로도 돌려, 손으로 적은 대체값이 다시 생기면 이 시험이 잡는다
         sarif = PROOF / "src" / "pqproof" / "sarif.py"
         if not sarif.is_file():
-            sarif = PROOF.parent / "sarif.py"  # 설치본: pqproof/_tool 바로 위
+            sarif = PROOF.parent / "sarif.py"
         ev = PROOF / "tests" / "golden" / "evidence" / "f2-v0.1.0"
         tmp = tempfile.mkdtemp(prefix="pqproof-sarifver-")
         try:
             for init, want, sem in ((None, V.tool_version(), V.tool_version().replace(".dev", "-dev.")),
                                     ('__version__ = "9.8.7"\n', "9.8.7", "9.8.7"),
-                                    ('__version__ = "9.8.7.dev2"\n', "9.8.7.dev2", "9.8.7-dev.2")):  # semanticVersion 은 SemVer 꼴
+                                    ('__version__ = "9.8.7.dev2"\n', "9.8.7.dev2", "9.8.7-dev.2")):
                 with self.subTest(want=want):
                     script = sarif
                     if init:
@@ -84,7 +81,7 @@ class SingleVersion(unittest.TestCase):
                     driver = json.loads(out.read_text(encoding="utf-8"))["runs"][0]["tool"]["driver"]
                     self.assertEqual((driver["version"], driver["semanticVersion"]), (want, sem))
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_changelog_has_this_version(self):
         log = (PROOF / "CHANGELOG.md").read_text(encoding="utf-8")
@@ -111,7 +108,6 @@ class RulesetPin(unittest.TestCase):
         self.assertEqual(len(set(every)), len(every), "two ruleset names (or aliases) share a hash")
 
     def test_the_current_ruleset_records_its_comment_free_hash(self):
-        # 규칙 묶음 5부터: 주석을 뺀 해시가 있어야 주석만 고친 판을 별칭으로 받을 수 있다
         current, entries = V.ruleset_entries()
         if int(current.split("+")[0]) < 5:
             self.skipTest("ruleset before 5")
@@ -136,7 +132,7 @@ class CommentFreeHash(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("bash"), "bash 없음")
     def test_shell_lines_left_out_are_top_level(self):
-        # 뺀 줄을 '}' 로 바꾸면 bash -n 이 실패해야 한다: 맨 위 수준(명령 자리)이라는 뜻이다. 따옴표·heredoc 안이면 그냥 글이라 통과한다
+        # A dropped line replaced by '}' must fail bash -n: that proves command position. Inside quotes or a heredoc it is text and passes.
         for p, _ in V.RULESET_FILES:
             if not p.endswith(".sh"):
                 continue
@@ -199,7 +195,6 @@ class CommentFreeHash(unittest.TestCase):
                          "golden verdicts were written under another ruleset: rerun run_mutations.py --write-golden")
 
     def test_each_ruleset_uses_its_own_files(self):
-        # 묶음 1은 여섯 파일로 해시했다. 옛 증적(1, 1+modified)은 그 목록으로 다시 계산한다
         current, _ = V.ruleset_history()
         self.assertEqual(len(V.ruleset_paths("1")), 6)
         self.assertNotIn("pqlite/rules.py", V.ruleset_paths("1"))
@@ -226,7 +221,7 @@ class FormatTwo(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def copy(self, name):
         d = os.path.join(self.tmp, name)
@@ -285,7 +280,7 @@ class FormatTwo(unittest.TestCase):
         rewrite(d, lambda r: r.update(note=R.NOTE_PUBLIC1))
         self.assertIn(f"must carry the note of format {V.FORMAT_VERSION}", self.fails(d))
         d = self.copy("v2note")
-        rewrite(d, lambda r: r.update(note=R.NOTE_V2))  # 형식 2 의 NOTE 를 형식 3 증적에
+        rewrite(d, lambda r: r.update(note=R.NOTE_V2))
         self.assertIn(f"must carry the note of format {V.FORMAT_VERSION}", self.fails(d))
         d = self.copy("noskip")
         rewrite(d, lambda r: r.pop("skip_dirs"))
@@ -326,7 +321,7 @@ class RemovedVerificationNote(unittest.TestCase):
         self.assertEqual(R.verdict_text(two, en=True), "pass (2 removed verifications need review)")
 
     def test_format_one_keeps_the_old_text(self):
-        self.assertEqual(R.verdict_text(self.base(None)), "통과")  # 옛 receipt.html 이 그대로 맞게
+        self.assertEqual(R.verdict_text(self.base(None)), "통과")
 
     def test_fail_has_no_note(self):
         r = self.base(2)
@@ -336,8 +331,8 @@ class RemovedVerificationNote(unittest.TestCase):
 
 RULESET = json.loads((PROOF / "scan" / "ruleset.json").read_text(encoding="utf-8"))
 CUR = RULESET["current"]
-ONE = {"about": RULESET["about"], "current": CUR, "versions": {CUR: RULESET["versions"][CUR]}}  # 지금 묶음 하나만 든 기록(꼴 시험용)
-V010 = {"current": "1", "versions": {"1": RULESET["versions"]["1"]}}  # 0.1.0 이 낸 기록(묶음 1만)
+ONE = {"about": RULESET["about"], "current": CUR, "versions": {CUR: RULESET["versions"][CUR]}}
+V010 = {"current": "1", "versions": {"1": RULESET["versions"]["1"]}}
 
 
 def changelog(*sections):
@@ -363,7 +358,6 @@ class VersionPolicy(unittest.TestCase):
         self.assertEqual(VP.check_tree(V.tool_version(), log, RULESET), [])
 
     def test_ruleset_record_lists_the_rule_files_that_changed(self):
-        # 해시 고정 시험이 실패할 때 어느 파일이 바뀌었는지 바로 보이게: 기록의 files 와 지금 파일을 하나씩 맞춘다
         current, entries = V.ruleset_entries()
         now = {f["path"]: f["sha256"] for f in V.current_ruleset_files()}
         recorded = {f["path"]: f["sha256"] for f in entries[current]["files"]}
@@ -373,7 +367,7 @@ class VersionPolicy(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="pqproof-rsold-")
         try:
             path = os.path.join(tmp, "ruleset.json")
-            sha = RULESET["versions"]["1"]["sha256"]  # 옛 꼴은 묶음 1 시절에만 썼다
+            sha = RULESET["versions"]["1"]["sha256"]
             pathlib.Path(path).write_text(json.dumps({"current": "1", "versions": {"1": sha}}), encoding="utf-8")
             self.assertEqual(V.ruleset_history(path), ("1", {"1": sha}))
             self.assertEqual(V.ruleset_entries(path)[1]["1"], {"sha256": sha, "since": None, "verdict_impact": None, "files": None,
@@ -381,7 +375,7 @@ class VersionPolicy(unittest.TestCase):
             self.assertEqual(V.ruleset_label(sha, path), "1")
             self.assertEqual(VP.ruleset_doc(json.dumps({"current": "1", "versions": {"1": sha}}))["versions"]["1"], {"sha256": sha})
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_tree_mistakes_are_caught(self):
         ok_log = changelog(("Unreleased", "none"), ("0.1.0", "yes"))
@@ -412,7 +406,6 @@ class VersionPolicy(unittest.TestCase):
                 self.assertIn(want, "\n".join(VP.check_tree(version, log, rules)))
 
     def test_allowed_shapes(self):
-        # 주석만 바뀐 묶음(verdict_impact no)은 PATCH 에서 나와도 된다. 아직 안 낸 묶음은 [Unreleased] 가 yes 면 된다
         self.assertEqual(VP.check_tree("0.1.1", changelog(("0.1.1", "none"), ("0.1.0", "yes")),
                                        ruleset_with(since="0.1.1", verdict_impact="no")), [])
         self.assertEqual(VP.check_tree("0.1.0", changelog(("0.1.0", "yes")), ruleset_with(since="0.1.0", verdict_impact="yes")), [])
@@ -421,25 +414,21 @@ class VersionPolicy(unittest.TestCase):
         self.assertEqual(VP.check_tree("1.0.0", changelog(("1.0.0", "yes")), ruleset_with(since="1.0.0", verdict_impact="yes")), [])
 
     def test_development_versions(self):
-        # 다음 판 개발 판(X.Y.Z.devN): [Unreleased] 가 있어야 하고, 그 판의 날짜 붙은 절이 생기면 .dev 를 떼야 한다
         log = changelog(("Unreleased", "none"), ("0.1.0", "yes"))
-        one = ruleset_with(since="0.1.0")  # 0.1.0 이 낸 묶음
+        one = ruleset_with(since="0.1.0")
         self.assertEqual(VP.release_of("0.2.0.dev0"), ("0.2.0", True))
         self.assertEqual(VP.release_of("0.2.0"), ("0.2.0", False))
         self.assertEqual(VP.check_tree("0.2.0.dev0", log, one), [])
         self.assertIn("needs a '## [Unreleased]'", "\n".join(VP.check_tree("0.2.0.dev0", changelog(("0.1.0", "yes")), one)))
         self.assertIn("drop .dev", "\n".join(VP.check_tree("0.2.0.dev0", changelog(("Unreleased", "none"), ("0.2.0", "none")), one)))
         self.assertIn("is not X.Y.Z", "\n".join(VP.check_tree("0.2.0dev0", log, one)))
-        # [X.Y.Z.devN] 절은 날짜가 있든 없든 거부한다: 날짜 붙은 절이면 release.yml 날짜 확인을 넘어 개발 판이 PyPI 로 나간다
         dev_log = changelog(("Unreleased", "none"), ("0.2.0.dev0", "none"), ("0.1.0", "yes"))
         for text in (dev_log, dev_log.replace("## [0.2.0.dev0] - 2026-12-01", "## [0.2.0.dev0]")):
             self.assertIn("has '## [0.2.0.dev0]'", "\n".join(VP.check_tree("0.2.0.dev0", text, one)))
-        # 그 릴리스 판의 묶음은 아직 안 낸 것: [Unreleased] 가 yes 여야 한다
         self.assertIn("[Unreleased] does not say yes",
                       "\n".join(VP.check_tree("0.2.0.dev0", log, ruleset_with(since="0.2.0", verdict_impact="yes"))))
         self.assertEqual(VP.check_tree("0.2.0.dev0", changelog(("Unreleased", "yes"), ("0.1.0", "yes")),
                                        ruleset_with(since="0.2.0", verdict_impact="yes")), [])
-        # 사이트와 README 배지는 마지막 릴리스를 보인다
         self.assertEqual(VP.shown_version("0.2.0.dev0", log), "0.1.0")
         self.assertEqual(VP.shown_version("0.1.0", log), "0.1.0")
         gold = json.loads((PROOF / "tests" / "golden" / "verdicts.json").read_text(encoding="utf-8"))["runs"]
@@ -450,7 +439,6 @@ class VersionPolicy(unittest.TestCase):
         self.assertIn("PATCH release after 0.1.0", "\n".join(VP.check_release("0.1.1.dev0", "0.1.0", base, base, moved, gold, log)[0]))
         self.assertIn("[Unreleased] does not say verdict impact yes",
                       "\n".join(VP.check_release("0.2.0.dev0", "0.1.0", base, base, moved, gold, log)[0]))
-        # 앞 판 뒤에 태그 없이 낸 절(0.1.5)이 yes 면 된다
         between = changelog(("Unreleased", "none"), ("0.1.5", "yes"), ("0.1.0", "yes"))
         self.assertEqual(VP.check_release("0.2.0.dev0", "0.1.0", base, base, moved, gold, between)[0], [])
 
@@ -488,8 +476,6 @@ class VersionPolicy(unittest.TestCase):
                     self.assertIn(w, "\n".join(notes))
 
     def test_a_ruleset_for_the_next_release_after_a_patch_bump(self):
-        # 0.1.1 은 묶음 1로 나갔고(since 0.1.0), 묶음 2(since 0.2.0)는 다음 릴리스 몫이다: 0.1.1 을 PATCH 위반으로 보지 않고
-        # [Unreleased] 가 yes 이길 바란다. 묶음 2 의 since 가 0.1.1 이면(이 버전이 낸 것) 예전처럼 PATCH 위반이다
         gold = json.loads((PROOF / "tests" / "golden" / "verdicts.json").read_text(encoding="utf-8"))["runs"]
         base = VP.ruleset_doc(json.dumps(V010))
         now = copy.deepcopy(base)
@@ -507,13 +493,11 @@ class VersionPolicy(unittest.TestCase):
         bad, _ = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, log)
         self.assertIn("0.1.1 is a PATCH release after 0.1.0", "\n".join(bad))
         self.assertEqual(VP.shipped_ruleset(now, "0.1.0"), "1")
-        # 태그 때는 같은 상태를 막는다: v0.1.1 휠이 묶음 2 의 규칙 파일을 싣게 된다
         now["versions"]["2"]["since"] = "0.2.0"
         self.assertIn("a v0.1.1 tag would ship ruleset 2, recorded for 0.2.0", "\n".join(VP.check_tag("0.1.1", now)))
         self.assertIn("development version", "\n".join(VP.check_tag("0.2.0.dev0", now)))
         self.assertEqual(VP.check_tag("0.2.0", now), [])
         self.assertEqual(VP.check_tag("0.2.1", now), [])
-        # 앞 판 이하로 적힌 since 는 태그 검사를 통과하므로 비교 단계가 막는다
         now["versions"]["2"]["since"] = "0.1.0"
         bad, _ = VP.check_release("0.1.1", "0.1.0", now, base, gold, gold, log)
         self.assertIn("ruleset 2 is new since 0.1.0, but its since 0.1.0 is not a release after 0.1.0", "\n".join(bad))
@@ -546,17 +530,15 @@ class VersionPolicy(unittest.TestCase):
     def test_workflows_run_the_policy(self):
         wf = PROOF / ".github" / "workflows"
         if not wf.is_dir():
-            self.assertEqual(PROOF.name, "_tool")  # 설치본에는 워크플로가 없다
+            self.assertEqual(PROOF.name, "_tool")
             return
         self.assertIn("python3 -I tests/version_policy.py", (wf / "ci.yml").read_text(encoding="utf-8"))
         rel = (wf / "release.yml").read_text(encoding="utf-8")
         self.assertIn("python3 -I tests/version_policy.py", rel)
         self.assertIn("--base", rel)
-        # 사이트만 바뀐 push 는 ci.yml 이 돌지 않으므로(paths-ignore docs/**) Pages 배포 앞에서 사이트 판을 따로 본다
         self.assertIn("python3 -I tests/version_policy.py --site-only", (wf / "pages.yml").read_text(encoding="utf-8"))
 
     def test_release_refuses_a_development_version(self):
-        # release.yml 의 태그 확인 스크립트를 그대로 꺼내 돌린다: 날짜 붙은 [X.Y.Z.devN] 절이 있어도 .devN 판은 태그로 못 나간다
         wf = PROOF / ".github" / "workflows" / "release.yml"
         if not wf.is_file():
             self.assertEqual(PROOF.name, "_tool")
@@ -595,8 +577,8 @@ class SiteCheck(unittest.TestCase):
 
     def setUp(self):
         self.kat = VP.kat_counts(json.loads((PROOF / "scan" / "kat-kpqc.json").read_text(encoding="utf-8")))
-        self.ver = VP.shown_version(V.tool_version(), (PROOF / "CHANGELOG.md").read_text(encoding="utf-8"))  # 개발 판이면 마지막 릴리스
-        self.rs = VP.shipped_ruleset(RULESET, self.ver) or RULESET["current"]  # 사이트가 보일 묶음: 이 판이 낸 것
+        self.ver = VP.shown_version(V.tool_version(), (PROOF / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.rs = VP.shipped_ruleset(RULESET, self.ver) or RULESET["current"]
         self.good = {"schema": "pqproof-site-build 1", "tool_version": self.ver, "release_date": "2026-11-20", "ruleset": str(self.rs),
                      "format_version": V.FORMAT_VERSION, "format_reads": list(V.FORMAT_READS), "tests_version": self.ver,
                      "example_version": self.ver, "release_top": self.ver,
@@ -607,7 +589,6 @@ class SiteCheck(unittest.TestCase):
 
     def test_kat_counts(self):
         self.assertEqual((self.kat["algorithms"], self.kat["params"]), (4, 16))
-        # 참조판과 알려진 변형(공개된 참조판과 맞지 않는 KAT)을 나눠 센다: 사이트가 35판 전부를 참조판이라 부르지 않게
         roles = [v.get("role") for a in json.loads((PROOF / "scan" / "kat-kpqc.json").read_text(encoding="utf-8"))["algorithms"].values()
                  for p in a["params"].values() for v in p["variants"]]
         self.assertEqual(self.kat["references"], roles.count("reference"))
@@ -619,7 +600,6 @@ class SiteCheck(unittest.TestCase):
         self.assertEqual(self.check(self.good), [])
 
     def test_a_version_bump_without_a_rebuild_fails(self):
-        # 버전업 흉내: 패키지만 다음 판이고 사이트는 지금 판 그대로
         bad = self.check(self.good, version="9.9.9")
         self.assertEqual(len(bad), 4, bad)
         self.assertIn("the package is 9.9.9", bad[0])
@@ -642,17 +622,15 @@ class SiteCheck(unittest.TestCase):
         self.assertIn("no readable data-build block", "\n".join(self.check(None)))
 
     def test_same_version_mismatch_does_not_ask_for_a_version_change(self):
-        # 판은 그대로인데 규칙 묶음만 다르면 '판 올림과 같은 커밋' 안내가 아니라 이 판으로 다시 만들라는 안내
         bad = "\n".join(self.check(dict(self.good, ruleset="1")))
         self.assertIn(f"but {self.ver} ships ruleset {self.rs}", bad)
         self.assertIn("rebuild docs/index.html for this version", bad)
         self.assertNotIn("same commit as the version change", bad)
 
     def test_a_ruleset_for_the_next_release_keeps_the_site(self):
-        # 다음 릴리스 몫 묶음(since 가 지금 판보다 뒤)이 트리에 있으면 사이트는 이 판이 낸 묶음과 비교하고, KAT 목록·증적 형식은 판 올림 때 본다
         rules = copy.deepcopy(RULESET)
         nxt = "next-test"
-        shipped = str(VP.shipped_ruleset(RULESET, self.ver))  # 이 판이 낸 묶음(트리에 다음 릴리스 몫 묶음이 이미 있어도 같다)
+        shipped = str(VP.shipped_ruleset(RULESET, self.ver))
         rules["versions"][nxt] = dict(rules["versions"][str(self.rs)], sha256="f" * 64, since="99.0.0")
         rules["current"] = nxt
         expect, note = VP.site_expected(self.ver, rules)
@@ -661,11 +639,9 @@ class SiteCheck(unittest.TestCase):
         more_kat = dict(self.kat, versions=self.kat["versions"] + 1)
         self.assertEqual(VP.check_site(self.ver, expect, None, None, self.good, None), [])
         self.assertIn("KAT list versions", "\n".join(VP.check_site(self.ver, expect, V.FORMAT_VERSION, V.FORMAT_READS, self.good, more_kat)))
-        # 판을 올리면(그 묶음을 낸 판) 다시 엄격하다: 사이트를 새 묶음으로 다시 만들어야 한다
         expect, note = VP.site_expected("99.0.0", rules)
         self.assertEqual((expect, note), (nxt, None))
         self.assertTrue(VP.check_site("99.0.0", expect, V.FORMAT_VERSION, V.FORMAT_READS, self.good, self.kat))
-        # 지금 트리: 사이트는 이 판이 낸 묶음과 비교한다(다음 릴리스 몫 묶음이 있으면 알림이 붙는다)
         expect, note = VP.site_expected(self.ver, RULESET)
         self.assertEqual(str(expect), shipped)
         self.assertEqual(note is None, shipped == str(RULESET["current"]))
@@ -683,7 +659,6 @@ class SiteCheck(unittest.TestCase):
         for date, vis, want in cases:
             with self.subTest(want=want):
                 self.assertIn(want, "\n".join(self.check_full(self.good, date, vis)))
-        # data-build 만 다음 판으로 고친 사이트(보이는 칩·바닥 줄은 옛 판): 통과하지 않는다
         forged = dict(self.good, tool_version="9.9.9", tests_version="9.9.9", example_version="9.9.9", release_top="9.9.9")
         self.assertIn("version chip reads", "\n".join(VP.check_site("9.9.9", self.rs, V.FORMAT_VERSION, V.FORMAT_READS, forged, self.kat, "2026-11-20", ok)))
 
@@ -707,7 +682,7 @@ class SiteCheck(unittest.TestCase):
             pathlib.Path(path).write_text('<script type="application/json" id="data-build">{broken</script>', encoding="utf-8")
             self.assertIsNone(VP.site_info(path))
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

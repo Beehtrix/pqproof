@@ -1,5 +1,3 @@
-# rules.py: 판정 규칙(교차 리뷰 X10). prove.py 안에 있던 판정 상수와 판정 함수를 값 그대로 옮겼다.
-# 판정식 derive_verdict(실패 > 미판정 > 통과)는 증적 형식의 정의라 pqlite/receipt.py 에 둔다(--verify 가 같은 식으로 맞춰 본다).
 """Verdict rules of PQ-Proof: classical families, allow rules, hybrid window, residue reading and the checks."""
 import json
 import os
@@ -14,11 +12,8 @@ from . import tlsprobe
 from . import verify
 from .receipt import STATUS_KO
 
-# 공개키 9계열(residue.sh GEN 규칙 앞의 아홉 줄, c-classic 이 센다)과 EXPECT 규칙 이름
 FAMILIES = ["G-RSA", "G-EC", "G-CURVE", "G-OAEP-PKCS1", "G-CLASSIC-SIG", "G-JWT-ALG", "G-EDDSA", "G-X25519", "G-DH-DSA"]
 EXPECT_IDS = ("E-MLKEM768", "E-MLKEM1024", "E-MLDSA65", "E-MLDSA87", "E-SLHDSA", "E-KPQC-KEM", "E-KPQC-SIG")
-# 알고리즘 프로필(교차 리뷰 X11·X28): c-expect 가 EXPECT=kem·sig 마다 세는 EXPECT 규칙, b-tls 가 홀로 제시하는 하이브리드 그룹,
-# EXPECT=cert 가 받는 인증서 키. scan/profiles.json 한 곳에 두고 규칙 묶음 해시에 든다. PROFILE=<이름>, 기본 nist-cat3
 PROFILES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scan", "profiles.json")
 
 
@@ -42,11 +37,10 @@ def load_profiles(path=PROFILES_FILE):
 
 
 DEFAULT_PROFILE, PROFILES = load_profiles()
-# SCOPE=kex 에서 범위 안으로 보는 행
-KEX_USE = re.compile(r"키교환|TLS 설정|TLS 엔드포인트")  # cbom-scan 용도 칸('서명·키교환'처럼 섞인 것도 범위 안으로 본다)
-KEX_KINDS = {"key-exchange", "toolchain", "base-image"}  # scan.py kind
-MAX_TEXT = 1 << 20  # 허용 규칙·약화 검사가 읽는 파일 크기 상한(넘으면 줄을 못 읽어 허용 규칙이 안 걸린다)
-MIN_COMMON = 0.5  # a-input: 원본 파일 중 고친 판에도 같은 경로로 있어야 하는 몫
+KEX_USE = re.compile(r"키교환|TLS 설정|TLS 엔드포인트")
+KEX_KINDS = {"key-exchange", "toolchain", "base-image"}
+MAX_TEXT = 1 << 20
+MIN_COMMON = 0.5
 
 
 def read_text(root, rel):
@@ -64,13 +58,10 @@ def read_text(root, rel):
     return data.decode("utf-8", errors="replace")
 
 
-# ---------------------------------------------------------------------------------------------
-# 정적 TLS 신호
 DOC = re.compile(r"\.(?:md|txt|adoc|rst|html?|svg|csv|json|lock)$", re.I)
 COMMENT_LINE = re.compile(r"^\s*(?://|#|/\*|\*|--|<!--)")
 SERVER_SIGNALS = [
     ("go", re.compile(r"\.go$"), re.compile(r"\bListenAndServeTLS\b|\bServeTLS\b|\btls\.Listen\b|\btls\.NewListener\b")),
-    # 반박 검증에서 찾은 구멍: Netty·Jetty·Undertow·gRPC·Vert.x 서버 TLS와 Flask·aiohttp ssl_context=를 못 봐서 TLS 서비스가 '해당 없음'으로 통과했다
     ("java", re.compile(r"\.(?:java|kt)$"), re.compile(r"\bSSLServerSocket(?:Factory)?\b|\bHttpsServer\b|\bsetUseClientMode\s*\(\s*false|"
                                                         r"\bSslContextBuilder\s*\.\s*forServer\b|\bSslContextFactory\s*\.\s*Server\b|"
                                                         r"\baddHttpsListener\b|\buseTransportSecurity\s*\(|\.setSsl\s*\(\s*true")),
@@ -81,10 +72,8 @@ SERVER_SIGNALS = [
     ("haproxy-apache", re.compile(r"\.(?:cfg|conf)$"), re.compile(r"\bbind\s+[^\n#]*\bssl\b[^\n#]*\bcrt\b|\bSSLEngine\s+on\b")),
     ("startup", re.compile(r"(?:\.sh|Dockerfile[^/]*|compose\.ya?ml|docker-compose\.ya?ml|Procfile)$"),
      re.compile(r"--ssl-certfile|--certfile\b|--tls-cert")),
-    # 반박 검증에서 찾은 구멍: Tomcat server.xml 커넥터 TLS를 못 봐서 b-tls가 '해당 없음'이었다
     ("tomcat", re.compile(r"\.xml$"), re.compile(r"\bSSLEnabled\s*=\s*[\"']true[\"']|<SSLHostConfig\b")),
 ]
-# Spring server.ssl.* 를 읽는 파일. 예전에는 Dockerfile ENV JAVA_OPTS="-Dserver.ssl.enabled=true"와 .env를 못 봤다
 SPRING_PROPS = re.compile(r"(?:\.properties|\.ya?ml|\.env|\.sh|^Dockerfile[^/]*|^\.env[^/]*)$")
 CLIENT_SIGNALS = [
     ("java", re.compile(r"\.(?:java|kt)$"), re.compile(r"\bSSLContext\b|\bHttpsURLConnection\b")),
@@ -92,13 +81,13 @@ CLIENT_SIGNALS = [
     ("node", re.compile(r"\.(?:js|mjs|cjs|ts)$"), re.compile(r"\bhttps\.request\b|\btls\.connect\b")),
     ("python", re.compile(r"\.py$"), re.compile(r"\bssl\.create_default_context\b|\bssl\.SSLContext\b")),
 ]
-TERMINATORS = {"nginx", "haproxy-apache", "python"}  # 시스템 OpenSSL로 TLS를 받는 것(런타임 이미지의 OpenSSL이 중요)
+TERMINATORS = {"nginx", "haproxy-apache", "python"}  # TLS served by the system OpenSSL, so the runtime image's OpenSSL matters
 
 
 def tls_signals(root, scan_rows):
     server, client, terminator = [], [], False
     for path, text in scanmod._files(root):
-        if DOC.search(path) or scanmod.is_test(path):  # 시험·예제 경로는 scan/test-paths.ere 한 곳(두 스캐너와 같은 목록)
+        if DOC.search(path) or scanmod.is_test(path):
             continue
         name = path.rsplit("/", 1)[-1]
         lines = text.split("\n")
@@ -111,7 +100,7 @@ def tls_signals(root, scan_rows):
                     terminator = terminator or kind in TERMINATORS
                     break
         if SPRING_PROPS.search(name):
-            ptext = re.sub(r"(?m)^[ \t]*(?:ENV|ARG|export)[ \t]+", "", text)  # Dockerfile ENV K=V, 셸 export K=V
+            ptext = re.sub(r"(?m)^[ \t]*(?:ENV|ARG|export)[ \t]+", "", text)
             for no, key, value in sorted(verify._props(ptext)):
                 if key.startswith("server.ssl.") and not (key == "server.ssl.enabled" and value.lower() == "false"):
                     server.append(f"{path}:{no} spring")
@@ -123,43 +112,37 @@ def tls_signals(root, scan_rows):
                         client.append(f"{path}:{no} {kind}")
                         break
     for r in scan_rows:
-        # TLS 그룹 설정 행만(nginx·Go CurvePreferences·setNamedGroups·jdk.tls.namedGroups). 앱 안 KeyAgreement(ECDH·X25519)
-        # 행도 key-exchange라 TLS 없는 서비스가 'TLS 서버 신호'로 미판정이 됐다(하이브리드 키 래핑 X25519+ML-KEM이 그 꼴)
+        # Only rows that pin TLS groups. App-level key agreement (ECDH, X25519, e.g. X25519+ML-KEM key wrapping)
+        # is also key-exchange and would mark a service with no TLS as a TLS server.
         if r.kind == "key-exchange" and "pins the TLS groups" in r.detail:
             server.append(f"{r.path}:{r.line} {r.component} 그룹 설정")
             terminator = terminator or r.component == "nginx"
     return sorted(set(server)), sorted(set(client)), terminator
 
 
-# ---------------------------------------------------------------------------------------------
-# (a) CBOM
 LEGACY_FILE = re.compile(r"(?:^|/)Legacy[A-Za-z0-9_]*\.java$")
 ALLOWLINE = re.compile(r"legacy", re.I)
 WRITEOPS = re.compile(r"ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair")
-# 허용 목록 줄의 쓰기 경로(허용 규칙): Java 규칙(WRITEOPS)에 Python·Go·Node의 새 서명·새 암호화·새 키 생성을 보탠다.
-# 토큰·인증서 서명 API(PyJWT jwt.encode, Go jwt SignedString, Java jjwt signWith, Go x509.CreateCertificate)도 쓰기다.
-# 그 줄과 아래 3줄(다음 함수 머리 전까지)을 본다. getInstance("RSA…") 줄 다음 줄에서 ENCRYPT_MODE로 여는 꼴을 놓치지 않으려고.
+# write_near also reads the next 3 lines: getInstance("RSA...") is often followed by an ENCRYPT_MODE init
+# on the next line.
 ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|PSS|ASN1)?\s*\(|\.encrypt\s*\(|"
                             r"\bEncrypt(?:OAEP|PKCS1v15)\s*\(|generate_private_key|\bGenerateKey\s*\(|\.generate\s*\(|"
                             r"createSign\s*\(|publicEncrypt\s*\(|generateKeyPair(?:Sync)?\s*\(|"
                             r"\bjwt\.encode\s*\(|\.SignedString\s*\(|\.signWith\s*\(|\bCreateCertificate\s*\(")
-HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)  # MLKEM768·ML-KEM-768·ml_kem_768
+HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
 HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d|p-?256|p-?384")
-# 하이브리드 결합(허용 규칙): 같은 함수 안 몇 줄 위아래에 주석이 아닌 ML-KEM 코드가 있으면 키 교환 고전 성분은 '하이브리드 허용'.
-# 곡선 이름(secp256r1·P-256)만 있는 줄은 서명 곡선일 수 있어 창 안에 키 교환 흔적(ECDH·X25519·exchange 등)이 같이 있어야 한다.
+# A bare curve name (secp256r1, P-256) may be a signature curve, so hybrid_ok also needs a key-exchange
+# trace (HYB_KEX) in the window.
 HYB_KEX = re.compile(r"(?i)x25519|x448|\bxdh\b|ecdh|keyagreement|diffie|\.exchange\s*\(|derive_?key\s*\(|\bdh\s*\(")
 HYB_CURVE = re.compile(r"(?i)secp\d+[rk]1|\bp-?(?:256|384|521)\b|prime256v1|\bnistp\d+")
 HYB_NOT = re.compile(r"(?i)ecdsa|signature|initsign|initverify|\bsign\s*\(|\bverify\s*\(|\brsa|ed25519|ed448|eddsa|oaep|pkcs1")
-# 접근 제한자 없는 자바 메서드 머리('byte[] wrap(PublicKey k) throws Exception {')도 함수 머리로 본다. 'else if (…) {' 같은 줄도 걸리지만
-# 창이 좁아질 뿐이라(하이브리드 허용이 줄어드는 쪽) 둔다.
+# Also matches lines like 'else if (...) {'. That only narrows the hybrid window (fewer allows), so it is left as is.
 FUNC_START = re.compile(r"^\s*(?:async\s+def|def|func|fn|fun|function)\b|^\s*(?:export\s+)?(?:async\s+)?function\b|"
                         r"^\s*(?:public|private|protected|internal|static|final|override|suspend|synchronized)\b[^;=]*\(|^\s*(?:class|struct)\b|"
                         r"^\s*(?:[\w$<>\[\],.?]+\s+)+[\w$]+\s*\([^;=]*\)\s*(?:throws\s+[\w$.,\s]+)?\{")
 HYB_WINDOW = 12
 HYBRID_REASON = "같은 함수 안 ML-KEM 결합(하이브리드 고전 성분)"
 RANK = {"block": 7, "review": 6, "allow": 5, "comment": 4, "check": 3, "scope": 2, "info": 1}
-# 열지 못한 키 자료와 알고리즘을 못 읽은 공개키 API(교차 리뷰 X27·X57): '확인' 수에 묻히지 않게 검토 필요로 올리고 따로 센다.
-# REQUIRE_RESOLVED=1 이면 a-cbom 실패. 키·인증서 행(cbom-scan 용도 칸)의 이런 알고리즘 글, scan.py 의 unknown 행이 대상이다
 UNRESOLVED_USE = re.compile(r"개인키|공개키|인증서|키스토어")
 UNRESOLVED_ALG = re.compile(r"파싱 실패|열지 못함|암호화된 PKCS#8|형식 미확인|읽기 권한 없음|알고리즘 미확인")
 UNRESOLVED_KEY = "열지 못한 키 자료(알고리즘을 모름, 사람이 확인)"
@@ -175,9 +158,8 @@ def in_scope(scope, tool, use):
     return bool(KEX_USE.search(use or "")) if tool == "cbom-scan" else use in KEX_KINDS
 
 
-# 파이썬 문장 자리의 세 따옴표 글(독스트링). 코드 보기에서 지운다(교차 리뷰 X22)
 DOCSTRING = re.compile(r"(?m)^([ \t]*)[rRuUbB]?(\"\"\"|\'\'\')[\s\S]*?(?:\2|\Z)")
-CODE_KINDS = (verify.GO, verify.JS, verify.PY, verify.JAVA)  # 언어별 주석 판정을 하는 파일(verify.kind_of)
+CODE_KINDS = (verify.GO, verify.JS, verify.PY, verify.JAVA)
 PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon")
 
 
@@ -215,7 +197,7 @@ class Lines:
         return lines[line - 1]
 
 
-# 줄 끝 주석(// · # · <!-- · /* */). https:// 같은 URL은 앞이 공백·;·줄머리일 때만 주석으로 본다.
+# '//', '#' and '<!--' start a comment only at line start or after whitespace or ';', so https:// is not cut.
 TAIL_COMMENT = re.compile(r"/\*.*?(?:\*/|$)|(?:^|(?<=[\s;]))(?://|#|<!--).*$")
 
 
@@ -224,24 +206,23 @@ def code_part(text):
 
 
 LEGACY_REASONS = ("Legacy*.java(옛 데이터 읽기·검증 전용)", "같은 줄 legacy(옛 데이터 읽기·검증)")
-# 복합 서명(ML-DSA 와 고전 서명을 한 키로 묶은 IETF LAMPS·BouncyCastle 이름, 교차 리뷰 X26). 막지도 허용하지도 않고 '검토 필요'로 따로 센다. ML-DSA-44 를 묶은 것은 막는다
 COMPOSITE = scanmod.COMPOSITE_NAME
 COMPOSITE_REASON = "복합 서명(ML-DSA+고전 서명, 허용 여부는 사람이 확인)"
-CBOM_COMPOSITE = "복합 서명(PQC+고전)"  # cbom-scan.sh verdict() 가 다는 위협
-# cbom-scan.sh flag_of 가 비고 맨 앞에 붙이는 표시(note() 가 ' · ' 로 잇는다). 원본 줄 발췌나 뒤 문장의 낱말은 표시가 아니다(교차 리뷰 X06)
+CBOM_COMPOSITE = "복합 서명(PQC+고전)"
+# cbom-scan.sh flag_of writes these marks first in the note; the same words later (a source excerpt) are not marks.
 CBOM_FLAGS = ("주석", "테스트·예제")
-# cbom-scan.sh verdict() 가 NIST 보안레벨 3 미만 PQC(ML-KEM-512·ML-DSA-44·Kyber512·Dilithium2)에 다는 위협(교차 리뷰 X07). 허용하지 않는다
 CBOM_WEAK_PQC = "보안레벨 3 미만(PQC)"
-# 112비트 하한(국정원 암호 안전성 기준 초안 S1, 규칙 묶음 7): 2036년 전까지 한시 허용하는 기존 공개키 암호는 보안 강도 112비트 이상이다.
-# 키 길이가 적힌 고전 행 가운데 그보다 약한 것(RSA·DSA·KCDSA·DH·ElGamal 2048비트 미만, 224비트 미만 곡선)은 허용 규칙·허용 목록·하이브리드
-# 결합으로 빼지 않고 막는다. 길이가 안 적힌 행은 모른다고 보고 그대로 둔다.
-# ponytail: 이름과 숫자를 맞춘다. 길이를 변수로 넘기는 코드는 못 본다(cbom-scan.sh refine 이 이웃 3줄에서 찾은 숫자만 붙는다)
+# 112-bit floor (Korean NIS crypto strength criteria draft, S1): classical public-key crypto allowed until 2036
+# must have 112-bit strength. A row that states a weaker size is blocked, and no allow rule, allowlist entry or
+# hybrid pairing lifts that. Rows with no size are left alone.
+# ponytail: matches names and numbers only. A size passed in a variable is not seen (cbom-scan.sh refine
+# attaches only numbers from the 3 neighbouring lines).
 FLOOR_REASON = "112비트 미만 고전 키(2036년 전 한시 허용 대상 아님)"
 FLOOR_FF = re.compile(r"(?i)(?<![a-z])(?:rsa|(?:ec[-_]?)?kc[-_]?dsa|dsa|dhe?|diffie[-_ ]?hellman|elgamal)[-_ :]?([0-9]{3,5})(?![0-9])")
 FLOOR_EC = re.compile(r"(?i)(?<![a-z0-9])(?:secp1[0-9]{2}[rk][12]|sect1[0-9]{2}[rk][12]|prime192v[1-3]|p-?192|nistp192|"
                       r"brainpoolp1(?:60|92)[rt]1|ec-1[0-9]{2})(?![0-9])")
-# PQ/PQ 하이브리드(국정원 기준 초안 S2, 판정 영향 없음): 같은 줄 코드에 같은 종류(KEM끼리, 서명끼리)의 양자내성 계열이 둘 이상이면
-# 인벤토리 행 사유에 적고 a-cbom 결과 글에 센다. 막거나 허용하는 데는 쓰지 않는다
+# PQ/PQ hybrid (Korean NIS criteria draft, S2): two PQ families of one kind on one code line are only noted
+# and counted. They never block or allow.
 PQPQ_REASON = "PQ/PQ 하이브리드(같은 줄 양자내성 성분 둘)"
 PQ_KEM = {"ML-KEM": r"ml[-_]?kem|kyber", "SMAUG-T": r"smaug", "NTRU+": r"ntru(?:\+|_?plus)", "HQC": r"(?<![a-z])hqc",
           "FrodoKEM": r"frodo", "Classic McEliece": r"mceliece"}
@@ -308,8 +289,7 @@ def allow_reason(path, text, alg, lines=None, line=None):
         return LEGACY_REASONS[0] if LEGACY_FILE.search(path) else LEGACY_REASONS[1]
     if WRITEOPS.search(text):
         return None
-    # 하이브리드는 코드 부분에 ML-KEM이 있어야 한다. 반박 검증에서 'ECDH ... // ML-KEM-768 전환 전 임시',
-    # 'ssl_ecdh_curve X25519:prime256v1; # X25519MLKEM768은 3.5부터'처럼 주석에만 있는 줄이 '하이브리드' 허용으로 빠졌다
+    # ML-KEM must be in the code part: 'ECDH ... // ML-KEM-768 later' is not hybrid.
     code = code_part(text)
     if HYBRID_LINE.search(code) and HYBRID_PART.search(f"{alg} {code}"):
         return "같은 줄 ML-KEM(하이브리드)"
@@ -336,7 +316,7 @@ def hybrid_ok(lines, path, line, text, alg=""):
         return False
     code = code_part(text)
     if COMMENT_LINE.match(text) or HYB_NOT.search(code) or imported_names(path, text, lines, line):
-        return False  # import 줄은 이웃 import 의 MLKEM 이름에 끌려 하이브리드가 되지 않게 import_cover 로 본다
+        return False  # imports go to import_cover: a nearby MLKEM import must not make them hybrid
     kex, curve = HYB_KEX.search(f"{alg} {code}"), HYB_CURVE.search(f"{alg} {code}")
     if not (kex or curve):
         return False
@@ -360,9 +340,8 @@ def hybrid_ok(lines, path, line, text, alg=""):
     return bool(kex) or any(HYB_KEX.search(t) for t in window)
 
 
-# 허용 줄이 쓰는 import(DESIGN.md 'Allow rules'). 예: 'import java.security.spec.MGF1ParameterSpec;'이 허용 목록의 옛 데이터 복호 줄에서만
-# 쓰이는데 G-OAEP-PKCS1 로 남아 c-classic 이 실패하던 꼴. import 줄은 들여온 이름을 쓰는 코드 줄이 모두 허용 목록
-# 범위 안이거나 하이브리드 결합 줄일 때만 같은 몫으로 센다. 한 곳이라도 밖에서 쓰거나, 아무 데서도 안 쓰거나, 와일드카드면 그대로 남는다.
+# An import counts with the allowed lines (DESIGN.md 'Allow rules') only if every code line using its name is
+# allowlisted or hybrid. Used anywhere else, used nowhere, or a wildcard: it stays.
 IMP_JAVA = re.compile(r"^\s*import\s+(?:static\s+)?([\w.$]+?)(\.\*)?\s*;?\s*$")
 IMP_PY_FROM = re.compile(r"^\s*from\s+[\w.]+\s+import\s+\(?\s*([\w\s,*]+?)\s*\)?\s*$")
 IMP_PY = re.compile(r"^\s*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)\s*$")
@@ -412,7 +391,7 @@ def imported_names(path, text, lines=None, line=None):
                 w = part.split()
                 if not w or w[0] == "*":
                     return None
-                out.append(w[-1])  # 'a as b' → b
+                out.append(w[-1])
             return out
         m = IMP_PY.match(t)
         return [(x.split()[-1] if " as " in x else x.strip().split(".")[0]) for x in m[1].split(",")] if m else None
@@ -472,14 +451,14 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         threat, note, alg = r.get("양자 위협", ""), r.get("근거·비고", ""), r.get("알고리즘·키 길이", "")
         reason = None
         comment = threat in ("쇼어로 깨짐", CBOM_WEAK_PQC, CBOM_COMPOSITE) and (cbom_flags(note) or in_comment(lines, path, line, alg, note))
-        if threat == CBOM_COMPOSITE:  # 복합 서명: 막지 않고 검토 필요(교차 리뷰 X26)
+        if threat == CBOM_COMPOSITE:
             status, reason = ("comment", None) if comment else ("review", COMPOSITE_REASON)
         elif threat in ("쇼어로 깨짐", CBOM_WEAK_PQC):
             if comment:
                 status = "comment"
-            elif threat == CBOM_WEAK_PQC:  # 보안레벨 3 미만 PQC 는 허용 규칙을 쓰지 않는다
+            elif threat == CBOM_WEAK_PQC:
                 status = "block"
-            elif below_floor(alg):  # 112비트 미만 고전 키도 허용 규칙을 쓰지 않는다(S1)
+            elif below_floor(alg):
                 status, reason = "block", FLOOR_REASON
             else:
                 reason = allow_reason(path, lines.get(path, line) if line else None, alg, lines, line)
@@ -517,11 +496,11 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         if it["status"] in ("block", "allow", "check") and not in_scope(scope, it["tool"], it["use"]):
             it["status"], it["reason"] = "scope", SCOPE_REASON + (f" · {it['reason']}" if it["reason"] else "")
     for it in items:
-        # 이름 규칙(legacy)으로 이미 허용된 줄도 허용 목록이 덮으면 그 항목의 사유로 센다(LEGACY_ 로 시작하는 상수 이름 때문에 먼저
-        # 허용된 줄이 있으면 그 줄을 가리킨 허용 목록 항목이 '고전 줄 없음'으로 보였다). 쓰기 경로면 검토 필요로 올린다
+        # A line the legacy name rule already allowed still credits the allowlist entry that covers it; otherwise that
+        # entry looks like it covers no classical line (e.g. lines with LEGACY_ constants).
         legacy = it["status"] == "allow" and it["reason"] in LEGACY_REASONS
-        if not legacy and (it["status"] != "block" or it["threat"] in (scanmod.WEAK_PQC, CBOM_WEAK_PQC)  # 보안레벨 3 미만 PQC는 허용하지 않는다
-                           or it["reason"] == FLOOR_REASON):  # 112비트 미만 고전 키도(S1)
+        if not legacy and (it["status"] != "block" or it["threat"] in (scanmod.WEAK_PQC, CBOM_WEAK_PQC)
+                           or it["reason"] == FLOOR_REASON):
             continue
         path, line = split_loc(it["loc"])
         text = lines.get(path, line) if line else None
@@ -560,7 +539,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         else:
             it["status"], it["reason"] = "allow", f"{head}: {e['why'][:140]}"
             e["allowed"].append(it["loc"])
-    for it in items:  # PQ/PQ 하이브리드 표시(S2, 판정 영향 없음)
+    for it in items:
         if it["status"] == "info" and it["threat"] in (scanmod.PQC, "안전(PQC)") and not it["reason"]:
             path, line = split_loc(it["loc"])
             code = (lines.code(path, line) if line else None)
@@ -572,7 +551,6 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         by_loc.setdefault(it["loc"], set()).add(it["tool"])
     for it in items:
         it["source"] = "둘 다(같은 위치)" if len(by_loc[it["loc"]]) == 2 else it["tool"]
-    # cbom-scan이 변수라 '미확인'으로 둔 자리에 scan.py가 대입 추적으로 읽은 이름이 있으면 사유 칸에 적는다(판정은 그대로 '확인')
     traced = {}
     for r in scan_rows:
         if r.threat in (scanmod.PQC, scanmod.WEAK_PQC, scanmod.SHOR, scanmod.COMPOSITE) and ("(상수)" in r.detail or "(변수 추적)" in r.detail):
@@ -581,7 +559,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                                                     and ("(상수)" in r.detail or "(변수 추적)" in r.detail))}
     for it in items:
         if it["tool"] == "cbom-scan" and it["status"] == "check" and not it["reason"] and it["loc"] in traced:
-            if it["loc"] in pqc_only:  # 끝까지 PQC 로 추적한 자리는 참고로 내린다(교차 리뷰 X27: '확인' 수에 늘 묻혀 있었다)
+            if it["loc"] in pqc_only:
                 it["status"] = "info"
                 it["reason"] = "scan.py 대입 추적 값: " + ", ".join(dict.fromkeys(traced[it["loc"]])) + "(PQC)"
             else:
@@ -591,7 +569,6 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         if RANK[it["status"]] > RANK.get(worst.get(it["loc"]), 0):
             worst[it["loc"]] = it["status"]
     counts = {k: sum(1 for v in worst.values() if v == k) for k in RANK}
-    # 주석·테스트 중 시험·예제 경로(scan/test-paths.ere) 위치: 판정에 안 넣지만 따로 세어 보인다
     counts["tests"] = len({it["loc"] for it in items if it["status"] == "comment" and "테스트·예제" in cbom_flags(it["note"])
                            and worst[it["loc"]] == "comment"})
     counts["unresolved"] = len({it["loc"] for it in items if it["status"] == "review" and it["reason"] in (UNRESOLVED_KEY, UNRESOLVED_API)
@@ -599,8 +576,6 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
     return items, counts, len(worst)
 
 
-# ---------------------------------------------------------------------------------------------
-# (c) residue
 RES_RULE = re.compile(r"^(GEN|SITE|LWRITE|EXPECT)\s+(\S+)\s+(.*)$")
 RES_DETAIL = re.compile(r"^      (LEFT|ALLOW|COMMENT|TEST|P) (.+?):([0-9]+): (.*)$")
 
@@ -626,7 +601,6 @@ def parse_residue(text):
     if verdict is None:
         return None
     sites = [r for r in rules.values() if r["kind"] == "SITE"]
-    # 시험 경로(scan/test-paths.ere)의 고전 코드 줄: 판정에 안 넣고 따로 센다(공개키 9계열·SITE). 옛 RESIDUE 판은 test 칸이 없어 0
     tests = [f"{x['path']}:{x['line']}" for rid, r in rules.items() if r["kind"] == "SITE" or rid in FAMILIES
              for x in r["lines"] if x["type"] == "TEST"]
     return {"rules": rules, "verdict": verdict,
@@ -666,7 +640,7 @@ def reclass_residue(parsed, lines, allow):
                 if why is not None:
                     if why in LEGACY_REASONS and (allow is None or allow.match(ln["path"], ln["line"]) is None):
                         named.append(loc)
-                    elif why == COMPOSITE_REASON:  # 복합 서명: 줄 수에는 안 넣고 검토 필요로 따로 센다(X26)
+                    elif why == COMPOSITE_REASON:
                         composite.append(loc)
                     continue
                 again += 1
@@ -710,9 +684,9 @@ def java_left(j):
     return raw + lst.get("relisted", 0) - lst.get("allowed", 0) - lst.get("hybrid", 0) - lst.get("review", 0)
 
 
-# 심볼릭 링크(교차 리뷰 X04). 이 도구는 링크를 따라가지 않는다. 빌드 도구는 따라가므로, 검사 밖(트리 밖이거나 건너뛴 폴더)을 가리키는
-# 링크는 a-input 에 적는다. 이름이나 대상이 코드·설정·빌드 파일이거나 확장자가 없으면(폴더일 수 있다) 미판정, 그 밖은 검토 필요.
-# 대상 파일은 열지 않고 글만 본다(머신마다 같은 판정).
+# Symlinks are not followed, but build tools follow them, so a link that leaves the scan (outside the tree or
+# into a skipped folder) is reported in a-input. Only the link text is read, never the target, so the verdict
+# is the same on every machine.
 def link_info(rel, target, skipped=()):
     """트리 안 링크 rel → 대상 글 target 의 판단: {path, target, outside, why, code, zip}."""
     t = target.replace("\\", "/")
@@ -746,13 +720,12 @@ def expect_count(jf, ids):
     return n, shown + (f" = {n}" if len(got) > 1 else "")
 
 
-# EXPECT 규칙 이름 → 파이썬 정규식(EXPECT_FROM=api 가 CBOM 행 알고리즘에 맞춘다)
 EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)768(?![A-Za-z0-9_]))",
              "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024(?![A-Za-z0-9_]))",
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
              "E-SLHDSA": r"(?i)slh[-_]?dsa[-_.]?(sha2|shake)[-_]?(192|256)",
              "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])"}
-API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange", "key-encryption"}  # scan.py 의 API 행(이름 상수 pqc-parameter 는 뺀다)
+API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange", "key-encryption"}
 
 
 def expect_api(items, ids):
@@ -790,7 +763,6 @@ def tls_status(t_results, problem, sig_f, tls):
     → OpenSSL 교차 확인 불일치 → 통과. sig_f: (서버 신호, 클라이언트 신호), tls: 증적 tls 칸(via·probe_build)."""
     disagree = [f"{t['addr']}@{t['servername']}" + (" (OpenSSL 인증서 검증 실패)" if tlsprobe.verify_failed(t["openssl"]) else "")
                 for t in t_results if t.get("openssl") is not None and not t.get("openssl_agrees")]
-    # 실제로 잰 실패가 하나라도 있으면 그 대상은 실패다. 이유가 모두 인증서 검증 실패인 대상만 재지 못한 것으로 센다
     failed = [t for t in t_results if not t["ok"] and not tlsprobe.only_unverified(t)]
     unmeasured = [t for t in t_results if tlsprobe.only_unverified(t)]
     if problem:
@@ -798,7 +770,7 @@ def tls_status(t_results, problem, sig_f, tls):
     elif failed:
         st = "fail"
         act = "; ".join(f"{t['addr']}@{t['servername']}: {', '.join(t['why'])}" for t in failed + unmeasured)
-    elif unmeasured:  # 인증서 검증 실패는 재지 못한 것이다: 통과도 실패도 아니다(DESIGN.md 'skipped is not passed')
+    elif unmeasured:  # cert verify failed = not measured (DESIGN.md 'skipped is not passed')
         st = "undecided"
         act = ("; ".join(f"{t['addr']}@{t['servername']} trust={t.get('trust')}: {', '.join(t['why'])}" for t in unmeasured)
                + " · 서버 인증서를 믿을 CA 를 '#/절대경로/ca.pem' 으로 주거나, 더 약한 처음 본 인증서 믿기를 '#tofu' 로 명시")
@@ -815,13 +787,11 @@ def tls_status(t_results, problem, sig_f, tls):
             act += " · OpenSSL 교차 확인 불가(3.5 미만이거나 컨테이너 모드, tls_probe 결과만)"
     if tls.get("via", "host") != "host" and any(t.get("trust") == tlsprobe.TRUST_SYSTEM for t in t_results):
         act += " · 컨테이너 모드의 system 신뢰는 대상 이미지의 신뢰 저장소(대상이 고를 수 있다, CA 파일을 주면 그 CA 만 믿는다)"
-    if tls.get("probe_build"):  # 탐침 바이너리 출처(교차 리뷰 X47)
+    if tls.get("probe_build"):
         act += f" · tls_probe {tlsprobe.PROVENANCE_KO.get(tls['probe_build'], tls['probe_build'])}"
     return st, act
 
 
-# ---------------------------------------------------------------------------------------------
-# 검사 판정식: 단계마다 모은 결과로 검사 여덟 줄과 판정을 낸다. prove.run 이 부른다.
 def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o, sig_f, tls, problem, deny, changed, review,
           allow, allow_path, derive_verdict, inputs_extra=None):
     """(checks, verdict, pending, unused, live, name_only). derive_verdict 는 pqlite/receipt.py 의 것(증적 형식의 판정식)을 받는다.
@@ -834,13 +804,10 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
 
     cf, co = cbom["fixed"], cbom["orig"]
     prof = PROFILES[getattr(params, "profile", DEFAULT_PROFILE)]
-    # review(검토 필요): 막는 위치는 0인데 허용 목록에 쓰기 경로 줄이 있다(허용 규칙). 판정은 바꾸지 않고 줄·사유를 남긴다
     a_status = "fail" if cf["blocking"] else ("undecided" if not cf["cbom_scan_ok"] else ("review" if cf["review"] else "pass"))
     if a_status == "review" and cf.get("unresolved") and getattr(params, "require_resolved", False):
-        a_status = "fail"  # REQUIRE_RESOLVED=1: 열지 못한 키 자료·못 읽은 공개키 API 가 남으면 실패(교차 리뷰 X27)
+        a_status = "fail"
     kex = params.scope == "kex"
-    # a-input: 두 입력이 같은 서비스의 전·후인지, 판정 근거가 있는지. 도구가 원본에서 아무것도 못 찾으면 고친 판 0은
-    # 증거가 아니다(못 보는 언어·프레임워크, 잘못 준 폴더). 반박 검증에서 Netty·Flask TLS 서비스가 그대로 통과했다.
     o_paths, f_paths = {x[0] for x in files_o}, {x[0] for x in files_f}
     common = len(o_paths & f_paths)
     orig_code = (sum(v["code"] for v in java_rec["orig"]["families"].values())
@@ -849,7 +816,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     vanished = sorted({split_loc(it["loc"])[0] for it in cbom_items["orig"] if it["status"] == "block"} & (o_paths - f_paths))
     in_act = (f"공통 파일 {common}/{len(o_paths)} · 원본 막는 위치 {co['blocking']}"
               + ("" if kex else f" · 원본 공개키 code {orig_code}") + f" · TLS 실측 대상 {len(t_results)}")
-    single = getattr(params, "mode", "pair") == "check"  # 한 트리 점검(--check, 교차 리뷰 X13): 두 트리 대조는 해당 없음
+    single = getattr(params, "mode", "pair") == "check"
     if single:
         in_st = "na"
         in_act = "단일 트리 점검: 공통 파일·원본 근거·사라진 파일은 보지 않음"
@@ -866,13 +833,11 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
                    + (" 외" if len(vanished) > 4 else "") + "(기능을 지워서 0이 된 것이 아닌지 확인)")
     else:
         in_st = "pass"
-    # 고친 판의 링크와 건너뛴 폴더(교차 리뷰 X02·X03·X04·X09): 검사 밖을 가리키는 코드·폴더 링크는 미판정(REQUIRE_REVIEW=1 이면 실패),
-    # 그 밖 검사 밖 링크와 코드 파일이 든 건너뛴 산출물 폴더는 검토 필요. 판정은 앞의 조건이 더 무겁다
     fx = (inputs_extra or {}).get("fixed") or {"links": [], "skipped_output": []}
     out_links = [x for x in fx["links"] if x["outside"]]
     code_links = [x for x in out_links if x["code"]]
     skip_code = [x for x in fx["skipped_output"] if x["code"]]
-    oversize = fx.get("oversize") or []  # 크기 한도를 넘어 정밀 검사에서 빠진 코드·설정 파일(교차 리뷰 X56)
+    oversize = fx.get("oversize") or []
     if out_links:
         in_act += (f" · 검사 밖을 가리키는 링크 {len(out_links)}개(이 도구는 따라가지 않고 빌드 도구는 따라간다): "
                    + ", ".join(f"{x['path']} -> {x['target'][:60]}({x['why']})" for x in out_links[:4]) + (" 외" if len(out_links) > 4 else ""))
@@ -887,7 +852,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
         in_act += " · 코드·폴더 링크는 내용을 보지 못해 판정할 수 없다(대상을 트리에 넣거나 링크를 지운다)"
         if params.require_review:
             in_st = "fail"
-        elif in_st in ("pass", "review", "na"):  # 한 트리 점검(na)도 같다: 링크 너머 코드를 못 봤다
+        elif in_st in ("pass", "review", "na"):
             in_st = "undecided"
     elif (out_links or skip_code or oversize) and in_st in ("pass", "na"):
         in_st = "review"
@@ -914,11 +879,11 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     else:
         check("b-weakening", "TLS 약화 수정 없음", "fail" if deny else "pass", "deny 0",
               f"deny {len(deny)}" + (": " + "; ".join(deny[:3]) if deny else "") + f" · 본 파일 {len(changed)}")
-    if not tls["applicable"] and sig_o[0] and not single:  # TLS를 걷어 내고 평문으로 바꾼 판이 '해당 없음'으로 통과하지 않게(반박 검증에서 찾음)
+    if not tls["applicable"] and sig_o[0] and not single:
         check("b-tls", "TLS 하이브리드 협상·옛 클라이언트", "undecided", "TLS 서버 신호 없음",
               f"원본 TLS 서버 신호 {len(sig_o[0])}곳({', '.join(sig_o[0][:3])})이 고친 판에서 0: TLS를 걷어 냈는지 사람이 확인"
               "(TLS 제거는 약화다. 일부러 앞단으로 옮겼으면 그 앞단 주소를 TLS_TARGETS로)")
-    elif not tls["applicable"] and sig_f[1]:  # 클라이언트 TLS만 있는 서비스가 말없이 '해당 없음'이었다
+    elif not tls["applicable"] and sig_f[1]:
         check("b-tls", "TLS 하이브리드 협상·옛 클라이언트", "review", "TLS 서버 신호 없음",
               f"TLS 서버 신호 0, 클라이언트 TLS 신호 {len(sig_f[1])}곳({', '.join(sig_f[1][:3])}): tls_probe는 서버만 잰다. "
               "이 클라이언트가 X25519MLKEM768을 제시하는지(jdk.tls.namedGroups·BCJSSE·Go CurvePreferences 등) 사람이 확인")
@@ -984,12 +949,12 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
                     st = "undecided" if st == "pass" else st
                 elif n < 1:
                     st = "fail"
-            else:  # tls, cert: b-tls 판정을 따른다
+            else:
                 b = next(c for c in checks if c["id"] == "b-tls")["status"]
                 parts.append(f"{e} → b-tls {STATUS_KO[b]}")
                 if b == "fail" or (b == "na" and e in ("tls", "cert")):
                     st = "fail"
-                elif b in ("undecided", "review") and st == "pass":  # review = 클라이언트 TLS만, 잰 것이 없다
+                elif b in ("undecided", "review") and st == "pass":  # b-tls review = client TLS only, nothing measured
                     st = "undecided"
         check("c-expect", "EXPECT PQC 사용", st, "EXPECT=" + ",".join(params.expect) + " 마다 1줄 이상(tls·cert는 b-tls 통과)"
               + f", 프로필 {getattr(params, 'profile', DEFAULT_PROFILE)}"
@@ -1000,18 +965,14 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     else:
         check("r-review", "검증 생략 흔적(검토 등급, 실패 아님)", "review" if review else "pass", "0 또는 줄마다 사유",
               f"{len(review)}건" + (": " + "; ".join(f"{x['path']} {x['rule']}" for x in review[:3]) if review else ""))
-    # r-allow: 허용 목록이 판정에서 뺀 줄을 사람이 확인했다는 기록(reviewed_by·reviewed_at)이 있는가. 도구는 사유가 맞는지
-    # 모르므로 확인 전 허용은 검토 등급으로 남기고(판정 그대로), REQUIRE_REVIEW=1 이면 실패로 막는다. 목록 맨 위 칸은
-    # reviewed_digest 가 지금 목록과 맞을 때만 센다(확인 뒤 더하거나 고친 항목이 예전 확인을 물려받지 않게, allowlist.resolve_reviews)
-    # 고친 판에서 안 쓰인 항목(unused)도 여기서 본다: 목록은 어느 트리에 대든 걸리므로 그 항목은 원본 같은 다른 트리의 고전 줄을 가린다
-    # (결함 D1). 판정은 그대로 두고 검토 필요로, REQUIRE_REVIEW=1 이면 실패로 막는다. 고친 판에서 지운 파일처럼
-    # 고친 판에서는 무효·제외·트리 밖인데 원본 고전 줄을 덮는 항목도 안 쓰인 항목으로 센다(allowlist.counts_unused, 독립 검토에서 찾음)
-    # 이름 규칙(Legacy*.java·코드의 legacy)으로만 허용한 줄도 여기서 본다(교차 리뷰 X01): 허용 목록 항목도 사람 확인도 없이 판정에서
-    # 빠지므로 검토 필요, REQUIRE_REVIEW=1 이면 실패다. 꼭 남길 줄이면 허용 목록에 사유와 함께 적고 사람이 확인한다
+    # The tool cannot judge an allow reason, so unreviewed entries stay review (fail with REQUIRE_REVIEW=1).
+    # Unused entries count too: the list applies to any tree, so an entry unused here can still hide classical
+    # lines in another tree such as the original. So do lines allowed only by the name rule: no entry and no
+    # human review covers them.
     live = [e for e in allow.entries if e["status"] in al.IN_EFFECT]
     pending = allow.unreviewed()
     unused = allow.unused()
-    expired = allow.expired() if hasattr(allow, "expired") else []  # expires_at 이 지난 허용 항목(교차 리뷰 X31)
+    expired = allow.expired() if hasattr(allow, "expired") else []
     jfx = java_rec["fixed"] or {}
     name_only = sorted({it["loc"] for it in cbom_items["fixed"] if it["status"] == "allow" and it["reason"] in LEGACY_REASONS}
                        | (set((jfx.get("listed") or {}).get("name_rule") or []) if not kex else set()), key=al._loc_key)
@@ -1026,7 +987,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
                 + (" 외" if len(name_only) > 4 else "") if name_only else "")
     exp_txt = (f"만료된 항목 {len(expired)}건: " + ", ".join(f"#{e['n']} {e['expires_at']}" for e in expired[:4])
                + (" 외" if len(expired) > 4 else "") if expired else "")
-    gaps = allow.exception_gaps() if hasattr(allow, "exception_gaps") else []  # 예외 관리 칸이 빈 exception 항목(G9, 판정 영향 없음)
+    gaps = allow.exception_gaps() if hasattr(allow, "exception_gaps") else []
     for e in gaps:
         miss = ", ".join(k for k in al.EXCEPTION_FIELDS if k not in (e.get("exception") or {}))
         allow.warnings.append(f"#{e['n']} kind exception 인데 {miss} 칸이 없다(남겨 둔 곳의 잔여 위험·보완통제·교체 계획, guide/allowlist.md)")
@@ -1046,10 +1007,6 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     return checks, verdict, pending, unused, live, name_only
 
 
-# ---------------------------------------------------------------------------------------------
-# 구현 검증(impl): 검사 두 줄 i-kpqc(KpqC KAT 대조)·i-nist(pq-verify 다리)와 판정. 파라미터별 판정(어느 참조판과 맞는가, 받아 줄 판인가)은
-# pqlite/impl.py 의 match_versions·control_problem 이, pq-verify 보고서 판정은 pqverify_status 가 하고, 검사 행은 impl.check_row·
-# impl.nist_check_row 가 만든다(--verify 가 같은 함수로 다시 만들어 맞춘다).
 def judge_impl(results, control, problem, derive_verdict, nist=None, answered=True):
     """(checks, verdict). results: impl.match_versions 결과(파라미터마다), control: 자기 점검 까닭(None 이면 통과), problem: 답안 전체의
     문제(읽지 못함, 모르는 파라미터, 64 MiB 상한). 자기 점검 실패와 답안 문제는 미판정이다(건너뛴 대조는 통과가 아니다).

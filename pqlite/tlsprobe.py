@@ -1,9 +1,4 @@
-# from g1mn/pq-proof 7b7803f (MIT)
-# 수정: prove.py에서 순수 함수만(Handshake, parse, control_problem, 상수, connect·serve argv, source_sha256) 가져오고
-#       microVM 세션 함수(build_probe·install_probe·verify_probe·listeners·controls·probe_target)는 버렸다.
-#       대신 맥(host)과 컨테이너 이름공간(container:<이름>) 두 실행기를 새로 썼다. parse는 cert_sig·cert_key·trust 줄과
-#       사슬 줄(chain_sig·chain_key·verified_key)도 읽는다. 하이브리드와 기존 그룹을 함께 제시하는 셋째 접속(both)을 더했다.
-#       참조 대조는 프로필의 하이브리드 그룹으로 한다.
+# from g1mn/pq-proof 7b7803f (MIT), modified
 """고정 버전 TLS 탐침(tls_probe)을 돌리고 출력을 읽는다. 양성·음성 대조가 성립할 때만 대상 판정이 유효하다.
 
 하이브리드 그룹 G 는 프로필이 정한다(기본 X25519MLKEM768, cnsa2 는 SecP384r1MLKEM1024).
@@ -19,7 +14,7 @@
 신뢰: CA를 주지 않으면 시스템 루트로 검증한다(trust=system, 0.7.0부터 맥도 Go 검증기와 Apple 기본 루트). CA 파일(ca-file)이나 명시적 TOFU(tofu, 더 약함)를 고를 수 있다.
 인증서 검증이 실패한 핸드셰이크는 협상을 재지 못한 것이라 거부·고전 협상으로 읽지 않는다(verify_failed).
 """
-from __future__ import annotations  # 맥 기본 python3 3.9에서 str | None 주석이 돌게
+from __future__ import annotations
 import hashlib
 import ipaddress
 import os
@@ -35,15 +30,14 @@ PROBE_NAME = "tls_probe"
 PROBE_VERSION = "0.8.0"
 HERE = pathlib.Path(__file__).resolve().parent.parent
 PROBE_SRC = HERE / "probe"
-BIN_DIR = pathlib.Path(os.environ.get("PROBE_BIN_DIR") or HERE / "bin")  # build-probe.sh 와 같은 PROBE_BIN_DIR
+BIN_DIR = pathlib.Path(os.environ.get("PROBE_BIN_DIR") or HERE / "bin")
 HYBRID_GROUPS = ("X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024")
-OFFER_HYBRID = "X25519MLKEM768"  # 하이브리드만 아는 클라이언트: 붙으면 ML-KEM으로 협상한 것
-# ML-KEM 이전 클라이언트. P-384 는 CNSA 1.0 클라이언트와 브라우저가 보낸다: 빠지면 P-384 를 먼저 고르는 서버를 함께 제시에서,
-# CLASSIC=deny 에서 P-384 로 받아 주는 서버를 옛 클라이언트에서 놓친다
+OFFER_HYBRID = "X25519MLKEM768"
+# P-384 stays in the classical offer: CNSA 1.0 clients and browsers send it. Without it the combined offer misses servers that pick P-384 first, and CLASSIC=deny misses servers that accept P-384.
 OFFER_CLASSICAL = "X25519,P-256,P-384"
 NEGATIVE_GROUPS = "X25519"
 REFERENCE_POSITIVE = f"{OFFER_HYBRID},X25519"
-REF_SERVERS = 4  # references() 가 띄우는 참조 서버 수(ContainerRunner.ref_addr 의 포트 보폭)
+REF_SERVERS = 4
 
 
 def reference_positive(group=OFFER_HYBRID):
@@ -57,7 +51,7 @@ def reference_classic_first(group=OFFER_HYBRID, first="X25519"):
 
 REFERENCE_CLASSIC_FIRST = reference_classic_first()
 TRUST_SYSTEM, TRUST_CA, TRUST_TOFU = "system", "ca-file", "tofu"
-# tls_probe 가 검증 실패 error 줄 앞에 붙이는 말. 옛 탐침은 Go 의 기본 낱말을 그대로 찍었다
+# Prefix tls_probe puts on a verify-failure error. Older probes printed Go's own wording, which the regex also accepts.
 VERIFY_FAILED = "certificate verification failed: "
 _VERIFY_FAILED_RE = re.compile(r"^(?:certificate verification failed: |tls: failed to verify certificate: )")
 UNVERIFIED_WHY = "인증서 검증 실패로 재지 못함"
@@ -69,13 +63,13 @@ class Handshake:
     group: str | None
     protocol: str | None
     error: str | None
-    client: str  # tls_probe | openssl
+    client: str
     cert_sig: str | None = None
     cert_key: str | None = None
     trust: str | None = None
-    cipher: str | None = None  # 0.5.0 탐침부터(옛 출력·openssl 은 None)
-    cert_not_after: str | None = None  # 잎 인증서 만료 시각(RFC 3339 UTC), 국정원 가이드북 초안 G7
-    # 0.8.0 탐침부터(KISA 가이드 초안 K14·K22): 서버가 보낸 사슬의 서명 알고리즘·공개키, 검증에 쓰인 사슬의 공개키(잎부터, 쉼표로)
+    cipher: str | None = None
+    cert_not_after: str | None = None  # RFC 3339 UTC; NIS guidebook draft G7
+    # KISA guide draft K14, K22: signature algorithms and keys of the chain the server sent, and keys of the verified chain (leaf first, comma separated).
     chain_sig: str | None = None
     chain_key: str | None = None
     verified_key: str | None = None
@@ -119,7 +113,7 @@ def parse(text):
                          verified_key=_field(text, "verified_key") if ok else None)
     cipher = re.search(r"^(?:New|Reused), (\S+), Cipher is (\S+)", text, re.M)
     alert = re.search(r"^.*alert.*$", text, re.M | re.I)
-    # -verify_return_error 로 끊겨도 s_client 는 ServerHello 에서 고른 "Cipher is ..." 와 그룹을 찍는다. 그래서 검증 실패를 먼저 본다
+    # Even when -verify_return_error aborts, s_client prints the Cipher and group chosen in ServerHello, so check for a verify failure first.
     verr = re.search(r"^verify error:num=[0-9]+:(.*?)[ \t]*$", text, re.M)
     vcode = re.search(r"^\s*Verify return code: ([1-9][0-9]*) \((.*)\)", text, re.M)
     if verr or vcode or re.search(r"certificate verify failed", text):
@@ -129,7 +123,7 @@ def parse(text):
         err = alert[0].strip() if alert else "no cipher negotiated"
         return Handshake(ok=False, group=None, protocol=None, error=err, client="openssl")
     group = re.search(r"^Negotiated TLS1\.3 group: (\S+)[ \t]*$", text, re.M)
-    if not group:  # classical groups are reported only as the peer's temporary key
+    if not group:
         group = re.search(r"^(?:Peer|Server) Temp Key: ([^,\s]+)", text, re.M)
     proto = re.search(r"^\s*Protocol\s*:\s*(\S+)", text, re.M)
     sig = re.search(r"^Peer signature type: (\S+)", text, re.M)
@@ -174,7 +168,7 @@ def target_verdict(hybrid, classical, classic="allow", group=OFFER_HYBRID, both=
         pass
     elif hybrid.group != group:
         why.append(f"하이브리드 전용 제시에 {group}가 아님({hybrid.group or hybrid.error})")
-    elif (hybrid.protocol or "").replace(" ", "").replace("v", "") != "TLS1.3":  # "TLS 1.3"(Go), "TLSv1.3"(OpenSSL)
+    elif (hybrid.protocol or "").replace(" ", "").replace("v", "") != "TLS1.3":  # "TLS 1.3" (Go), "TLSv1.3" (OpenSSL)
         why.append(f"프로토콜이 TLS 1.3이 아님({hybrid.protocol})")
     if verify_failed(classical):
         pass
@@ -190,7 +184,6 @@ def target_verdict(hybrid, classical, classic="allow", group=OFFER_HYBRID, both=
         why.append(f"함께 제시({offer_both(group)})에 서버가 기존 그룹을 고름({both.group})")
     elif both.group != group:
         why.append(f"함께 제시({offer_both(group)})에 {group}가 아님({both.group or both.error})")
-    # 검증 실패는 서버가 거부한 것도 고전으로 붙은 것도 아니다: 재지 못했다
     why += [f"{UNVERIFIED_WHY}({name}, trust={h.trust or '?'}): {h.error}"
             for name, h in (("하이브리드 전용 제시", hybrid), ("옛 클라이언트", classical), ("함께 제시", both))
             if h is not None and verify_failed(h)]
@@ -226,8 +219,7 @@ def source_sha256(src=PROBE_SRC):
     return h.hexdigest()
 
 
-# 릴리스 빌드의 tls_probe 해시(교차 리뷰 X47). 릴리스 작업이 같은 실행에서 만든 SHA256SUMS 를 휠·sdist 에 이 이름으로 넣는다. 소스 저장소에는
-# 없다(그때 탐침은 '릴리스 해시 없음'). 실행할 때 바이너리 해시가 이 목록과 맞으면 '릴리스 빌드', 다르면 '릴리스 빌드 아님'으로 증적과 b-tls 에 적는다
+# The release job writes the SHA256SUMS of its own tls_probe build into the wheel and sdist under this name. The source repository has no such file, so a source run has no release hashes.
 RELEASE_SUMS = pathlib.Path(__file__).with_name("tls_probe-release.sha256")
 
 
@@ -379,9 +371,7 @@ class ContainerRunner(HostRunner):
         return "/t/" + "/".join(parts)
 
     def _docker(self, extra, args):
-        # --pull=never: 이미지가 맥에 없으면 내려받지 말고 실패한다(오프라인 보장).
-        # SSL_CERT_FILE·SSL_CERT_DIR 을 비운다: 리눅스의 Go crypto/x509 는 이 둘을 읽고(빈 값이면 기본 경로), 이미지는 검사받는
-        # 고친 트리로 만들어지므로 ENV 로 자기 CA 를 '시스템' 신뢰로 고를 수 있다. 이미지 안의 기본 경로 파일은 막지 못한다(DESIGN.md)
+        # --pull=never keeps the run offline: a missing image fails instead of downloading. SSL_CERT_FILE and SSL_CERT_DIR are cleared because Go crypto/x509 on Linux reads them (empty means the default paths), and the image is built from the tree under test, so its ENV could name its own CA as system trust. CA files at the default paths inside the image cannot be blocked (DESIGN.md).
         return [self.docker, "run", *extra, "--network", f"container:{self.container}", "--user", "0:0", "--pull=never",
                 "-e", "SSL_CERT_FILE=", "-e", "SSL_CERT_DIR=", "-v", f"{BIN_DIR}:/b:ro", "-v", f"{self.tls_dir}:/t",
                 "--entrypoint", f"/b/{PROBE_NAME}-linux-{self.arch}", self.image, *args]
@@ -402,7 +392,7 @@ class ContainerRunner(HostRunner):
         return name
 
     def stop(self):
-        for name in self.names:  # 이 실행이 띄운 pqcproof-ref-* 컨테이너만 내린다
+        for name in self.names:
             argv = [self.docker, "rm", "-f", name]
             r = subprocess.run(argv, capture_output=True, text=True, timeout=60)
             self.log.append({"argv": argv, "exit_code": r.returncode, "stdout": r.stdout, "stderr": r.stderr, "t": time.time()})
@@ -453,7 +443,7 @@ def openssl_cross_check(openssl, target, servername, ca, group=OFFER_HYBRID, tim
     s_client 는 검증이 실패해도 기본으로 핸드셰이크를 이어 가고 이름도 보지 않으므로 -verify_return_error 와 이름 검사를 늘 붙인다.
     반환: (Handshake, argv, 원문)"""
     argv = [openssl, "s_client", "-connect", target, "-servername", servername, "-groups", group, "-tls1_3"]
-    if ca:  # -partial_chain: Go 는 RootCAs 의 어느 인증서든 신뢰 앵커로 본다(#tofu 앵커는 대개 자체 서명이 아닌 잎 인증서다)
+    if ca:  # -partial_chain: Go uses any RootCAs cert as anchor; #tofu ones are often leaves
         argv += ["-CAfile", ca, "-partial_chain"]
     argv += ["-verify_return_error", "-verify_ip" if _is_ip(servername) else "-verify_hostname", servername]
     try:

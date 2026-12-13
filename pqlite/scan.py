@@ -1,5 +1,4 @@
 # from g1mn/pq-proof 7b7803f (MIT)
-# 이 위에 Java·JCA·BC 규칙, 대입 추적, KpqC·복합 서명 이름 등을 더했다(변경 이력은 CHANGELOG.md).
 """암호 사용처 목록(CBOM) 행을 만든다(PQ-Proof scan.py에 Java BC/JCA를 보탬).
 
 오프라인판 추가분:
@@ -48,7 +47,7 @@ image whose tag names no known distribution gets blocks_hybrid None: unknown, no
 Row text goes into the model's context, so text taken from the repo is bounded: group names and
 image references outside a narrow character set or length read "unrecognized".
 """
-from __future__ import annotations  # 맥 기본 python3 3.9에서 bool | None 주석이 돌게
+from __future__ import annotations  # bool | None annotations must run on Python 3.9 (macOS system python3)
 import os
 import re
 import stat
@@ -57,7 +56,6 @@ from dataclasses import asdict, dataclass, replace
 from . import skipdirs, verify
 
 MAX_FILE = 1 << 20
-# 시험·예제 경로 목록 한 곳(scan/test-paths.ere). cbom-scan.sh(flag_of)·residue.sh(TEST 줄)·prove.py(TLS 신호)와 같은 줄을 쓴다.
 TEST_PATHS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scan", "test-paths.ere")
 
 
@@ -86,7 +84,7 @@ def is_test(path):
 
 PATH_SAFE = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 PATH_UNSAFE = re.compile(r"[^A-Za-z0-9._/-]")
-SKIP_RULES = skipdirs.load()  # 건너뛰는 폴더: scan/skip-dirs 한 곳(교차 리뷰 X09)
+SKIP_RULES = skipdirs.load()
 HYBRID = "X25519MLKEM768"
 NIST_KEX = "quantum-vulnerable: deprecated after 2030, disallowed after 2035 (NIST IR 8547, Table 4)"
 NIST_SIG = "quantum-vulnerable: deprecated after 2030, disallowed after 2035 (NIST IR 8547, Table 2)"
@@ -97,13 +95,11 @@ NIST_MLDSA = "ML-DSA (FIPS 204)"
 NIST_OTHER_PQ = "post-quantum (FIPS 205 SLH-DSA, FN-DSA draft, HQC)"
 NIST_WEAK_PQ = "post-quantum but below NIST security category 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128)"
 SHOR, PQC, WEAK_PQC, INFO, UNKNOWN = "shor", "pqc", "weak-pqc", "info", "unknown"
-COMPOSITE = "composite"  # ML-DSA 와 고전 서명을 한 키로 묶은 복합 서명(교차 리뷰 X26): 막지 않고 검토 필요로 센다
+COMPOSITE = "composite"
 NIST_KPQC = "post-quantum, Korean KpqC standard (not NIST-approved)"
 NIST_COMPOSITE = "composite ML-DSA with a classical signature (IETF LAMPS draft)"
-# 복합 서명 이름
 COMPOSITE_NAME = re.compile(r"(?i)ml[-_]?dsa[-_]?(44|65|87)[-_](?:rsa|ecdsa|ed25519|ed448)")
 
-# Go's names for TLS groups, and the names OpenSSL (nginx ssl_ecdh_curve) uses for the same groups.
 GO_CURVES = {"CurveP256": "P-256", "CurveP384": "P-384", "CurveP521": "P-521", "X25519": "X25519",
              "X25519MLKEM768": HYBRID, "SecP256r1MLKEM768": "SecP256r1MLKEM768",
              "SecP384r1MLKEM1024": "SecP384r1MLKEM1024"}
@@ -112,7 +108,6 @@ OPENSSL_GROUPS = {"prime256v1": "P-256", "secp256r1": "P-256", "p-256": "P-256",
                   "x448": "X448", "x25519mlkem768": HYBRID, "secp256r1mlkem768": "SecP256r1MLKEM768",
                   "secp384r1mlkem1024": "SecP384r1MLKEM1024"}
 # Base image tag -> the OpenSSL its distribution ships. Static knowledge; the probe has the last word.
-# 오프라인판 추가: Ubuntu jammy(22.04, OpenSSL 3.0.2)·noble(24.04, OpenSSL 3.0.13). eclipse-temurin:*-jammy 등.
 DISTRO_OPENSSL = [
     (re.compile(r"(^|-)bullseye($|-)"), "Debian 11 (bullseye) ships OpenSSL 1.1.1, which has no ML-KEM", False),
     (re.compile(r"(^|-)bookworm($|-)"), "Debian 12 (bookworm) ships OpenSSL 3.0, which has no ML-KEM", False),
@@ -126,7 +121,7 @@ GO_MOD_GODEBUG = re.compile(r"^[ \t]*godebug[ \t]+(?:\(([^)]*)\)|(\S+))", re.M)
 GO_DEBUG_DIRECTIVE = re.compile(r"^//go:debug[ \t]+(\S+)", re.M)
 GODEBUG_VAR = re.compile(r"\bGODEBUG['\"]?\s*[:=]\s*['\"]?([A-Za-z0-9_.,=]+)")
 GODEBUG_FILES = re.compile(r"(?:Dockerfile.*|.*\.Dockerfile|Makefile|.*\.(?:mk|sh|bash|env|ya?ml|service|toml|ini|conf)|\.env.*)")
-GROUP_NAME = re.compile(r"[A-Za-z0-9-]{1,32}")  # what an OpenSSL or Go group name looks like
+GROUP_NAME = re.compile(r"[A-Za-z0-9-]{1,32}")
 IMAGE_REF = re.compile(r"[a-z0-9][a-z0-9._/-]{0,127}(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[0-9a-f]{64})?")
 GO_MOD_GO = re.compile(r"^go\s+1\.(\d+)(?:\.\d+)?\s*$", re.M)
 FROM = re.compile(r"^[ \t]*FROM[ \t]+(?:--platform=\S+[ \t]+)?(\S+)(?:[ \t]+AS[ \t]+(\S+))?[ \t]*$", re.I | re.M)
@@ -138,15 +133,14 @@ JWT_EC = re.compile(r"SigningMethodES(256|384|512)\b|[\"']ES(256|384|512)[\"']")
 class Row:
     path: str
     line: int
-    component: str  # nginx | go | go.mod | dockerfile | config | java
-    kind: str  # key-exchange | base-image | toolchain | signature | key-generation | key-encryption | key-encoding
-    #            | key-encapsulation | pqc-parameter | provider | key-type
+    component: str
+    kind: str
     algorithm: str
     detail: str
     nist: str
-    blocks_hybrid: bool | None  # true when this row keeps the service off X25519MLKEM768; None: unknown
-    auto_fix: bool  # false for what PQ-Proof reports but never patches (signatures)
-    threat: str = UNKNOWN  # 오프라인판 추가: shor | pqc | weak-pqc | info | unknown
+    blocks_hybrid: bool | None  # None = unknown, not False (does not block)
+    auto_fix: bool
+    threat: str = UNKNOWN
 
     def to_json(self):
         return asdict(self)
@@ -222,7 +216,6 @@ def scan_nginx(path, text):
 
 
 def scan_go(path, text):
-    # code: comments removed outside literals; bare: string and rune contents removed too (positions kept)
     code, bare = verify.views(text, verify.GO, keep_positions=True)
     rows = []
     for m in GO_DEBUG_DIRECTIVE.finditer(bare):
@@ -231,7 +224,7 @@ def scan_go(path, text):
     for m in GO_CURVE_LIST.finditer(bare):
         names = [_group(tok, GO_CURVES) for tok in re.findall(r"tls\.([A-Za-z0-9_]+)", m[1])]
         rows.append(_groups_row(path, _line_of(bare, m.start()), "go", names, "a []tls.CurveID list (CurvePreferences) pins the TLS groups"))
-    for rx, alg in ((JWT_RSA, "RSA"), (JWT_EC, "ECDSA")):  # "RS256" is a string: read the code view
+    for rx, alg in ((JWT_RSA, "RSA"), (JWT_EC, "ECDSA")):  # JWT names are string literals, so match code (bare blanks strings)
         for m in rx.finditer(code):
             name = m[0].strip("\"'").replace("SigningMethod", "")
             rows.append(Row(path=path, line=_line_of(code, m.start()), component="go", kind="signature",
@@ -290,8 +283,6 @@ def scan_dockerfile(path, text):
                 nist="unknown", blocks_hybrid=None, auto_fix=True, threat=UNKNOWN)]
 
 
-# ---------------------------------------------------------------------------------------------
-# 오프라인판 추가: Java BC/JCA.
 JAVA_FILES = (".java", ".kt", ".kts", ".groovy", ".scala")
 JCA_CALL = re.compile(r"\b(KeyPairGenerator|Signature|Cipher|KeyAgreement|KeyFactory|KEM|KeyGenerator)\s*\.\s*getInstance\s*\(")
 JCA_KIND = {"KeyPairGenerator": "key-generation", "Signature": "signature", "Cipher": "key-encryption",
@@ -312,14 +303,12 @@ JDK_GROUPS = re.compile(r"jdk\.tls\.namedGroups[\"']?\s*(?:=|:|,)\s*[\"']?([A-Za
 JDK_GROUPS_FILES = re.compile(r"(?:.*\.(?:properties|ya?ml|sh|bash|env|conf|cfg)|java\.security|Dockerfile.*|\.env.*)")
 SHOR_ALG = re.compile(r"(?i)rsa|ecdsa|ecdh|ecies|ecmqv|eddsa|ed25519|ed448|x25519|x448|\bxdh\b|diffie|elgamal|\bsm2\b|kc[-_]?dsa|"
                       r"with(?:plain-)?(?:dsa|ecdsa|rsa)|^ec$|^dh$|^dsa$|^ecc$|^ecgost|^gost3410|\bdhkem\b")
-# 변이 시험에서 보탬: 대입 추적, BC 경량 API·JCA 키 스펙·키 형·곡선 표·JWT/JOSE 상수·OID 상수.
-J_ASSIGN = re.compile(r"(?<![\w.$])([A-Za-z_]\w*)\s*=(?!=)")  # bare(문자열 비운 판)에서 찾는다: 선언·다시 대입
-J_QUAL = re.compile(r"(?<![\w.])([A-Z]\w*)\s*\.\s*([A-Z_][A-Z0-9_]*)\b(?!\s*\()")  # 다른 파일 상수 Class.NAME
+J_ASSIGN = re.compile(r"(?<![\w.$])([A-Za-z_]\w*)\s*=(?!=)")
+J_QUAL = re.compile(r"(?<![\w.])([A-Z]\w*)\s*\.\s*([A-Z_][A-Z0-9_]*)\b(?!\s*\()")
 J_KEYWORDS = {"return", "else", "case", "do", "throw", "new", "yield", "assert", "this", "super", "if", "while", "for", "break",
               "continue", "package", "import", "goto"}
-J_DECL_ONLY = re.compile(r"(?<![\w.$])([A-Za-z_][\w.]*(?:\s*<[^;=(){}]*>)?(?:\s*\[\s*\])*)\s+([A-Za-z_]\w*)\s*;")  # String alg;
+J_DECL_ONLY = re.compile(r"(?<![\w.$])([A-Za-z_][\w.]*(?:\s*<[^;=(){}]*>)?(?:\s*\[\s*\])*)\s+([A-Za-z_]\w*)\s*;")
 J_NEW = re.compile(r"\bnew\s+(?:[a-z_]\w*\s*\.\s*)*([A-Z]\w*)\s*(?:<[^<>()]*>\s*)?\(")
-# new 클래스(...)만으로 고전 공개키가 정해지는 클래스. 종류 → 알고리즘 → 클래스 이름들
 _CLASSIC_CLASSES = {
     "signature": {
         "RSA": "RSADigestSigner ISO9796d2Signer X931Signer", "RSA-PSS": "PSSSigner ISO9796d2PSSSigner PSSParameterSpec",
@@ -364,12 +353,9 @@ _CLASSIC_CLASSES = {
     },
 }
 CLASSIC_CLASS = {c: (alg, kind) for kind, algs in _CLASSIC_CLASSES.items() for alg, names in algs.items() for c in names.split()}
-# 인자 속 이름으로 알고리즘이 정해지는 클래스(이름을 _classify로 가른다)
 NAMED_CLASS = {"JcaContentSignerBuilder": "signature", "NamedParameterSpec": "key-generation"}
-# 곡선 이름을 받는 것: 곡선은 모두 고전 EC
 J_CURVE_CALL = re.compile(r"\b(?:CustomNamedCurves|ECNamedCurveTable|SECNamedCurves|NISTNamedCurves|X962NamedCurves|TeleTrusTNamedCurves|"
                           r"ANSSINamedCurves|GMNamedCurves|ECUtil)\s*\.\s*(?:getByName\w*|getParameterSpec|getNamedCurveByName|getByOID\w*)\s*\(")
-# 정적 상수(JWT·JOSE 라이브러리, JCA 스펙 상수, BC OID). (정규식, 알고리즘 이름 틀, 종류)
 J_STATIC = [
     (re.compile(r"\b(?:SignatureAlgorithm|JwsAlgorithms|JWSAlgorithm)\s*\.\s*((?:RS|PS|ES)(?:256|384|512)K?|EdDSA|Ed25519|Ed448)\b"),
      "JWT {1}", "signature"),
@@ -388,10 +374,8 @@ J_STATIC = [
     (re.compile(r"\bSECObjectIdentifiers\s*\.\s*(sec[pt]\d+[rk]\d)\b"), "OID {1}", "key-encoding"),
     (re.compile(r"\bEdECObjectIdentifiers\s*\.\s*(id_Ed25519|id_Ed448|id_X25519|id_X448)\b"), "OID {1}", "key-encoding"),
     (re.compile(r"\bNISTObjectIdentifiers\s*\.\s*(\w*dsa_with_\w+|id_rsassa_\w+)\b"), "OID {1}", "key-encoding"),
-    # Nimbus JOSE+JWT 곡선 상수(교차 리뷰 X20)
     (re.compile(r"\bCurve\s*\.\s*(P_256|P_384|P_521|SECP256K1|Ed25519|Ed448|X25519|X448)\b"), "Nimbus Curve {1}", "key-encoding"),
 ]
-# 고전 키 형(캐스트·instanceof·선언). BC 구현 클래스(BCECPublicKey 등)도 같다
 J_KEYTYPE = re.compile(r"\b((?:BC)?(?:RSA(?:Public|Private|PrivateCrt|MultiPrimePrivateCrt)?|EC(?:Public|Private)?|DSA(?:Public|Private)?|"
                        r"DH(?:Public|Private)?|XEC(?:Public|Private)?|EdEC(?:Public|Private)?|EdDSA(?:Public|Private)|"
                        r"XDH(?:Public|Private))Key)\b")
@@ -403,7 +387,7 @@ def _classify(name):
     """알고리즘 이름 → (보이는 이름, threat, nist, 비고). 비대칭이 아니면 None."""
     low = name.lower()
     c = COMPOSITE_NAME.search(low)
-    if c:  # 복합 서명: ML-DSA-44 를 묶은 것은 보안레벨 3 미만이라 그대로 막는다
+    if c:
         if c[1] == "44":
             return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 2(ML-DSA-44)를 묶은 복합 서명"
         return name, COMPOSITE, NIST_COMPOSITE, "복합 서명(ML-DSA+고전), 허용 여부는 사람이 확인"
@@ -424,7 +408,7 @@ def _classify(name):
         if size == "44":
             return name, WEAK_PQC, NIST_WEAK_PQ, f"보안레벨 2(ML-DSA-44){pre}"
         return name, PQC, NIST_MLDSA, (f"ML-DSA-{size}" if size else "ML-DSA(매개변수는 다른 줄)") + pre
-    m = re.search(r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?(128|192|256)", low)  # FIPS 205 이름(규칙 묶음 4)
+    m = re.search(r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?(128|192|256)", low)
     if m:
         if m[1] == "128":
             return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(SLH-DSA-128)"
@@ -518,7 +502,7 @@ class _JavaValues:
             prev = re.search(r"(\w+|[>\]])\s*$", bare[max(0, m.start() - 120):m.start()])
             decl = bool(prev) and prev[1] not in J_KEYWORDS
             self.assigns.setdefault(m[1], []).append((m.start(), decl, code[m.end():_expr_end(bare, m.end())]))
-        for m in J_DECL_ONLY.finditer(bare):  # 값 없는 선언(String alg;): 뒤 분기의 다시 대입을 모으는 기준점
+        for m in J_DECL_ONLY.finditer(bare):  # a bare declaration (String alg;) anchors reassignments in later branches
             if m[1] not in J_KEYWORDS and m[2] not in J_KEYWORDS:
                 self.assigns.setdefault(m[2], []).append((m.start(2), True, ""))
         for v in self.assigns.values():
@@ -617,11 +601,11 @@ def scan_java(path, text, xconsts=None):
         asym_tr = [n for n in dict.fromkeys(v for v, _ in tr) if _classify(n) and n not in asym_lit]
         for n in asym_lit:
             add(_java_row(path, line, JCA_KIND[cls_name], n, provider, how))
-        for n in asym_tr:  # 상수·지역 변수·Map.of 표를 따라가 읽은 이름
+        for n in asym_tr:
             add(_java_row(path, line, JCA_KIND[cls_name], n, provider,
                           how + ("(상수)" if all(p for _, p in tr) else "(변수 추적)")))
         if asym_lit or asym_tr or cls_name in ("Cipher", "KeyGenerator"):
-            continue  # Cipher·KeyGenerator의 대칭 알고리즘(AES 등)이나 못 읽은 이름은 공개키가 아닐 때가 많아 행이 없다
+            continue  # Cipher/KeyGenerator are often symmetric (AES): no unknown row for them
         add(_unknown_row(path, line, JCA_KIND[cls_name], how, provider, list(dict.fromkeys(lit + [v for v, _ in tr]))), key="")
     for m in PQ_NAME.finditer(code):
         line = _line_of(code, m.start())
@@ -634,7 +618,7 @@ def scan_java(path, text, xconsts=None):
         curve = next((n for n in lit + [v for v, _ in tr] if GROUP_NAME.fullmatch(n)), None)
         return _classic_row(path, _line_of(bare, m.start()), kind, f"EC {curve}" if curve else "EC", how)
 
-    for m in J_NEW.finditer(bare):  # BC 경량 API·JCA 키 스펙·BC 키 매개변수
+    for m in J_NEW.finditer(bare):
         cls, line = m[1], _line_of(bare, m.start())
         if cls in CLASSIC_CLASS:
             alg, kind = CLASSIC_CLASS[cls]
@@ -651,18 +635,18 @@ def scan_java(path, text, xconsts=None):
                 add(_unknown_row(path, line, NAMED_CLASS[cls], f"new {cls}", None, names), key="")
     for m in J_CURVE_CALL.finditer(bare):
         add(curve_row(m, "key-encoding", re.sub(r"\s+", "", m[0]).rstrip("(")))
-    for rx, fmt, kind in J_STATIC:  # JWT·JOSE 상수, JCA 스펙 상수, BC OID
+    for rx, fmt, kind in J_STATIC:
         for m in rx.finditer(bare):
             if not _in_import(bare, m.start()):
                 alg = fmt.replace("{1}", m[1]) if m.lastindex else fmt
                 add(_classic_row(path, _line_of(bare, m.start()), kind, alg.replace("ED25519", "Ed25519").replace("ED448", "Ed448"),
                                  re.sub(r"\s+", "", m[0]).rstrip("(")))
-    for rx, fam in ((JWT_RSA, "RSA"), (JWT_EC, "ECDSA")):  # "RS256" 같은 JWT alg 문자열
+    for rx, fam in ((JWT_RSA, "RSA"), (JWT_EC, "ECDSA")):
         for m in rx.finditer(code):
             if not m[0].startswith("SigningMethod"):
                 add(_classic_row(path, _line_of(code, m.start()), "signature", f"JWT {m[0].strip(chr(34) + chr(39))} ({fam})",
                                  "JWT alg 문자열"))
-    for m in J_KEYTYPE.finditer(bare):  # 고전 키 형(캐스트·instanceof·선언)
+    for m in J_KEYTYPE.finditer(bare):
         if not _in_import(bare, m.start()):
             t = m[1][2:] if m[1].startswith("BC") else m[1]
             add(_classic_row(path, _line_of(bare, m.start()), "key-type", next(a for p, a in KEYTYPE_ALG if t.startswith(p)),
@@ -695,7 +679,7 @@ def scan(root):
     """CBOM rows for a snapshot directory, in path order."""
     rows = []
     files = list(_files(root))
-    xconsts = java_constants(files)  # 오프라인판 추가: 다른 Java 파일의 String 상수(Class.NAME)
+    xconsts = java_constants(files)
     for path, text in files:
         name = path.rsplit("/", 1)[-1]
         if name.endswith(".conf") and "ssl_" in text:

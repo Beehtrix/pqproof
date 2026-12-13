@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-# version_policy.py: 버전 정책(DESIGN.md 'Versioning and maintenance')을 기계로 확인한다. CI·release.yml·tests/test_versioning.py 가 쓴다.
-# 정책: Semantic Versioning. 판정이 바뀔 수 있는 변경(규칙 묶음 verdict_impact yes, golden 판정·검사·숫자 이동)은 0.x 동안 MINOR,
-#   1.0 부터 MAJOR 로 올린다. 새 명령·옵션은 MINOR. 그 밖 고침은 PATCH. 그래서 판정이 바뀌는 릴리스는 PATCH 일 수 없다.
-#   python3 -I tests/version_policy.py                지금 트리: ruleset.json 기록, CHANGELOG 판정 영향 줄, 판정 영향 있는 묶음의 첫 버전
-#   python3 -I tests/version_policy.py --base v0.1.0  앞 태그와도 비교: 판정(golden)이 옮겨 갔으면 PATCH 릴리스가 아니어야 하고
-#                                                     CHANGELOG 의 그 항목([Unreleased] 포함)이 판정 영향 yes 여야 한다.
-#                                                     버전이 그대로면 다음 릴리스가 MINOR 여야 하는지도 알린다
-#                                                     버전을 올렸어도 그 버전이 앞 판과 같은 규칙 묶음으로 나갔고 지금 묶음의
-#                                                     since 가 더 뒤면(다음 릴리스 몫) .devN 판은 버전이 그대로일 때처럼 알리고,
-#                                                     릴리스 판(X.Y.Z)은 그대로 태그하면 막히므로 실패로 본다
-#   python3 -I tests/version_policy.py --tag        release.yml: 지금 규칙 묶음의 since 가 이 판보다 뒤면(다음 판 몫) 막는다. 휠은 main 의 규칙 파일을
-#                                                     그대로 싣기 때문이다
-#   python3 -I tests/version_policy.py --site-only    사이트(docs/index.html)만: 생성기가 심은 data-build 블록이 지금 판·이 판이 낸 규칙 묶음·
-#                                                     증적 형식·KAT 목록·출시일과 같은가, 보이는 머리 칩·바닥 줄이 그 블록과 같은가(pages.yml 이 배포 전에 부른다)
-# 사이트 검사(check_site): docs/index.html 이 있으면 위 두 꼴에서도 늘 돈다. 그래서 CI version-policy 작업과 release.yml 이 판을 올렸는데
-#   사이트를 다시 만들지 않은 커밋·태그를 멈춘다(판 올림과 사이트 재빌드는 같은 커밋에, CONTRIBUTING.md 'Releases'). 설치본처럼 docs/ 가 없으면 건너뛴다.
-#   다음 릴리스 몫 규칙 묶음(since 가 지금 판보다 뒤)이 트리에 있으면 사이트는 이 판이 낸 묶음과 비교하고, 다음 판 것일 수 있는 KAT 목록·증적 형식은
-#   알림으로만 남긴다(판을 올리면 다시 엄격하게 본다). 그래서 규칙을 바꾸는 PR 은 사이트 생성기 없이도 CI 를 통과한다.
-# 표준 라이브러리만 쓴다. 저장소는 읽기만 한다(--base 는 git show 로 그 판의 파일을 읽는다).
-# 종료: 0 맞음 · 1 어긋남 · 2 사용법 오류(git 없음, 그 판을 못 읽음)
 """Check the version policy: a release that can move a verdict is never a PATCH release."""
 import argparse
 import json
@@ -32,21 +12,17 @@ sys.path.insert(0, ROOT)
 from pqlite import version as V  # noqa: E402
 
 SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
-# 다음 판을 만드는 동안의 개발 판(PEP 440 X.Y.Z.devN). 증적의 tool_version 이 다음 판 기준(CycloneDX 1.7 안내 등)을 따르게 하려고 둔다.
-# 릴리스는 .devN 을 떼고 [Unreleased] 를 날짜 붙은 절로 바꿀 때다(CONTRIBUTING.md 'Releases'). release.yml 은 __version__ 이 X.Y.Z 꼴이어야 태그를 받고,
-# check_tree 는 개발 판일 때 [X.Y.Z.devN] 절을 거부한다. 날짜 붙은 [0.14.0.dev0] 절 하나로 release.yml 의 날짜 확인을 넘어 PyPI 까지 가는 길을 막는다
 DEV = re.compile(r"^(.+)\.dev(0|[1-9][0-9]*)$")
 SECTION = re.compile(r"(?m)^## \[([^\]]+)\](?: - (.+))?$")
 IMPACT = re.compile(r"(?m)^\*\*Verdict impact \(판정 영향\): (yes|none)\b")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 SITE = os.path.join(ROOT, "docs", "index.html")
 SITE_BLOCK = re.compile(r'<script type="application/json" id="data-build">(.*?)</script>', re.S)
-# 보이는 판 표시: 머리 칩(v판 · 출시일)과 바닥 줄(pqproof 판 · ruleset 묶음 · format 형식 · tests 판). data-build 만 손으로 고친 사이트를 잡는다
+# Visible version marks: comparing them catches a site where only the data-build block was edited by hand.
 SITE_CHIP = re.compile(r'<a class="ver-chip"[^>]*>(?:\s*<span[^>]*>)?\s*v([^\s<]+) · ([^<]*?)\s*(?:</span>\s*)?</a>')
 SITE_STAMP = re.compile(r'\bpqproof ([^\s<]+) · ruleset ([^\s<]+) · format ([^\s<]+) · tests ([^\s<]+)')
 SITE_SCHEMA = "pqproof-site-build 1"
-# README 머리의 PyPI 배지는 판을 주소에 적는다. shields.io 의 동적 PyPI 배지는 GitHub camo 가 6시간까지 붙잡아 두어 0.10.0 배포 뒤에도
-# 0.9.0 을 보였다(2026-11-29). 주소가 판마다 바뀌면 GitHub 가 새 그림을 바로 받는다
+# The README PyPI badge carries the version in its URL: GitHub camo cached the dynamic shields.io badge for up to 6 hours and kept showing the previous release.
 README_BADGE = re.compile(r'https://img\.shields\.io/badge/pypi-v([0-9][0-9A-Za-z.]*)-blue')
 REBUILD = "rebuild docs/index.html in the same commit as the version change (CONTRIBUTING.md, Releases)"
 REBUILD_SAME = ("rebuild docs/index.html for this version (the maintainer runs the site generator, CONTRIBUTING.md, Releases); "
@@ -125,7 +101,6 @@ def check_ruleset(doc):
         elif V.ruleset_digest({f["path"]: f.get("sha256") for f in files}, paths) != e.get("sha256"):
             got = V.ruleset_digest({f["path"]: f.get("sha256") for f in files}, paths)
             bad.append(f"{where}: the hashes in files give {got}, not sha256")
-        # 별칭(주석만 고친 판, 규칙 묶음 5부터): files 로 다시 계산한 해시가 sha256 과 같아야 한다
         for a in e.get("aliases") or []:
             af = a.get("files") if isinstance(a, dict) else None
             ap = sorted(str(f.get("path")) for f in af if isinstance(f, dict)) if isinstance(af, list) else None
@@ -172,7 +147,7 @@ def check_tree(version, changelog, ruleset_doc):
         if not isinstance(e, dict) or semver(e.get("since")) is None:
             continue
         since = semver(e["since"])
-        later = since > v or (dev and since == v)  # 개발 판에서는 그 릴리스 판의 묶음도 아직 안 낸 것
+        later = since > v or (dev and since == v)  # a dev version has not shipped its own release's ruleset yet
         if e.get("verdict_impact") == "yes":
             if not verdict_release_ok(since):
                 bad.append(f"ruleset {name} has verdict impact yes but first ships in {e['since']}, a PATCH release")
@@ -180,7 +155,7 @@ def check_tree(version, changelog, ruleset_doc):
             if sec is None:
                 bad.append(f"ruleset {name}: CHANGELOG.md has no entry for {e['since']}")
             elif sec not in sections:
-                pass  # 아직 안 낸 묶음인데 [Unreleased] 가 없다: 아래에서 한 번 알린다
+                pass  # reported once below (no [Unreleased] section)
             elif impact_of(sections[sec][1]) != "yes":
                 bad.append(f"ruleset {name} has verdict impact yes, but CHANGELOG.md [{sec}] does not say yes")
         if later and "Unreleased" not in sections:
@@ -259,7 +234,6 @@ def check_release(version, base_version, ruleset_now, ruleset_base, gold_now, go
         bad.append(f"{version} keeps MAJOR {v[0]} after {base_version}, but {why}: from 1.0 a verdict change bumps MAJOR")
     if needs_minor and changelog is not None and v >= b:
         sections = changelog_sections(changelog)
-        # 개발 판: 앞 판 뒤에 낸(태그 없는) 절이나 [Unreleased] 가운데 하나가 판정 영향 yes 면 된다
         secs = ([n for n in sections if n == "Unreleased" or (semver(n) and b < semver(n) < v)] if dev
                 else ["Unreleased" if v == b or pending else version])
         if not any(impact_of(sections.get(sec, (None, ""))[1]) == "yes" for sec in secs):
@@ -327,7 +301,6 @@ def check_site(version, ruleset_current, fmt, reads, info, kat, release_date=Non
                       ("example_version", "the example output"), ("release_top", "the top release entry (section I)")):
         if info.get(key) != version:
             bad.append(f"docs/index.html shows {info.get(key)} for {what}, the package is {version}: {REBUILD}")
-    # 판은 그대로인데 내용만 다르면 판 올림 안내가 아니라 이 판으로 다시 만들라는 안내
     fix = REBUILD if info.get("tool_version") != version else REBUILD_SAME
     if str(info.get("ruleset")) != str(ruleset_current):
         bad.append(f"docs/index.html was built for ruleset {info.get('ruleset')}, but {version} ships ruleset {ruleset_current}: {fix}")

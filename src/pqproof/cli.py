@@ -1,17 +1,3 @@
-# cli.py: 콘솔 명령 pqproof. `bash prove.sh` 와 같은 동작을 하고, 하위 명령 sarif·doctor·build-probe·mutations 를 더한다.
-#   pqproof <원본 폴더|zip> <고친 폴더|zip>     환경 변수(OUT, ALLOW, REQUIRE_REVIEW, TLS_TARGETS ...)는 prove.sh 와 같다
-#   pqproof --verify <결과 폴더> · pqproof --unit [이름] · pqproof --selftest
-#   pqproof sarif <결과 폴더> [-o 파일] [--uri-prefix P] [--anchor 파일]
-#   pqproof doctor          바깥 도구 점검표(bash, openssl, keytool, tls_probe, go)와 번들 예제 폴더
-#   pqproof examples        번들 예제 폴더 경로 한 줄(0.7.0, ex=$(pqproof examples) 로 쓴다)
-#   pqproof build-probe     tls_probe 를 사용자 캐시 폴더에 빌드(Go 1.27+, 인터넷 없음)
-#   pqproof mutations [--strict]   심어 둔 결함 시험 묶음
-#   pqproof impl prompt|judge ...  구현 검증(KpqC KAT 대조). 파이썬만 쓴다(bash 없이, Windows 에서도). 구현은 실행하지 않는다.
-#                                  judge --pq-verify "<인자>" 는 사용자가 따로 설치한 pq-verify 로 NIST PQC 구현 감사도 한다(i-nist)
-# 도구 본체는 패키지 데이터 pqproof/_tool(설치본) 또는 저장소 루트(소스에서 실행)에서 찾는다. PQPROOF_HOME 으로 바꿀 수 있다.
-# prove.sh 는 이 파이썬(sys.executable)으로 돌게 PYTHON 을 넘긴다. 판정 출력의 다시 확인 안내가 pqproof 로 나오게 PQPROOF_ENTRY 도 넘긴다.
-# 재검증(--verify)·--version·sarif·--env 는 bash 없이 이 파이썬으로만 돈다(Windows 에서도). 스캔·시험은 bash·grep·awk·OpenSSL 이
-# 있어야 해서 Windows 에서는 WSL 안내 뒤 2로 끝낸다.
 """Console entry point: `pqproof` behaves like `bash prove.sh`, plus sarif, doctor, build-probe and mutations."""
 import os
 import re
@@ -235,7 +221,7 @@ def split_lang(argv):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     lang = []
-    if argv[:1] != ["sarif"]:  # sarif 의 --lang 은 SARIF 글의 언어라 그대로 둔다
+    if argv[:1] != ["sarif"]:  # sarif's own --lang is the SARIF text language: leave it in place
         try:
             lang, argv = split_lang(argv)
         except ValueError as e:
@@ -256,7 +242,7 @@ def main(argv=None):
         print("pqproof: the tool files (prove.sh, prove.py, pqlite/, scan/) are missing from this install. "
               "Reinstall the package or set PQPROOF_HOME to a PQ-Proof checkout.", file=sys.stderr)
         return 2
-    if first == "examples":  # 번들 예제 폴더(python3 -c 'import pqproof ...' 줄은 venv 를 켜지 않으면 다른 파이썬을 불렀다)
+    if first == "examples":
         ex = os.path.join(root, "examples")
         if not os.path.isdir(ex):
             print("pqproof: the bundled examples are missing from this install", file=sys.stderr)
@@ -271,12 +257,12 @@ def main(argv=None):
             print("usage: pqproof --verify <out dir>", file=sys.stderr)
             return 2
         return run([sys.executable, "-I", "-B", os.path.join(root, "pqlite", "receipt.py"), "verify", argv[1]], dict(os.environ))
-    if first == "impl":  # 구현 검증: 파이썬만 쓴다(bash·openssl 점검 없이, Windows 에서도)
+    if first == "impl":
         if len(argv) < 2 or argv[1] not in ("prompt", "judge"):
             print("usage: pqproof impl prompt [--param P ...] [-o file] | pqproof impl judge [<answers.json|kat.rsp>] [--param P] "
                   "[--pq-verify \"ARGS\"]", file=sys.stderr)
             return 2
-        if "--pq-verify" in argv[2:]:  # pq-verify 가 없으면 미리 알린다(판정은 i-nist 미판정으로 남는다). 찾기만 하고 실행하지 않는다
+        if "--pq-verify" in argv[2:]:
             for w in deps.pqv_line(deps.Report(), os.environ, need=True, run_version=False).warnings:
                 print(f"pqproof: warning: {w}", file=sys.stderr)
         return run([sys.executable, "-I", "-B", os.path.join(root, "prove.py")] + lang + ["--impl"] + argv[1:], child_env(root, entry=True))
@@ -302,7 +288,7 @@ def main(argv=None):
         if len(argv) != 2:
             print(f"usage: pqproof {first} <dir|zip>", file=sys.stderr)
             return 2
-        if os.path.isdir(first):  # 원본 폴더 이름이 check·inventory 이면 두 트리 판정이 아니라 이 명령으로 읽힌다(impl 도 같다)
+        if os.path.isdir(first):
             print(f"pqproof: '{first}' is a command here; to compare a folder named {first}, pass ./{first}", file=sys.stderr)
         if not preflight(root, inputs=argv[1:]):
             return 2

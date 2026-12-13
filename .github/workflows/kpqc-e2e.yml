@@ -1,13 +1,6 @@
-# KpqC 끝에서 끝까지(선택 CI): 손으로 돌리거나(workflow_dispatch) 릴리스 태그(v*)에서 돈다. 기본 CI(ci.yml)와 달리 KpqC 참조 구현을 받는다.
-#   (1) GitHub 에 있는 KpqC 참조 구현 고정 판(SMAUG-T 1.2.0·1.1.1, HAETAE 1.1.2, NTRU+ 2026-01, AIMer 3.0)과 PQClean 고정 커밋을 SHA-256 으로
-#       맞춰 받아 NIST API 공유 라이브러리로 빌드한다(tests/kpqc_targets.sh). HAETAE 1.2.0 은 공식 쪽 Google Drive 에만 있어 넣지 않았다
-#   (2) 이 체크아웃에서 설치한 pqproof 로 문제지를 내고 examples/impl/kpqc_harness.py 로 답안을 만들어 판정한다(tests/kpqc_e2e.py):
-#       최신판 통과, 옛 판 검토 필요(FAIL_ON_REVIEW=1 이면 종료 5), derand 없는 답안은 판을 못 가려 검토 필요, 일부러 틀린 빌드 실패,
-#       참조 KAT 프로그램이 쓴 .rsp 통과(100/100). 증적마다 pqproof --verify 를 돌린다
-#   (3) pq-verify 2.19.0 을 휠 해시로 고정해 깔고(extras 없음) ML-KEM-768 라이브러리를 감사해 i-nist 를 본다: mlkem-native 고정 커밋 통과,
-#       결함을 심은 판 실패, PQClean ML-KEM-768 clean 실패(FIPS 203 입력 검사를 API 안에서 하지 않는다, pq-verify 2.19.0 실측과 같음)
-# 대상을 빌드하고 실행하는 것은 이 시험 작업과 예제 하네스다. PQ-Proof 런타임은 이 빌드에 기대지 않고 대상을 실행하지 않는다.
-# 액션은 커밋 SHA 로 고정한다(주석은 그 SHA 의 태그). pq-verify 는 .github/requirements/pq-verify.txt 에 해시로 고정한다.
+# Optional CI, by hand or on v* tags: unlike ci.yml it downloads pinned KpqC reference implementations
+# (SHA-256 checked). HAETAE 1.2.0 is left out: it is only on the official Google Drive.
+# Only this job and the example harness build and run targets; the PQ-Proof runtime never runs a target.
 name: KpqC end-to-end
 
 on:

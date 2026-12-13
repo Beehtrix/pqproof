@@ -22,7 +22,6 @@ from pqlite import rules  # noqa: E402
 from pqlite import scan as scanmod  # noqa: E402
 
 LIST = PROOF / "scan" / "test-paths.ere"
-# (상대 경로, 시험·예제 경로인가)
 CASES = [
     ("src/test/java/demo/BoxTest.java", True), ("internal/seal/seal_test.go", True), ("pkg/testdata/old.pem", True),
     ("app/tests/test_box.py", True), ("tools/test_sign.py", True), ("box_test.py", True), ("conftest.py", True),
@@ -34,11 +33,9 @@ CASES = [
     ("src/main/java/demo/Box.java", False), ("src/main/java/demo/Contest.java", False), ("cmd/latest.go", False),
     ("testing/helper.go", False), ("lib/protest_helper.py", False), ("src/main/java/demo/Attestation.java", False),
     ("web/src/testimony.ts", False), ("docs/example.md", False), ("contest/README.md", False),
-    # 본 소스 표시(/src/main/) 뒤쪽은 시험이 아니다: Spring 기본 패키지 com.example, 이름이 …Test 인 본 소스 클래스
     ("src/main/java/com/example/sealer/Sealer.java", False), ("app/src/main/java/com/example/Box.java", False),
     ("src/main/java/com/example/tests/Helper.java", False), ("src/main/java/demo/SelfTest.java", False),
     ("src/main/kotlin/BoxTests.kt", False), ("src/main/resources/fixtures/keys.yml", False),
-    # examples·samples·spec·fixtures·mock(s) 는 트리 맨 위 폴더일 때만
     ("lib/examples/a.py", False), ("pkg/samples/b.go", False), ("internal/mocks/kms.go", False), ("src/mocks/Kms.java", False),
     ("app/spec/x.rb", False),
 ]
@@ -178,13 +175,12 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual((r["verdict"], code, st(r)["a-cbom"], st(r)["c-classic"]), ("pass", 0, "pass", "pass"),
                          [c for c in r["checks"] if c["status"] not in ("pass", "na")])
         t = r["java"]["fixed"]["tests"]
-        self.assertEqual(t["count"], 5)  # 규칙 묶음 2: 소문자 ecdsa(crypto/ecdsa, ecdsa.GenerateKey)도 G-EC 로 센다(X19)
+        self.assertEqual(t["count"], 5)
         self.assertIn("internal/seal/seal_test.go:12", t["lines"])
         cc = next(c for c in r["checks"] if c["id"] == "c-classic")
         self.assertIn("시험 경로 코드 5줄(판정에 안 넣고 따로 셈: internal/seal/seal_test.go:4", cc["actual"])
-        self.assertGreaterEqual(r["cbom"]["fixed"]["tests"], 1)  # cbom-scan 의 '테스트·예제' 위치
+        self.assertGreaterEqual(r["cbom"]["fixed"]["tests"], 1)
         self.assertIn("(시험 ", next(c for c in r["checks"] if c["id"] == "a-cbom")["actual"])
-        # 증적: 시험 경로 목록 사본과 해시, 도구 목록
         self.assertEqual(r["test_paths"]["file"], "artifacts/test-paths.ere")
         self.assertEqual(prove.slurp(os.path.join(out, "artifacts", "test-paths.ere")), LIST.read_text(encoding="utf-8"))
         self.assertIn("test-paths.ere", [x["name"] for x in r["tools"]])

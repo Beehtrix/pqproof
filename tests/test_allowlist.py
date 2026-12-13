@@ -41,7 +41,6 @@ class Box {
 """,
     "README.md": "demo\n",
 }
-# 11~15줄: 옛 자료 풀기(요구 사항 때문에 남긴 읽기 전용 분기). 4줄 import 는 13줄에서만 쓴다
 FIXED_BOX = """package x;
 import java.security.*;
 import javax.crypto.*;
@@ -61,7 +60,6 @@ class Box {
 """
 NEW_CLASSIC = ('  boolean check(PublicKey k, byte[] m, byte[] s) throws Exception { Signature x = Signature.getInstance("SHA256withECDSA"); '
                "x.initVerify(k); x.update(m); return x.verify(s); }\n")
-# 허용 목록 범위 안에 새 암호화(쓰기 경로)를 넣은 판: 11~16줄
 WRITE_BOX = FIXED_BOX.replace("    return c.doFinal(d);\n  }\n%s", "    return c.doFinal(d);\n  }\n"
                               "  byte[] wrapOld(PublicKey k, byte[] d) throws Exception { Cipher c = Cipher.getInstance(\"RSA/ECB/OAEPPadding\"); "
                               "c.init(Cipher.ENCRYPT_MODE, k); return c.doFinal(d); }\n%s")
@@ -145,7 +143,7 @@ class Parse(unittest.TestCase):
         self.assertEqual((roots, data), (["/app"], ["/app/data"]))
         ex = al.Exclusions()
         roots, notes = al.from_recon(ex, {"app": "컨테이너 /opt/svc, 데이터 /var/lib/svc"}, "recon")
-        self.assertEqual(ex.patterns, [])  # 앱 밖 데이터 폴더는 뺄 것이 없다
+        self.assertEqual(ex.patterns, [])
         self.assertTrue(any("밖" in n for n in notes))
 
     def test_imported_names(self):
@@ -155,7 +153,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(rules.imported_names("a.ts", "import { generateKeyPairSync, createSign as cs } from 'crypto';"),
                          ["generateKeyPairSync", "cs"])
         self.assertEqual(rules.imported_names("a.go", 'import "crypto/ecdsa"'), ["ecdsa"])
-        self.assertIsNone(rules.imported_names("a.go", '"crypto/ecdsa"'))  # import 블록 밖 글자열은 import 가 아니다
+        self.assertIsNone(rules.imported_names("a.go", '"crypto/ecdsa"'))
 
 
 class EndToEnd(unittest.TestCase):
@@ -198,7 +196,7 @@ class EndToEnd(unittest.TestCase):
         e = r["allowlist"]["entries"][0]
         self.assertEqual(e["status"], "allowed")
         self.assertIn(f"{BOX}:12", e["allowed"])
-        self.assertIn(f"{BOX}:4", e["allowed"])  # 13줄에서만 쓰는 import
+        self.assertIn(f"{BOX}:4", e["allowed"])
         self.assertIn(f"{BOX}:4", r["allowlist"]["imports"])
         self.assertTrue(all(ok for ok, _ in rc.verify(out)))
         deck = json.loads(prove.slurp(os.path.join(out, "deck.json")))
@@ -244,7 +242,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(e["status"], "review")
         self.assertIn(f"{BOX}:16", e["review"])
         self.assertIn("review", (st(r)["a-cbom"], st(r)["c-classic"]))
-        self.assertNotEqual(r["verdict"], "fail")  # 검토 필요는 판정을 바꾸지 않고 사유를 남긴다
+        self.assertNotEqual(r["verdict"], "fail")
         deck = json.loads(prove.slurp(os.path.join(out, "deck.json")))
         self.assertGreaterEqual(deck["classic_lines"]["review"], 1)
         self.assertTrue(any(c["status"] == "review" for c in deck["checks"]))
@@ -295,7 +293,6 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(r["excluded"]["count_fixed"], 2)
 
     def test_legacy_name_line_counts_for_entry_and_is_listed(self):
-        # 이름 규칙(코드의 legacy)으로 먼저 허용된 줄도 허용 목록이 덮으면 그 항목 몫
         leg = FIXED_BOX.replace('    Cipher c = Cipher.getInstance("RSA/ECB/OAEPPadding");\n',
                                 '    Cipher c = Cipher.getInstance("RSA/ECB/OAEPPadding"); String mode = "legacy records";\n')
         self.assertNotEqual(leg, FIXED_BOX)
@@ -304,19 +301,16 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual((r["verdict"], code), ("pass", 0), [c for c in r["checks"] if c["status"] != "pass"])
         self.assertIn(f"{BOX}:12", r["allowlist"]["entries"][0]["allowed"])
         self.assertNotIn(f"{BOX}:12", r["allowlist"]["legacy"])
-        # 목록이 없으면 그 줄은 이름 규칙 몫으로 따로 남고 덱 allowed 에도 legacy-name 으로 나온다. 사람 확인이 없는 허용이라
-        # r-allow 는 검토 필요(판정은 통과), REQUIRE_REVIEW=1 이면 실패다(형식 3, 교차 리뷰 X01)
         r, code, lines, out = self.run_("legacy-nolist", fx)
         self.assertIn(f"{BOX}:12", r["allowlist"]["legacy"])
         st = {c["id"]: c for c in r["checks"]}
-        self.assertEqual(st["r-allow"]["status"], "review")  # 판정은 13줄(OAEP 매개변수)과 그 import 때문에 실패다
+        self.assertEqual(st["r-allow"]["status"], "review")
         self.assertIn("이름 규칙(legacy)으로만 허용한 곳", st["r-allow"]["actual"])
         deck = json.loads(prove.slurp(os.path.join(out, "deck.json")))
         self.assertTrue(any(a["kind"] == "legacy-name" and a["where"] == "Box.java:12" for a in deck["allowed"]), deck["allowed"])
         self.assertIn("이름 규칙으로만 허용", prove.slurp(os.path.join(out, "receipt.html")))
         r, code, _, _ = self.run_("legacy-strict", fx, REQUIRE_REVIEW="1")
         self.assertEqual({c["id"]: c["status"] for c in r["checks"]}["r-allow"], "fail")
-        # 주석의 legacy 는 이름 규칙이 아니다: 같은 줄을 주석 낱말로만 표시하면 막는 위치다
         com = FIXED_BOX.replace('    Cipher c = Cipher.getInstance("RSA/ECB/OAEPPadding");\n',
                                 '    Cipher c = Cipher.getInstance("RSA/ECB/OAEPPadding"); // legacy records\n')
         r, code, _, _ = self.run_("legacy-comment", self.tree("legacy-comment", {BOX: com % ""}))
@@ -337,7 +331,6 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(any("전부 빼는" in n for n in r["excluded"]["notes"]), r["excluded"]["notes"])
 
     def test_deck_json_contract_in_work_evidence(self):
-        # deck.json 요약 꼴. 작업 폴더 꼴: OUT=<W>/evidence/proof-<시각>, ev 는 기본 <출력 폴더 이름>.txt
         w = os.path.join(self.tmp.name, "W3")
         shutil.copytree(self.orig, os.path.join(w, "orig"))
         shutil.copytree(self.fixed, os.path.join(w, "repo"))
@@ -373,7 +366,6 @@ class EndToEnd(unittest.TestCase):
         r, code, _, _ = self.run_("hyb", self.tree("hyb", dict(HYB, **{BOX: FIXED_BOX % ""})), ALLOW=self.allow(OK_LIST))
         self.assertEqual((r["verdict"], code), ("pass", 0), [c for c in r["checks"] if c["status"] != "pass"])
         self.assertTrue(any(x.startswith("src/main/java/x/Hyb.java:") for x in r["allowlist"]["hybrid"]), r["allowlist"]["hybrid"])
-        # 주석에만 ML-KEM 이 있는 단독 X25519 는 하이브리드가 아니다
         r, _, _, _ = self.run_("plain", self.tree("plain", dict(HYB, **PLAIN, **{BOX: FIXED_BOX % ""})), ALLOW=self.allow(OK_LIST))
         self.assertEqual(r["verdict"], "fail")
         self.assertFalse(any(x.startswith("src/main/java/x/Plain.java:") for x in r["allowlist"]["hybrid"]))
@@ -428,7 +420,6 @@ class ReviewStamp(unittest.TestCase):
                                             ("j.kim", STAMP["reviewed_at"], "top")])
         self.assertEqual((got.top_state, got.inherit, got.top_digest), ("ok", [2, 3], top["reviewed_digest"]))
         self.assertEqual(got.warnings, [])
-        # 맨 위 칸이 틀리면 물려받는 항목만 확인 전(무효 아님, 경고), 자기 칸이 맞는 항목은 그대로
         got = self.load({"reviewed_by": "j.kim", "reviewed_at": "soon", "unconverted": [own, plain]})
         self.assertEqual([e["status"] for e in got.entries], ["pending", "pending"])
         self.assertEqual(self.stamps(got), [("s.lee", "2026-11-17", "entry"), (None, None, None)])
@@ -439,17 +430,16 @@ class ReviewStamp(unittest.TestCase):
         two = [dict(OK_LIST[0]), dict(OK_LIST[0], where="Box.java:12", why="같은 자리 다른 사유")]
         digest = al.review_digest(two)
         self.assertRegex(digest, "^[0-9a-f]{16}$")
-        self.assertEqual(al.review_digest([dict(x, where=" " + x["where"] + " ") for x in two]), digest)  # 앞뒤 공백은 같다
-        got = self.load(dict(STAMP, unconverted=two))  # digest 없음
+        self.assertEqual(al.review_digest([dict(x, where=" " + x["where"] + " ") for x in two]), digest)
+        got = self.load(dict(STAMP, unconverted=two))
         self.assertEqual([v for _, _, v in self.stamps(got)], [None, None])
         self.assertEqual(got.top_state, "bad")
         self.assertTrue(any("reviewed_digest 가 없음" in w and f"reviewed_digest={digest}" in w for w in got.warnings), got.warnings)
-        got = self.load(dict(STAMP, reviewed_digest=digest.upper(), unconverted=two))  # 대문자도 받는다
+        got = self.load(dict(STAMP, reviewed_digest=digest.upper(), unconverted=two))
         self.assertEqual([v for _, _, v in self.stamps(got)], ["top", "top"])
         cases = {"added": two + [dict(OK_LIST[0], where="Box.java:15", why="나중에 더한 항목")],
                  "why-edited": [two[0], dict(two[1], why="사유를 나중에 바꿈")],
                  "where-edited": [dict(two[0], where="Box.java:11-16"), two[1]],
-                 # 자기 칸이 있던 셋째 항목(아래 마지막 검사)에서 칸을 지우면 맨 위 칸이 덮는 항목이 늘어난다
                  "own-pair-dropped": two + [dict(OK_LIST[0], where="Box.java:13")],
                  "kind-edited": [dict(two[0], kind="kept"), two[1]]}
         for name, items in cases.items():
@@ -458,13 +448,12 @@ class ReviewStamp(unittest.TestCase):
                 self.assertEqual({v for _, _, v in self.stamps(got)}, {None}, got.warnings)
                 self.assertTrue(any("지금 목록과 다름" in w and f"reviewed_digest={got.top_digest}" in w for w in got.warnings),
                                 got.warnings)
-        # 사람이 따로 확인해 자기 칸을 단 새 항목은 맨 위 칸이 덮는 항목을 바꾸지 않는다
         got = self.load(dict(STAMP, reviewed_digest=digest, unconverted=two + [dict(OK_LIST[0], where="Box.java:13", **STAMP)]))
         self.assertEqual([v for _, _, v in self.stamps(got)], ["top", "top", "entry"])
 
     def test_entry_digest_is_optional_and_checked(self):
         e = dict(OK_LIST[0], **STAMP)
-        self.assertEqual([v for _, _, v in self.stamps(self.load([e]))], ["entry"])  # 적지 않으면 그대로 받는다
+        self.assertEqual([v for _, _, v in self.stamps(self.load([e]))], ["entry"])
         ok = dict(e, reviewed_digest=al.review_digest([e]))
         got = self.load([ok])
         self.assertEqual(([v for _, _, v in self.stamps(got)], got.entries[0]["digest"]), (["entry"], ok["reviewed_digest"]))
@@ -476,7 +465,7 @@ class ReviewStamp(unittest.TestCase):
 
     def test_future_date_warns(self):
         got = self.load([dict(OK_LIST[0], reviewed_by="j.kim", reviewed_at="2099-01-01")])
-        self.assertEqual(self.stamps(got), [("j.kim", "2099-01-01", "entry")])  # 받기는 한다
+        self.assertEqual(self.stamps(got), [("j.kim", "2099-01-01", "entry")])
         self.assertIn("#1 reviewed_at 이 미래 날짜(2099-01-01)", got.warnings)
 
 
@@ -511,7 +500,7 @@ class HumanReview(unittest.TestCase):
 
     def test_unreviewed_passes_with_note_everywhere(self):
         r, code, lines, out = self.run_("unrev", OK_LIST)
-        self.assertEqual((r["verdict"], code), ("pass", 0))  # 사람 확인은 기록 문제지 판정 실패가 아니다
+        self.assertEqual((r["verdict"], code), ("pass", 0))
         self.assertEqual((st(r)["r-allow"], r["allowlist"]["unreviewed"]), ("review", 1))
         self.assertEqual((r["allowlist"]["entries"][0]["reviewed_by"], r["allowlist"]["entries"][0]["reviewed_at"]), (None, None))
         self.assertIs(r["params"]["require_review"], False)
@@ -533,7 +522,7 @@ class HumanReview(unittest.TestCase):
         self.assertEqual(deck["checks"][-1], {"id": "r-allow", "status": "review", "label": "허용 항목 사람 확인"})
         self.assertEqual((ev["proof"]["verdict_text"], ev["proof"]["allow_unreviewed"]), ("통과(허용 1건 사람 확인 전)", 1))
         self.assertTrue(all(ok for ok, _ in rc.verify(out)), [w for ok, w in rc.verify(out) if not ok])
-        # 용어: NIST 보안레벨(범주 아님)
+        # Korean output must say NIST security level, never the Korean word for category.
         self.assertIn("보안레벨 3 미만 0", next(c["actual"] for c in r["checks"] if c["id"] == "c-classic"))
         self.assertNotIn("범주", html + md + prove.slurp(os.path.join(out, "receipt.json")))
 
@@ -580,7 +569,7 @@ class HumanReview(unittest.TestCase):
         self.assertEqual([e["reviewed_via"] for e in r["allowlist"]["entries"]], [None, None])
         self.assertEqual(r["allowlist"]["unreviewed"], sum(1 for e in r["allowlist"]["entries"] if e["status"] in al.IN_EFFECT))
         self.assertTrue(any("지금 목록과 다름" in x for x in lines), lines)
-        self.assertFalse(any(x.startswith("  사람 확인:") for x in lines), lines)  # 값은 경고 줄에 이미 있다
+        self.assertFalse(any(x.startswith("  사람 확인:") for x in lines), lines)
         self.assertTrue(all(ok for ok, _ in rc.verify(out)), [w for ok, w in rc.verify(out) if not ok])
         r, code, _, _ = self.run_("stale-top-strict", top, REQUIRE_REVIEW="1")
         self.assertEqual((r["verdict"], code, st(r)["r-allow"]), ("fail", 1, "fail"))
@@ -596,7 +585,6 @@ class HumanReview(unittest.TestCase):
         self.assertEqual((r["verdict"], code, st(r)["r-allow"]), ("pass", 0, "pass"))
         with self.assertRaises(prove.UsageError):
             params(REQUIRE_REVIEW="maybe")
-        # 허용 목록이 없으면 확인할 것이 없다
         out = os.path.join(self.tmp.name, "out-strict-none")
         r, code, _ = prove.run(self.orig, self.orig, params(REQUIRE_REVIEW="1"), out, self.cache, quiet=True)
         self.assertEqual((st(r)["r-allow"], r["allowlist"]["unreviewed"]), ("na", 0))
@@ -608,7 +596,6 @@ class HumanReview(unittest.TestCase):
         self.assertEqual(rc.compute_id(rec), rec["receipt_id"])
         res = subprocess.run(["bash", PROVE_SH, "--verify", out], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stdout[-800:])
-        # 이름만 바꾼 사본: 증적 해시가 달라지고 --verify 가 잡는다
         bad = os.path.join(self.tmp.name, "out-hash-edit")
         shutil.copytree(out, bad)
         rec["allowlist"]["entries"][0]["reviewed_by"] = "someone.else"
@@ -617,12 +604,10 @@ class HumanReview(unittest.TestCase):
         res = subprocess.run(["bash", PROVE_SH, "--verify", bad], capture_output=True, text=True)
         self.assertEqual(res.returncode, 1)
         self.assertIn("receipt_id is", res.stdout)
-        # 해시를 새로 써도 receipt.html·deck.json 이 이름을 따로 들고 있어 다르다
         rec["receipt_id"] = rc.compute_id(rec)
         pathlib.Path(bad, "receipt.json").write_text(json.dumps(rec, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
         fails = [w for ok, w in rc.verify(bad) if not ok]
         self.assertTrue(any("receipt.html differs" in w for w in fails) and any("deck.json differs" in w for w in fails), fails)
-        # 확인 칸을 지우고 확인 전 수·r-allow 를 그대로 두면 판정·숫자 일치 검사가 잡는다
         rec["allowlist"]["entries"][0]["reviewed_by"] = rec["allowlist"]["entries"][0]["reviewed_at"] = None
         self.assertTrue(any("allowlist.unreviewed is 0" in p for p in rc.consistency(rec)), rc.consistency(rec))
         rec["allowlist"]["unreviewed"] = 1
@@ -643,18 +628,16 @@ class HumanReview(unittest.TestCase):
         pathlib.Path(bad, "receipt.json").write_text(json.dumps(rec, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
         pathlib.Path(bad, "receipt.html").write_text(rc.render_html(rec))
         pathlib.Path(bad, "deck.json").write_text(rc.render_deck(rec))
-        pathlib.Path(bad, "README.txt").write_text(rc.render_readme(rec))  # 형식 3 결과 폴더 안내도 다시 쓴다
+        pathlib.Path(bad, "README.txt").write_text(rc.render_readme(rec))
         fails = [w for ok, w in rc.verify(bad) if not ok]
         self.assertEqual(len(fails), 1, fails)
         self.assertTrue(fails[0].startswith("allowlist review fields disagree with the copied allow list"), fails)
         self.assertIn("someone.else", fails[0])
-        res = subprocess.run(["bash", PROVE_SH, "--verify", bad], capture_output=True, text=True)  # 스크립트로 돌 때도 같다
+        res = subprocess.run(["bash", PROVE_SH, "--verify", bad], capture_output=True, text=True)
         self.assertEqual(res.returncode, 1)
         self.assertIn("FAIL allowlist review fields disagree", res.stdout)
-        # r-allow 는 있는데 unreviewed 칸이 없는 증적
         del rec["allowlist"]["unreviewed"]
         self.assertIn("there is an r-allow check, but allowlist.unreviewed is not recorded", rc.consistency(rec))
-        # reviewed_via 와 이름·시각이 어긋난 증적
         rec["allowlist"]["unreviewed"] = 0
         rec["allowlist"]["entries"][0]["reviewed_via"] = None
         self.assertTrue(any("reviewed_via is None, but reviewed_by and reviewed_at are set" in p for p in rc.consistency(rec)),
@@ -669,19 +652,17 @@ class HumanReview(unittest.TestCase):
         self.assertEqual(rc.verdict_text(new), "통과(허용 1건 사람 확인 전 · 허용 범위 쓰기 경로 3곳 검토 필요 · 안 쓰인 항목 1건)")
         self.assertEqual(rc.verdict_text(new, en=True), "pass (1 allowed entry not yet reviewed by a person; 3 write paths in allowed "
                                                         "ranges need review; 1 allowlist entry unused in the fixed tree)")
-        self.assertEqual(rc.verdict_text(dict(new, verdict="fail")), "실패")  # 실패·미판정에는 붙이지 않는다
+        self.assertEqual(rc.verdict_text(dict(new, verdict="fail")), "실패")
 
     def test_weak_pqc_wording(self):
         from pqlite import scan as scanmod
         name, threat, nist, note = scanmod._classify("ML-KEM-512")
         self.assertEqual((threat, note), (scanmod.WEAK_PQC, "보안레벨 1(ML-KEM-512)"))
-        self.assertIn("NIST security category 3", nist)  # 영어는 FIPS 203·204 용어, 한국어 비고만 보안레벨
+        self.assertIn("NIST security category 3", nist)  # English keeps the FIPS 203/204 term (category); only Korean says level
         self.assertEqual(scanmod._classify("ML-DSA-44")[3], "보안레벨 2(ML-DSA-44)")
 
 
 
-# 결함 D1: 고친 판 기준 목록에 고친 판에서 안 쓰인 항목이 있으면, 그 목록을 원본 같은 다른 트리에 댈 때 그 범위의 고전 줄을 가린다.
-# 원본 Box.java 7~10줄은 RSA 키 생성·RSA 래핑(쓰기 경로)과 RSA-OAEP getInstance 이고, 고친 판 7~10줄에는 고전 줄이 없다.
 UNUSED = {"where": "src/main/java/x/Box.java:7-10", "what": "옛 키 로더", "why": "옛 키 파일 읽기", "kind": "kept"}
 NAMES = {"src/main/java/x/PqcNames.java": 'package x;\nfinal class PqcNames {\n  static final String KEM = "ML-KEM-768";\n'
                                           '  static final String SIG = "ML-DSA-65";\n}\n'}
@@ -697,7 +678,7 @@ class UnusedEntries(unittest.TestCase):
         cls.cache = {}
         cls.orig = write(os.path.join(t, "orig"), ORIG)
         cls.fixed = write(os.path.join(t, "fixed"), dict(ORIG, **{BOX: FIXED_BOX % ""}))
-        cls.masked = write(os.path.join(t, "masked"), dict(ORIG, **NAMES))  # 원본 그대로 + PQC 이름 두 줄
+        cls.masked = write(os.path.join(t, "masked"), dict(ORIG, **NAMES))
 
     @classmethod
     def tearDownClass(cls):
@@ -710,7 +691,7 @@ class UnusedEntries(unittest.TestCase):
         return prove.run(orig or self.orig, fixed, params(ALLOW=p, **kw), out, self.cache, quiet=True) + (out,)
 
     def test_unused_entry_warns_and_counts_original_lines(self):
-        lst = [dict(OK_LIST[0], **STAMP), dict(UNUSED, **STAMP)]  # 둘 다 사람 확인 칸이 있어도
+        lst = [dict(OK_LIST[0], **STAMP), dict(UNUSED, **STAMP)]
         r, code, lines, out = self.run_("unused", self.fixed, lst)
         a = r["allowlist"]
         e1, e2 = a["entries"]
@@ -718,10 +699,10 @@ class UnusedEntries(unittest.TestCase):
         self.assertEqual(e2["lines_fixed"], 0)
         self.assertGreater(e1["lines_fixed"], 0)
         self.assertEqual(e1["lines_fixed"], len(set(e1["allowed"]) | set(e1["review"])))
-        self.assertTrue({f"{BOX}:7", f"{BOX}:8", f"{BOX}:10"} <= set(e2["orig"]), e2["orig"])  # 원본에서 덮는 고전 줄
+        self.assertTrue({f"{BOX}:7", f"{BOX}:8", f"{BOX}:10"} <= set(e2["orig"]), e2["orig"])
         self.assertEqual(e2["lines_orig"], len(e2["orig"]))
         self.assertEqual((a["unused"], a["unused_orig_lines"]), (1, e2["lines_orig"]))
-        self.assertEqual((r["verdict"], code), ("pass", 0))  # 기본 판정은 그대로
+        self.assertEqual((r["verdict"], code), ("pass", 0))
         ra = next(c for c in r["checks"] if c["id"] == "r-allow")
         self.assertEqual(ra["status"], "review")
         self.assertIn(f"고친 판에서 안 쓰인 항목 1건(원본 고전 {e2['lines_orig']}줄을 덮음, 사람 확인 전): #2 {BOX}:7-10", ra["actual"])
@@ -734,7 +715,6 @@ class UnusedEntries(unittest.TestCase):
                          (1, e2["lines_orig"], "통과(안 쓰인 항목 1건)"))
         self.assertIn("원본에서 덮는 줄", prove.slurp(os.path.join(out, "receipt.html")))
         self.assertTrue(all(ok for ok, _ in rc.verify(out)), [w for ok, w in rc.verify(out) if not ok])
-        # REQUIRE_REVIEW=1: 사람 확인 칸이 다 있어도 안 쓰인 항목이 있으면 실패. 지우면 통과
         r, code, _, _ = self.run_("unused-strict", self.fixed, lst, REQUIRE_REVIEW="1")
         self.assertEqual((r["verdict"], code, st(r)["r-allow"]), ("fail", 1, "fail"))
         r, code, _, _ = self.run_("pruned-strict", self.fixed, lst[:1], REQUIRE_REVIEW="1")
@@ -749,7 +729,7 @@ class UnusedEntries(unittest.TestCase):
         self.assertEqual(r["cbom"]["fixed"]["blocking"], 0)
         self.assertEqual((r["verdict"], code), ("pass", 0))
         w = r["allowlist"]["write_review"]
-        self.assertGreaterEqual(w, 3)  # 7(RSA 키 생성)·8(WRAP_MODE)·14(initSign)
+        self.assertGreaterEqual(w, 3)
         self.assertEqual(w, len({x for e in r["allowlist"]["entries"] for x in e["review"]}))
         self.assertIn(f"허용 범위 쓰기 경로 {w}곳 검토 필요", rc.verdict_text(r))
         verdict = [x for x in lines if x.startswith("VERDICT=")][0]
@@ -780,11 +760,9 @@ class UnusedEntries(unittest.TestCase):
             node[path[-1]] = value
             with self.subTest(path=path):
                 self.assertTrue(any(want in p for p in rc.consistency(bad)), rc.consistency(bad))
-        # r-allow 를 통과로 바꾼 증적: 안 쓰인 항목이 있으면 검토 필요여야 한다
         bad = json.loads(json.dumps(rec))
         next(c for c in bad["checks"] if c["id"] == "r-allow")["status"] = "pass"
         self.assertTrue(any("1 entries are unused" in p for p in rc.consistency(bad)), rc.consistency(bad))
-        # 해시를 다시 써도 --verify 가 숫자 대조로 잡는다
         bad = os.path.join(self.tmp.name, "out-tamper-edit")
         shutil.copytree(out, bad)
         rec["allowlist"]["unused"] = 0
@@ -814,16 +792,13 @@ class UnusedEntries(unittest.TestCase):
         self.assertTrue(any(w.startswith(f"#2 {old}:1-15: 고친 판에서는 무효라 아무것도 허용하지 않는다(안 쓰인 항목으로 셈). 원본에서는 고전")
                             for w in a["warnings"]), a["warnings"])
         verdict = [x for x in lines if x.startswith("VERDICT=")][0]
-        # 지운 OldBox.java 의 검증 호출이 빠져 r-review 도 검토 필요다. 0.1.0(증적 형식 2)부터 판정 줄에 그 수가 먼저 붙는다
         self.assertEqual(st(r)["r-review"], "review")
-        # 형식 3: 판정 줄에 검토 필요인 a-input(원본 막는 위치가 있던 파일이 사라짐)도 적는다(교차 리뷰 X30)
         self.assertTrue(verdict.startswith("VERDICT=PASS (1 removed verification needs review; 1 allowlist entry unused in the fixed tree; "
                                            "needs review: a-input)"
                                            "  receipt_id="), verdict)
         self.assertTrue(all(ok for ok, _ in rc.verify(out)), [w for ok, w in rc.verify(out) if not ok])
         r, code, _, _ = self.run_("deleted-strict", self.fixed, lst, orig=orig, REQUIRE_REVIEW="1")
         self.assertEqual((r["verdict"], code, st(r)["r-allow"]), ("fail", 1, "fail"))
-        # 같은 증적에서 그 항목을 안 쓰인 항목으로 세지 않게 고치면 consistency 가 잡는다
         rec = json.loads(prove.slurp(os.path.join(out, "receipt.json")))
         rec["allowlist"]["unused"], rec["allowlist"]["unused_orig_lines"] = 0, 0
         self.assertTrue(any("allowlist.unused is 0, but 1 entries count as unused" in x for x in rc.consistency(rec)), rc.consistency(rec))
