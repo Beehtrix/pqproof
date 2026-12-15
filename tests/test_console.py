@@ -47,7 +47,7 @@ def fixed_date(folder):
     적어, 두 실행이 초 경계를 넘으면 언어와 상관없이 receipt_id 가 갈린다(규칙 묶음 파일이라 스크립트는 고치지 않는다)."""
     real = shutil.which("date") or "/bin/date"
     path = os.path.join(folder, "date")
-    with open(path, "w", encoding="utf-8") as f:  # BSD date 는 -r 초, GNU date 는 -d @초
+    with open(path, "w", encoding="utf-8") as f:  # BSD date takes -r SECONDS, GNU date takes -d @SECONDS
         f.write(f'#!/bin/sh\n"{real}" -u -r 1767225600 "$@" 2>/dev/null || exec "{real}" -u -d @1767225600 "$@"\n')
     os.chmod(path, 0o755)
     return folder
@@ -56,12 +56,11 @@ def fixed_date(folder):
 class Choose(unittest.TestCase):
     def test_default_env_and_flag(self):
         self.assertEqual(con.choose(None, None), "ko")
-        self.assertEqual(con.choose(None, ""), "ko")  # 비어 있는 환경 변수는 주지 않은 것
+        self.assertEqual(con.choose(None, ""), "ko")
         self.assertEqual(con.choose(None, "en"), "en")
-        self.assertEqual(con.choose("ko", "en"), "ko")  # --lang 이 이긴다
+        self.assertEqual(con.choose("ko", "en"), "ko")
         self.assertEqual(con.choose("en", "ko"), "en")
-        self.assertEqual(con.choose("ko", "EN"), "ko")  # --lang 이 이기면 환경 변수 값은 보지 않는다
-        # 문서대로 글자 그대로 en·ko 만 받는다: 대문자·앞뒤 공백·공백뿐인 값은 입력 오류
+        self.assertEqual(con.choose("ko", "EN"), "ko")  # when --lang is given the env value is not validated
         for cli_v, env_v in (("fr", None), ("", "en"), (None, "english"), ("EN", None), (" en", None), ("Ko", None),
                              (None, "EN"), (None, " en "), (None, "ko\n"), (None, " ")):
             with self.assertRaises(con.LangError):
@@ -138,7 +137,6 @@ class UserValues(unittest.TestCase):
         self.assertEqual(line, f"[a-cbom] fail  blocking locations 1 (original 13): {path}:3 · allowed 0 · comment or test 0 · check 0")
 
     def test_user_value_that_looks_like_a_tool_phrase(self):
-        # 도구 문구와 같은 글자가 사용자 값 안에 있으면 그 자리가 경로인지 도구 문구인지 가를 수 없다: 옮기지 않고 줄 전체를 한국어로
         path = "허용 목록 없음/a.py"
         c = {"id": "a-cbom", "status": "fail", "actual": f"막는 위치 1곳(원본 1): {path}:1 · 허용 0 · 주석·테스트 0 · 확인 0"}
         line = con.check_line(c, "en", con.keep_values([path]))
@@ -146,18 +144,17 @@ class UserValues(unittest.TestCase):
         self.assertNotIn("no allowlist", line)
 
     def test_file_named_like_a_whole_tool_phrase(self):
-        # 트리의 파일 이름이 도구 문구 전체와 같아도 그 문구를 사용자 값으로 지켜 영어 상태 낱말 뒤에 한국어를 찍지 않는다
         cases = [({"id": "b-tls", "status": "na", "actual": "TLS 서버·클라이언트 신호 0"}, ["TLS 서버·클라이언트 신호 0"]),
                  ({"id": "b-weakening", "status": "pass", "actual": "deny 0 · 본 파일 5"}, ["deny 0 · 본 파일 5"]),
                  ({"id": "c-classic", "status": "na", "actual": "residue를 못 돌림"}, ["residue를 못 돌림"]),
                  ({"id": "a-cbom", "status": "pass", "actual": "막는 위치 0곳(원본 13) · 허용 0 · 주석·테스트 0 · 확인 0 · PQ/PQ 하이브리드 2곳"},
-                  ["PQ/PQ 하이브리드 2곳"])]  # '/' 가 든 이름(폴더 PQ 안의 파일)도 같다
+                  ["PQ/PQ 하이브리드 2곳"])]
         for c, names in cases:
             keep = con.keep_values(names)
-            self.assertTrue(keep, names)  # 사용자 값으로 지키는 이름이다(지키지 않으면 위 줄은 그냥 영어가 된다)
+            self.assertTrue(keep, names)
             ko = f"[{c['id']}] {con.STATUS_KO[c['status']]}  {c['actual']}"
             self.assertEqual(con.check_line(c, "en", keep), ko)
-            self.assertIsNotNone(con.en(c["actual"]), c["actual"])  # 그 이름이 없는 트리에서는 영어로 옮긴다
+            self.assertIsNotNone(con.en(c["actual"]), c["actual"])
 
     def test_control_characters_match_the_allowlist(self):
         from pqlite import allowlist as al
@@ -165,8 +162,13 @@ class UserValues(unittest.TestCase):
         self.assertEqual(con.CONTROL.findall(every), al.CONTROL.findall(every),
                          "pqlite/console.py CONTROL 은 pqlite/allowlist.py CONTROL 과 같은 글자를 잡아야 한다")
 
+    def test_hangul_matches_sarif(self):
+        from pqproof import sarif
+        every = "".join(map(chr, range(0x110000)))
+        self.assertEqual(con.HANGUL.findall(every), sarif.HANGUL.findall(every),
+                         "pqlite/console.py HANGUL and src/pqproof/sarif.py HANGUL must match the same characters: change both ranges together")
+
     def test_long_text_stays_korean(self):
-        # 몇몇 규칙은 긴 글에서 제곱 시간이 걸린다. 상한을 넘는 글은 옮기지 않는다(그 줄은 한국어)
         self.assertEqual(con.en("deny 0 · 본 파일 5"), "deny 0 · files read 5")
         long = "deny 0 · 본 파일 " + "1" * con.MAX_TEXT
         self.assertIsNone(con.en(long))
@@ -179,7 +181,6 @@ class UserValues(unittest.TestCase):
         self.assertEqual(con.line("한국어 줄", None), "한국어 줄")
 
     def test_unknown_hangul_path_falls_back(self):
-        # 사용자 값으로 알려 주지 않은 한글 경로는 도구 문구와 가를 수 없어 줄 전체를 한국어로 둔다(섞어 찍지 않는다)
         c = {"id": "a-cbom", "status": "fail", "actual": "막는 위치 1곳(원본 1): 모르는/a.py:1 · 허용 0 · 주석·테스트 0 · 확인 0"}
         self.assertEqual(con.check_line(c, "en"), "[a-cbom] 실패  " + c["actual"])
 
@@ -189,7 +190,8 @@ class UserValues(unittest.TestCase):
         self.assertEqual(con.check_line(c, "en"), "[r-allow] not applicable  no allowlist")
 
     def test_placeholder_characters_in_a_file_name(self):
-        # 자리표 테두리 글자(U+E000·U+E001)는 받은 소스의 파일 이름에 있을 수 있다: 오류도, 다른 경로를 찍는 일도 없이 한국어로 둔다
+        # U+E000/U+E001 are the placeholder delimiters and can occur in received file names: no error, no wrong
+        # path, the line stays Korean.
         for name in ("src/a\ue0000\ue001.java", "src/a\ue0009\ue001.java", "src/\ue001x.java"):
             act = f"막는 위치 2곳(원본 2): {name}:3, src/레거시/키.java:5 · 허용 0 · 주석·테스트 0 · 확인 0"
             c = {"id": "a-cbom", "status": "fail", "actual": act}
@@ -197,7 +199,6 @@ class UserValues(unittest.TestCase):
             self.assertEqual(con.check_line(c, "en", con.keep_values(["src/레거시/키.java"])), "[a-cbom] 실패  " + act)
 
     def test_free_text_fields_do_not_hide_tool_words(self):
-        # 허용 목록 why·what·reviewed_by 는 화면 줄에 나오지 않는다. '확인'·'검토 필요'·'해당 없음' 같은 값이 도구 문구를 가리면 안 된다
         for why in ("확인", "검토 필요", "해당 없음", "테스트", "원본"):
             r = {"allowlist": {"entries": [{"where": "src/한글/키.java:16", "why": why, "what": why, "reviewed_by": why, "kind": "legacy"}]},
                  "checks": [{"id": "a-cbom", "status": "fail", "actual": "막는 위치 1곳(원본 13): src/한글/키.java:16 · 허용 0 · 주석·테스트 0 · "
@@ -213,7 +214,6 @@ class UserValues(unittest.TestCase):
         self.assertEqual(con.keep_values(["허용 목록 없음/a.py"]), ["허용 목록 없음/a.py"])
 
     def test_user_values_inside_tool_phrases(self):
-        # 규칙이 사용자 값 자리로 받는 무리(경로·칸 이름·글롭)의 한글은 옮기지 않고 그대로 찍는다
         from pqlite import allowlist as al
         cases = [
             ("허용 무효 #3 없는/파일.java:3: 파일 없음: 없는/파일.java", ["없는/파일.java:3"],
@@ -248,7 +248,6 @@ class UserValues(unittest.TestCase):
             self.assertEqual(con.en(ko, con.keep_values(values)), want, ko)
 
     def test_oversize_entry_is_parsed(self):
-        # inputs.*.oversize 는 '경로 (N바이트)' 꼴이다: 경로만 사용자 값이고 '바이트' 는 도구 낱말이다
         r = {"inputs": {"fixed": {"oversize": ["src/큰파일.java (2,000,000바이트)"]}}}
         act = ("공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0 · 크기 한도(1,048,576바이트)를 넘어 scan.py·약화·허용 검사가 "
                "건너뛴 코드·설정 파일 1개(cbom-scan.sh·residue.sh 는 읽음, MAX_FILE_MIB 로 한도를 올린다): src/큰파일.java (2,000,000바이트)")
@@ -267,7 +266,8 @@ class UserValues(unittest.TestCase):
         self.assertIn("PQC below NIST level 3: 0", con.en("공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0"))
 
     def test_container_mode_setup_error(self):
-        # 일반 상태 규칙(' 실패: ' → ' fail: ')보다 먼저 옮겨야 하는 문구(pqlite/tlsprobe.py ContainerRunner._inspect, prove.tls_runs)
+        # This phrase must be translated before the generic ' fail: ' status rule (pqlite/tlsprobe.py
+        # ContainerRunner._inspect, prove.tls_runs).
         self.assertEqual(con.en("TLS 실측을 믿을 수 없음: 컨테이너 모드 준비 실패: docker inspect web 실패: Error: No such object: web"),
                          "the TLS measurement cannot be trusted: container mode setup failed: docker inspect web failed: Error: No such object: web")
 
@@ -275,7 +275,7 @@ class UserValues(unittest.TestCase):
     def test_container_mode_setup_error_from_tlsprobe(self):
         from pqlite import tlsprobe
         with tempfile.TemporaryDirectory() as d, self.assertRaises(RuntimeError) as cm:
-            tlsprobe.ContainerRunner(d, "web", docker="false")  # docker 대신 늘 실패하는 false: stderr 가 빈 오류 글
+            tlsprobe.ContainerRunner(d, "web", docker="false")  # false stands in for docker: always fails with empty stderr
         text = f"TLS 실측을 믿을 수 없음: 컨테이너 모드 준비 실패: {str(cm.exception).strip()[:300]}"
         self.assertEqual(con.en(text), "the TLS measurement cannot be trusted: container mode setup failed: docker inspect web failed:")
 
@@ -313,7 +313,7 @@ class ImplTexts(unittest.TestCase):
         "pq-verify 보고서: JSON 이 아니다(문법 오류. 위치는 python3 -m json.tool 로 본다)",
     ]
 
-    USER = ["메모", "없는판"]  # 위 글에 든 사용자 값(답안의 칸 이름·파라미터 이름)
+    USER = ["메모", "없는판"]
 
     def test_impl_texts(self):
         for ko in self.TEXTS:
@@ -322,7 +322,6 @@ class ImplTexts(unittest.TestCase):
             self.assertEqual(tool_hangul(out, con.keep_values(self.USER)), "", out)
 
     def test_versions_line_with_a_record_count(self):
-        # impl.match_rsp_digests 가 레코드 수가 참조와 다를 때 적는 '레코드 N건(참조 M건)' 도 영어 줄에서 옮긴다
         res = {"param": "smaug-t/mode1", "versions": [
             {"version": "1.2.0", "accepted": True, "records": "100/100", "ok": 100, "checked": 101, "first_mismatch": "레코드 101건(참조 100건)"},
             {"version": "1.1.1", "accepted": False, "records": "0/100", "ok": 0, "checked": 100, "first_mismatch": "count 0 pk"}]}
@@ -371,7 +370,7 @@ class Runs(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def screen(self, orig, fixed, env, mode="pair", out=None):
         """prove.run 을 화면 출력과 함께 돌려 (증적, 종료 코드, 표준 출력 + 표준 오류)."""
@@ -394,7 +393,6 @@ class Runs(unittest.TestCase):
                     self.assertIn(f"[{c['id']}] {con.STATUS_EN[c['status']]}  ", text)
 
     def test_file_named_like_a_tool_phrase_in_the_tree(self):
-        # 받은 트리의 파일 이름은 사용자 값이다. 이름이 b-tls 의 도구 문구 전체와 같으면 그 줄은 통째로 한국어로 찍는다
         fixed = os.path.join(tempfile.mkdtemp(dir=self.tmp), "pqc")
         shutil.copytree(PQC, fixed)
         pathlib.Path(fixed, "TLS 서버·클라이언트 신호 0").write_text("x=1\n", encoding="utf-8")
@@ -413,7 +411,7 @@ class Runs(unittest.TestCase):
             self.assertIn(f"\n[{c['id']}] {rc.STATUS_KO[c['status']]}  {c['actual']}\n", text)
 
     def test_korean_screens_match_the_version_before_the_option(self):
-        # 언어 옵션 전 판으로 찍은 한국어 화면(tests/fixtures/console-ko.json)과 줄 단위로 같다. 사용자 환경의 PQPROOF_LANG 은 보지 않는다
+        # Korean screens must match the fixture recorded before --lang existed, even with PQPROOF_LANG=en set.
         want = json.loads(KO_SCREENS.read_text(encoding="utf-8"))
         with mock.patch.dict(os.environ, {"PQPROOF_LANG": "en"}):
             os.environ.pop("PQPROOF_ENTRY", None)
@@ -457,7 +455,6 @@ class Runs(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("bash"), "bash 없음")
     def test_sarif_lang_before_the_command(self):
-        # prove.sh 와 pqproof 모두 sarif 앞에 둔 --lang 을 sarif 에 넘긴다(같은 명령이 입구에 따라 다른 파일을 내지 않게)
         base = tempfile.mkdtemp(dir=self.tmp)
         out = os.path.join(base, "out")
         self.screen(CLASSIC, CLASSIC, {}, out=out)
@@ -493,7 +490,7 @@ class Impl(unittest.TestCase):
         self.assertIn("[i-kpqc] 검토 필요  ", "\n".join(lines_ko))
 
     def test_pq_verify_not_run(self):
-        # pq-verify 를 띄우지 않았으면 영어 화면은 'exit None' 대신 not run 이라고 적는다(한국어 화면은 언어 옵션 전 판 그대로)
+        # English says not run instead of 'exit None'; the Korean screen keeps its pre-option text on purpose.
         with tempfile.TemporaryDirectory() as d:
             lib = os.path.join(d, "lib.so")
             pathlib.Path(lib).write_bytes(b"\0")
@@ -521,7 +518,6 @@ def harvest(work):
             if text in seen:
                 continue
             seen.add(text)
-            # 사례 폴더 경로(작업 폴더 이름, 사람마다 다르다)는 자리 이름으로 바꿔 둔다
             rows.append({"case": case, "where": where, "text": text.replace(os.path.abspath(work), "<work>"),
                          "values": [v.replace(os.path.abspath(work), "<work>") for v in keep if v in text]})
     TEXTS.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

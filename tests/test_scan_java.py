@@ -82,14 +82,14 @@ class JavaRules(unittest.TestCase):
         self.assertIn((16, "key-generation", "unrecognized (variable)", "unknown"), got)
 
     def test_slhdsa_levels(self):
-        # 규칙 묶음 4: FIPS 205 SLH-DSA 128 은 보안레벨 1이라 막고, 192·256 은 PQC. 해시 이름이 없는 SLH-DSA 는 예전처럼 PQC
+        # FIPS 205: SLH-DSA 128 is security level 1, so weak-pqc. A bare SLH-DSA name has no level and stays pqc.
         got = {n: S._classify(n)[1] for n in ("SLH-DSA-SHA2-128s", "slh_dsa_shake_128f", "SLH-DSA-SHA2-192s",
                                                  "SLH-DSA-SHAKE-256f", "SLH-DSA")}
         self.assertEqual(got, {"SLH-DSA-SHA2-128s": "weak-pqc", "slh_dsa_shake_128f": "weak-pqc", "SLH-DSA-SHA2-192s": "pqc",
                                "SLH-DSA-SHAKE-256f": "pqc", "SLH-DSA": "pqc"})
 
     def test_kcdsa_is_shor(self):
-        # 규칙 묶음 9: 국내 공개키 서명 KCDSA·EC-KCDSA 는 이산대수라 쇼어로 깨진다. 대칭 SEED 는 공개키 표에 없다
+        # SEED is symmetric, so it is not in the public-key table.
         got = {n: S._classify(n)[1] for n in ("KCDSA", "EC-KCDSA", "ECKCDSA", "kcdsaWithSHA1")}
         self.assertEqual(set(got.values()), {"shor"}, got)
         self.assertIsNone(S._classify("SEED"))
@@ -132,7 +132,6 @@ class JavaRules(unittest.TestCase):
         self.assertEqual(rows_of({"target/classes/C.java": CLASSIC, "build/C.java": CLASSIC}), [])
 
 
-# 변이 시험에서 놓친 꼴: 같은 이름 지역 변수, Map.of 표, 분기 대입, 다른 파일 상수
 TRACE = """package x;
 import java.security.*;
 import java.util.Map;
@@ -149,7 +148,6 @@ class T {
 """
 ALGS = "package x;\nfinal class Algs {\n  static final String SIG = \"SHA512withRSA\";\n}\n"
 
-# BC 경량 API, JCA 키 스펙, 키 형, JWT/JOSE 상수, OID, 곡선 표
 LIGHT = """package x;
 import java.security.interfaces.RSAPublicKey;
 import org.bouncycastle.crypto.signers.ECDSASigner;
@@ -168,7 +166,6 @@ class L {
 }
 """
 
-# PQC만 쓰는 비슷한 꼴: shor·확인 행이 나오면 오탐
 PQ_ONLY = """package x;
 class Q {
   static final String SIG = "ML-DSA-65";
@@ -189,13 +186,13 @@ class JavaTracing(unittest.TestCase):
         by_line = {}
         for line, _kind, alg, threat in got:
             by_line.setdefault(line, set()).add((alg, threat))
-        self.assertEqual(by_line[6], {("SHA256withECDSA", "shor")})  # 다른 메서드의 alg = "ML-DSA-65"에 가리지 않는다
+        self.assertEqual(by_line[6], {("SHA256withECDSA", "shor")})
         self.assertEqual(by_line[7], {("ML-DSA-65", "pqc")})
-        self.assertEqual(by_line[8] - {("ML-DSA-65", "pqc")}, {("RSA", "shor")})  # Map.of 표 값
-        self.assertIn(("SHA384withECDSA", "shor"), by_line[9])  # 값 없는 선언 뒤 분기 대입
-        self.assertEqual(by_line[10], {("SHA512withRSA", "shor")})  # 다른 파일 Class.NAME
-        self.assertEqual(by_line[11], {("unrecognized (name)", "unknown")})  # 설정 키 문자열은 알고리즘이 아니다
-        self.assertNotIn(12, by_line)  # Cipher는 못 읽으면 행 없음(대칭일 때가 많다)
+        self.assertEqual(by_line[8] - {("ML-DSA-65", "pqc")}, {("RSA", "shor")})
+        self.assertIn(("SHA384withECDSA", "shor"), by_line[9])
+        self.assertEqual(by_line[10], {("SHA512withRSA", "shor")})
+        self.assertEqual(by_line[11], {("unrecognized (name)", "unknown")})
+        self.assertNotIn(12, by_line)  # no row for a Cipher it cannot read (often symmetric)
         rows = rows_of({"src/main/java/x/T.java": TRACE, "src/main/java/x/Algs.java": ALGS})
         self.assertIn("(변수 추적)", next(r for r in rows if r.line == 8 and r.algorithm == "RSA").detail)
         self.assertIn("(상수)", next(r for r in rows if r.line == 10 and r.path.endswith("T.java")).detail)
@@ -207,7 +204,7 @@ class JavaTracing(unittest.TestCase):
             (7, "key-generation", "RSA"), (8, "key-generation", "EC secp384r1"), (9, "key-type", "RSA"),
             (10, "signature", "JWT RS256"), (11, "signature", "JWT ECDSA256"), (12, "key-encoding", "OID id_ecPublicKey"),
             (13, "signature", "JWT ES256 (ECDSA)"), (14, "key-encoding", "EC curve25519"), (15, "key-exchange", "X25519"),
-        })  # import 줄(2·3)은 행이 아니다
+        })
 
     def test_pqc_only_lookalikes_have_no_shor_or_check_rows(self):
         rows = rows_of({"src/main/java/x/Q.java": PQ_ONLY})

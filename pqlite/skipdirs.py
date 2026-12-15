@@ -1,12 +1,10 @@
-# skipdirs.py: 건너뛰는 폴더 규칙(scan/skip-dirs)을 읽고 트리를 걷는다(교차 리뷰 X02·X03·X09). 표준 라이브러리만 쓰고 pqlite 의 다른
-# 모듈을 들여오지 않는다(pqlite/receipt.py 가 스크립트로 돌 때 이 파일을 경로로 읽는다).
-# 이 걷기 방식이 증적 형식 3의 트리 목록과 tree_sha256 을 정한다. 목록(scan/skip-dirs)은
-# 규칙 묶음에 들고 실행마다 증적에 사본이 남는다(--verify 는 그 사본으로 in/ 트리 해시를 다시 잰다).
+# Standard library only, no imports from other pqlite modules: pqlite/receipt.py loads this file by path when run as a script.
+# This walk defines the evidence tree list and tree_sha256: changing it needs a new evidence format.
 """Skip-folder rules (scan/skip-dirs) and the tree walk that the tree hash, the scanners and the input check share."""
 import os
 
 SKIP_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scan", "skip-dirs")
-SKIP_FILES = frozenset({".DS_Store"})  # 트리 목록에서 늘 빼는 파일(macOS 폴더 메타데이터)
+SKIP_FILES = frozenset({".DS_Store"})
 KINDS = ("any", "output", "buildfile", "main")
 
 
@@ -72,7 +70,7 @@ def walk(root, rules):
             full = os.path.join(dirpath, d)
             rel = f"{parent}/{d}" if parent else d
             k = rules.kind(parent, d, siblings)
-            if k and d in rules.any:  # any 이름 폴더는 링크여도 건너뛴다(형식 1·2 와 같다). 링크는 따라가 세지 않는다
+            if k and d in rules.any:  # any-name dirs are skipped even as links (as formats 1, 2); never follow links
                 skipped.append((rel, "any" if os.path.islink(full) else k))
                 continue
             if os.path.islink(full):

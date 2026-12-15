@@ -1,8 +1,5 @@
-# PQ-Proof 파이썬 패키지. 판정 코드(prove.sh·prove.py·pqlite/·scan/)는 저장소 루트에 그대로 두고, 휠을 만들 때
-# pqproof/_tool/ 아래로 옮겨 담는다(force-include). 그래서 `bash prove.sh` 와 `pqproof` 가 같은 파일을 돈다.
-# 런타임 파이썬 의존은 없다. 바깥 의존은 bash·openssl(필수), keytool·tls_probe(선택, 맥의 tls_probe 는 /usr/bin/security 로 Apple 루트를 읽는다)이고 pqproof 가 실행 때 점검한다.
-# 배포는 .github/workflows/release.yml(태그 v*)에서 PyPI Trusted Publishing 으로 한다. 토큰을 저장하지 않는다.
-# 버전은 src/pqproof/__init__.py 의 __version__ 한 곳에서만 정한다(dynamic). prove.sh --version 도 같은 곳을 읽는다.
+# The tool (prove.sh, prove.py, pqlite/, scan/) stays at the repo root; the wheel force-includes it under pqproof/_tool/,
+# so `bash prove.sh` and `pqproof` run the same files.
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -55,8 +52,7 @@ path = "src/pqproof/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pqproof"]
 
-# 판정 코드와 셸 스캐너·예제·시험을 패키지 데이터로 담는다.
-# 깨끗한 체크아웃에서 만든다(CI release.yml): __pycache__·bin/·proof-out-* 가 섞이지 않게.
+# Build from a clean checkout, as CI release.yml does: force-include copies whole folders, so __pycache__ or scan output left in them would ship.
 [tool.hatch.build.targets.wheel.force-include]
 "prove.sh" = "pqproof/_tool/prove.sh"
 "prove.py" = "pqproof/_tool/prove.py"
@@ -100,36 +96,31 @@ include = [
 ]
 exclude = ["**/__pycache__", "/bin", "/proof-out-*", "/scan/evidence", "/scan/fixtures/gen"]
 
-# 린트(CI lint 작업). 고정물(일부러 틀린 코드)은 뺀다. 규칙 묶음 파일(pqlite/version.py RULESET_FILES)은 한 바이트만 고쳐도
-# 규칙 묶음 해시가 바뀌므로, 그 파일의 지적은 아래 per-file-ignores·mypy 예외로 두고 다음 묶음 올림 때 함께 고친다.
+# Fixtures (deliberately wrong code) are not linted. A code change to a ruleset file (pqlite/version.py RULESET_FILES) changes the
+# ruleset hash, so findings in those files wait in the per-file-ignores and mypy override below until the next ruleset bump.
 [tool.ruff]
 target-version = "py39"
 extend-exclude = ["scan/fixtures", "tests/fixtures", "tests/golden/evidence", "docs"]
 
 [tool.ruff.lint]
-# E402·E731·BLE001: noqa 로 표시한 늦은 import·람다·넓은 except 만 허용한다. ERA001: 주석으로 남긴 코드를 막는다.
-# RUF100: 쓰지 않는 noqa 를 막는다(주석으로 남긴 의도는 검사가 지킨다).
-# E·W: pycodestyle 오류와 경고 전부. E501(줄 길이)만 뺀다: 한 줄 메시지와 표 줄을 나누면 읽기 어렵고, 판정 출력 문구가 바뀐다.
-# PLE·PLW: pylint 오류·경고(보이지 않는 글자, 덮어쓴 루프 변수 등). S: bandit 보안 점검.
-# S603·S607: bash·openssl·go·git·docker 같은 바깥 도구를 부르는 것이 이 도구의 일이다. 인자는 리스트로 넘기고 shell=True 는 쓰지 않는다.
-# PLW1510: subprocess.run 의 종료 코드는 check= 대신 returncode 로 직접 읽는다(종료 코드가 판정과 증적 로그에 들어간다).
+# E501 is off: splitting one-line messages and table rows hurts reading and would change verdict output text.
+# S603, S607: calling outside tools (bash, openssl, go, git, docker) is this tool's job; arguments go as a list, never shell=True.
+# PLW1510: exit codes are read from returncode, not check=, because they go into the verdict and the evidence log.
 select = ["F", "E", "W", "B", "BLE001", "ERA001", "RUF100", "PLE", "PLW", "S"]
 ignore = ["E501", "S603", "S607", "PLW1510"]
 
 [tool.ruff.lint.per-file-ignores]
-# 규칙 묶음 파일이라 다음 묶음 올림 때 고친다.
 "pqlite/allowlist.py" = ["F401", "PLE2502", "PLE2515", "PLW2901"]
 "pqlite/impl.py" = ["PLW2901"]
 "pqlite/rules.py" = ["PLW2901"]
-# 시험: assert 는 unittest 밖 보조 스크립트의 단언이고, 0o755 는 시험용 가짜 실행 파일, /tmp 문자열은 주입 시험의 입력이다.
+# tests: S101 asserts in helper scripts outside unittest, S103 0o755 fake executables, S108 /tmp strings used as injection input
 "tests/**" = ["S101", "S103", "S108"]
 
 [tool.mypy]
-# 기본 모드(strict 아님). 런타임 의존이 없어 바깥 패키지 타입은 보지 않는다.
 files = ["prove.py", "pqlite", "src"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# 규칙 묶음 파일이라 다음 묶음 올림 때 고친다(except 밖에서 e 를 다시 쓴다).
+# Ruleset file, fix at the next bump: e is reused outside its except.
 module = ["pqlite.allowlist"]
 disable_error_code = ["misc"]

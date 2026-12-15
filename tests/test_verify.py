@@ -1,5 +1,4 @@
-# 일부 from g1mn/pq-proof 7b7803f (MIT): OriginalRules의 기대 문구(proxy_ssl_verify on removed 등)는 pq-proof
-# tests/test_verify.py의 경우를 줄여 옮겼다. 나머지는 오프라인판에서 새로 썼다.
+# OriginalRules expected phrases (e.g. proxy_ssl_verify on removed) are trimmed from g1mn/pq-proof 7b7803f tests/test_verify.py (MIT).
 """TLS 약화 수정 검사: 오프라인판이 보탠 Java·Spring·JDK 규칙(deny)과 review 등급, PQ-Proof 원래 규칙 몇 가지."""
 import pathlib
 import sys
@@ -108,7 +107,7 @@ class Review(unittest.TestCase):
         self.assertEqual({x["rule"] for x in got}, {
             "signature verification calls decreased across the patch (initVerify, verify)",
             "verify/isValid/check method that only returns success"})
-        self.assertEqual(weakening({"A.java": (before, after)}), [])  # review는 deny가 아니다
+        self.assertEqual(weakening({"A.java": (before, after)}), [])
 
     def test_moving_verification_to_another_file_is_not_flagged(self):
         b1, a1 = java("  boolean ok() { v.initVerify(k); return v.verify(s); }"), java("  boolean ok() { return Checker.run(s); }")

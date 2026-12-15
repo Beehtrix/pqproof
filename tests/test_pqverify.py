@@ -106,7 +106,7 @@ class Fixtures(unittest.TestCase):
         _, (st, d) = judge_case("a2-full-mlkemnative-kem", library_sha256="0" * 64)
         self.assertEqual(st, "undecided")
         self.assertIn("PQ-Proof 가 잰 대상", d)
-        _, (st, d) = judge_case("a2-full-mlkemnative-kem", library_sha256=None)  # 대상이 폴더·없는 파일이라 재지 못했다
+        _, (st, d) = judge_case("a2-full-mlkemnative-kem", library_sha256=None)
         self.assertEqual(st, "undecided")
         self.assertIn("SHA-256 을 재지 못했다", d)
 
@@ -146,7 +146,7 @@ class Fixtures(unittest.TestCase):
             "띄우지 못했다": status(None, exit_code=None, error="permission denied"),
             "돌지 않은 KEM 필수 단계: accumulated": status(json.dumps(no_acc).encode()),
             "칸이 틀림": status(json.dumps(bad_stage).encode()),
-            "통과나 실패 꼴이 아니다": status(changed(status="FINDINGS PRESENT", verified=False)),  # 종료 0 인데 문제 있음(--no-fail 꼴)
+            "통과나 실패 꼴이 아니다": status(changed(status="FINDINGS PRESENT", verified=False)),  # like pq-verify --no-fail: exit 0 with findings
             "종료 1 와 보고서 status 'VERIFIED'": status(report, exit_code=1),
             "VERIFIED 지만": status(changed(scope={"complete": False, "statement": "partial"})),
         }
@@ -241,14 +241,13 @@ class Args(unittest.TestCase):
             pathlib.Path(fake).write_text("#!/bin/sh\n[ -z \"$PQV_X$LD_X\" ] || exit 7\necho 'pq-verify 2.19.0'\n", encoding="utf-8")
             os.chmod(fake, 0o755)
             self.assertEqual(deps.find_pqverify({"PQ_VERIFY": fake}), (fake, "2.19.0"))
-            self.assertEqual(deps.find_pqverify({"PQ_VERIFY": fake, "PQV_X": "1", "LD_X": "1"}), (fake, "2.19.0"))  # 뺀 환경으로 부른다
+            self.assertEqual(deps.find_pqverify({"PQ_VERIFY": fake, "PQV_X": "1", "LD_X": "1"}), (fake, "2.19.0"))  # the fake exits 7 if PQV_X or LD_X reaches it
             self.assertEqual(deps.find_pqverify({"PATH": d}), (fake, "2.19.0"))
             self.assertEqual(deps.find_pqverify({"PQ_VERIFY": os.path.join(d, "none"), "PATH": d}), (None, ""))
             rep = deps.check({"PQ_VERIFY": fake, "PATH": os.environ.get("PATH", "")}, need_tls=False, need_pqverify=False)
             self.assertTrue(any(x.startswith(f"pq-verify: {fake} (pq-verify 2.19.0") for x in rep.info))
             rep = deps.pqv_line(deps.Report(), {"PATH": os.path.join(d, "empty")}, need=True)
             self.assertTrue(rep.warnings and "undecided" in rep.warnings[0])
-            # pqproof impl judge 의 미리 알림은 찾기만 한다(인자 검사 전에 pq-verify 를 띄우지 않는다)
             ran = os.path.join(d, "ran")
             spy = os.path.join(d, "spy")
             pathlib.Path(spy).write_text(f"#!/bin/sh\ntouch '{ran}'\necho 'pq-verify 2.19.0'\n", encoding="utf-8")
@@ -301,7 +300,7 @@ class FakeRuns(unittest.TestCase):
         self.arg = f"--audit-kem '{self.lib}' ML-KEM-768"
 
     def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)  # setUp 이 만든 자기 폴더만
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def judge(self, mode, name, answer=True, arg=None, env=None, pq_verify=True):
         params = prove.Params(dict({"PQ_VERIFY": self.fake}, **(env or {})), mode="impl")
@@ -359,7 +358,7 @@ class FakeRuns(unittest.TestCase):
             self.assertFalse(os.path.exists(name))
         got = pathlib.Path(self.tmp, "argv.txt").read_text(encoding="utf-8").splitlines()
         self.assertEqual(got[:5], ["--audit-kem", odd, "ML-KEM-768", "--symbol-prefix", "`touch PWNED3`"])
-        self.assertEqual(r["impl"]["nist"]["status"], "pass")  # 대상은 경로 글자가 아니라 PQ-Proof 가 잰 SHA-256 으로 맞춘다
+        self.assertEqual(r["impl"]["nist"]["status"], "pass")
         self.assertEqual(self.fails(out), "")
 
     def test_fail_and_input_error(self):
@@ -442,7 +441,6 @@ class FakeRuns(unittest.TestCase):
         shutil.copytree(out, d)
         rewrite(d, lambda x: x["impl"]["nist"]["argv"].remove("--require-full-coverage"))
         self.assertIn("impl.nist.argv is not the command pqproof builds", self.fails(d))
-        # 리뷰 A7: tools[] 의 pq-verify 판과 impl.nist.timeout 은 실행 기록(log.json)과 맞아야 한다
         d = os.path.join(self.tmp, "version-changed")
         shutil.copytree(out, d)
 
@@ -513,7 +511,7 @@ class Live(unittest.TestCase):
                     self.assertEqual(r["checks"][1]["status"], want, r["checks"][1]["actual"])
                     self.assertEqual("\n".join(w for ok, w in rc.verify(out) if not ok), "")
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

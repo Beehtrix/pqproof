@@ -1,7 +1,5 @@
-# 허용 목록(전환 에이전트의 notes/unconverted.json)과 실행 데이터 제외(EXCLUDE 글롭, notes/recon.json 의 DATA_DIR)를 읽는다.
-# 호환 때문에 일부러 남긴 옛 코드 경로(옛 키 로더·옛 서명 검증)와 앱 폴더 안 실행 데이터(키 파일·DB)가 '남은 고전'으로 세여,
-# 전환이 끝났는데도 prove.sh 가 실패하던 꼴을 고치려고 만들었다. 판정 규칙은 DESIGN.md 'Allow rules'.
-# 표준 라이브러리만 쓴다. 받은 소스의 코드는 실행하지 않는다(파일 줄 수만 센다).
+# Stdlib only. Never runs code from the received source; it only counts file lines.
+# Verdict rules: DESIGN.md 'Allow rules'.
 """허용 목록과 제외 글롭.
 
 허용 목록 항목: {"where": "Sealer.java:78-84", "what": ..., "why": ..., "kind": "fallback|boundary|kept|..."}
@@ -44,36 +42,32 @@ LINES = re.compile(r"^(?P<path>.*\S)\s*:\s*(?P<lines>[0-9]+(?:\s*-\s*[0-9]+)?(?:
 PLACEHOLDER = re.compile(r"<[^<>/]{1,40}>|\{[^{}/]{1,40}\}")
 SEGMENTS = re.compile(r"\s+·\s+|\s*;\s*|\s+및\s+")
 GLOB = re.compile(r"[*?\[]")
-WIDE = 80  # 코드 파일 범위가 이보다 길면 경고(허용은 한다)
-# 자리가 스스로 제출 트리 밖이라고 적은 말(괄호 설명 포함). 이런 자리를 못 찾으면 무효가 아니라 '트리 밖'(허용할 것 없음)
+WIDE = 80
+# Korean and English notes meaning 'outside the submitted tree'. If such a location is not found it is 'outside' (nothing to allow), not invalid.
 OUTSIDE_NOTE = re.compile(r"컨테이너\s*밖|앱\s*폴더\s*밖|트리\s*밖|저장소\s*밖|\(\s*맥\b|맥\s*(?:에|쪽)|outside", re.I)
-# 실행 데이터 제외에서 빼지 않는 파일: 코드와 동작을 정하는 설정·빌드 파일(EXCLUDE='src/**' 로 고전 코드를 감추는 거짓 통과를 막는다)
+# Never excluded as run data: code and config/build files, so EXCLUDE='src/**' cannot hide classic code for a false pass.
 KEEP_FILE = re.compile(CODE_FILE.pattern + r"|\.(?:ya?ml|properties|conf|cnf|toml|ini|gradle|xml|env)$|(?:^|/)(?:Dockerfile[^/]*|"
                        r"Makefile|go\.mod|go\.sum|package\.json|requirements[^/]*\.txt|pyproject\.toml|setup\.cfg|nginx[^/]*)$", re.I)
 
 
-# 사람 확인 칸. reviewed_at: 2026-11-18, 2026-11-18T10:30, 2026-11-18T10:30:00+09:00, 2026-11-18 10:30:00.5Z 같은 꼴
 REVIEW_KEYS = ("reviewed_by", "reviewed_at")
 REVIEW_TIME = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]{1,9})?)?"
                          r"(Z|[+-]([0-9]{2}):?([0-9]{2}))?)?")
-# 이름에 넣으면 안 되는 글자: C0·DEL·C1, 폭 없는 글자, 줄·문단 구분자, 양방향 제어(U+202A~202E, U+2066~2069), BOM
+# The class holds literal invisible characters: U+200B-200F, U+2028-202E, U+2060-2069, U+FEFF (zero-width, line and paragraph separators, bidi controls, BOM).
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏ -‮⁠-⁩﻿]")
-IN_EFFECT = ("allowed", "review")  # 줄을 실제로 판정에서 뺀 항목(사람 확인 전을 세는 대상)
-OTHER_MAX = 400  # 항목마다 증적에 적는 원본 덮은 줄 목록 길이(수는 따로 다 센다)
-DIGEST_FIELDS = ("where", "what", "why", "kind")  # reviewed_digest 가 덮는 칸(사람이 읽은 글)
-# 예외 관리 칸(국정원 전환 가이드북 초안 G9, 규칙 묶음 7): 2035년까지 바꾸기 어려운 곳을 남길 때 잔여 위험·보완통제·교체 계획을 적는다.
-# 판정은 바꾸지 않는다. kind exception 인 허용 항목에 셋 중 빈 칸이 있으면 경고하고 r-allow 결과 글에 센다
+IN_EFFECT = ("allowed", "review")
+OTHER_MAX = 400
+DIGEST_FIELDS = ("where", "what", "why", "kind")
+# Exception fields from the NIS PQC migration guidebook draft (G9). Advisory: an empty one on a kind exception entry warns and is counted in r-allow, never changes the verdict.
 EXCEPTION_FIELDS = ("residual_risk", "compensating_control", "replacement_plan")
-DIGEST_OPTIONAL = ("expires_at", "approval_ref") + EXCEPTION_FIELDS  # 적혀 있을 때만 digest 에 드는 칸(교차 리뷰 X31, 옛 목록의 digest 는 그대로)
+DIGEST_OPTIONAL = ("expires_at", "approval_ref") + EXCEPTION_FIELDS  # in the digest only when set, so digests of older lists stay valid
 ENTRY_FIELDS = DIGEST_FIELDS + DIGEST_OPTIONAL + ("reviewed_by", "reviewed_at", "reviewed_digest")
 TOP_FIELDS = ("unconverted", "items", "entries", "reviewed_by", "reviewed_at", "reviewed_digest")
-# kind 로 쓰는 낱말. false-positive 는 고전 암호가 아닌데 이름이 걸린 줄(오탐), exception 은 위험을 받아들인 예외, vendored 는 받아 둔
-# 의존성, fallback·boundary·kept 는 옛 데이터 읽기·외부 경계·남겨 둔 코드. 그 밖 낱말은 경고만 한다(허용은 그대로)
 KINDS = ("fallback", "boundary", "kept", "exception", "false-positive", "vendored")
 EXPIRY_WARN_DAYS = 30
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 DIGEST_LEN = 16
-DEAD = ("invalid", "excluded", "outside")  # 고친 판에서 아무 줄도 판정에서 빼지 않는 상태
+DEAD = ("invalid", "excluded", "outside")
 
 
 def counts_unused(status, orig_lines):
@@ -89,7 +83,7 @@ def review_time_ok(text):
         return False
     try:
         datetime.datetime(*(int(m[i] or 0) for i in range(1, 7)))
-    except ValueError:  # 2026-02-30, 25:00 같은 값
+    except ValueError:
         return False
     return not m[7] or m[7] == "Z" or (int(m[8]) < 24 and int(m[9]) < 60)
 
@@ -182,7 +176,7 @@ def resolve_reviews(data, as_of=None, max_age=None):
     if err:
         why = f"목록 맨 위 사람 확인 칸을 받지 않음({err})"
     elif not inherit:
-        return out, warns, "ok", inherit, top_digest  # 모든 항목이 자기 칸을 써서 맨 위 칸이 덮는 것이 없다
+        return out, warns, "ok", inherit, top_digest
     elif given is None:
         why = "목록 맨 위 사람 확인 칸에 reviewed_digest 가 없음(어느 항목을 확인했는지 묶이지 않음)"
     elif not (isinstance(given, str) and given.strip().lower() == top_digest):
@@ -261,7 +255,7 @@ def parse_where(where):
                 continue
             m = LINES.match(item)
             path, ranges = (m["path"].strip(" `'\""), parse_ranges(m["lines"])) if m else (item, None)
-            if ":" in path and not m:  # 'data/x.sqlite3:records.blob' 처럼 줄 번호가 아닌 꼬리
+            if ":" in path and not m:  # a tail that is not a line number, as in 'data/x.sqlite3:records.blob'
                 path = path.split(":", 1)[0]
             cands = [path]
             if "/" in path:
@@ -324,7 +318,7 @@ def _match(spec, files):
     exact = [f for f in files if f == spec]
     if exact:
         return exact
-    under = [f for f in files if f.startswith(spec + "/")]  # 폴더 이름
+    under = [f for f in files if f.startswith(spec + "/")]
     if under:
         return sorted(under)
     return sorted(f for f in files if f.endswith("/" + spec))
@@ -337,10 +331,10 @@ class AllowList:
         self.source = source
         self.entries = []
         self.warnings = []
-        self.index = {}  # 상대 경로 → [(항목, 범위 목록 또는 None)]
-        self.top_state, self.inherit, self.top_digest = "none", [], None  # 목록 맨 위 사람 확인 칸(resolve_reviews)
-        self.other_checked = False  # note_other()로 원본 트리에서도 풀어 봤나
-        self.as_of, self.max_age = None, None  # 만료·REVIEW_MAX_AGE_DAYS 의 기준 날(load 가 정한다)
+        self.index = {}
+        self.top_state, self.inherit, self.top_digest = "none", [], None
+        self.other_checked = False
+        self.as_of, self.max_age = None, None
 
     @classmethod
     def load(cls, path, files, line_count, app_roots=(), excluded=frozenset(), as_of=None, max_age=None):
@@ -377,7 +371,7 @@ class AllowList:
             x = reviews[i - 1]
             e["reviewed_by"], e["reviewed_at"], e["reviewed_via"] = x["by"], x["at"], x["via"]
             e["digest"] = review_digest([raw])
-            if x["at"] and x["at"][:10] > soon:  # 받기는 하되 알린다(시계·오타 확인)
+            if x["at"] and x["at"][:10] > soon:
                 review_warns.append(f"#{i} reviewed_at 이 미래 날짜({x['at'][:10]})")
             al._terms(i, raw, e, review_warns)
             al.entries.append(e)
@@ -451,7 +445,7 @@ class AllowList:
                     break
             if not got:
                 if declared_out or outside_roots(cands[-1], app_roots):
-                    outside.append(cands[-1])  # 트리 밖이라고 적었거나 앱 루트 밖: 허용할 것 없음(무효 아님)
+                    outside.append(cands[-1])
                     continue
                 return self._invalid(e, f"파일 없음: {cands[-1]}")
             if ranges is not None:
@@ -585,8 +579,6 @@ def _loc_key(loc):
     return (m[1], int(m[2])) if m else (loc, 0)
 
 
-# ---------------------------------------------------------------------------------------------
-# 실행 데이터 제외
 DATA_ENV = re.compile(r"\b[A-Z0-9_]*DATA_DIR\s*=\s*['\"]?(/[\w./-]+)")
 DATA_KO = re.compile(r"데이터(?:\s*폴더)?\s*[:=]?\s*(/[\w./-]+)")
 APP_CD = re.compile(r"\bcd\s+['\"]?(/[\w./-]+?)['\"]?\s*(?:&&|;)")
@@ -617,7 +609,7 @@ class Exclusions:
     """검사에서 뺄 글롭. 상대 경로 기준. 'data/**'·'data/'·'data' 는 폴더째, '*.db' 처럼 / 가 없으면 파일 이름으로도 본다."""
 
     def __init__(self):
-        self.items = []  # {"pattern", "from", "why"}
+        self.items = []
 
     @staticmethod
     def norm(pattern):
@@ -627,7 +619,7 @@ class Exclusions:
     def add(self, pattern, source, why=""):
         p = self.norm(pattern)
         if not p or p in ("/**", "*", "**", "**/*"):
-            return False  # 전부 빼는 글롭은 받지 않는다(빈 트리로 통과하는 꼴)
+            return False  # refuse match-all globs: an empty tree would pass
         if any(x["pattern"] == p for x in self.items):
             return False
         self.items.append({"pattern": p, "from": source, "why": why})
@@ -646,7 +638,7 @@ def path_match(p, rel):
     if "/" not in p:
         if fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], p) or fnmatch.fnmatchcase(rel, p):
             return True
-        return not GLOB.search(p) and rel.startswith(p + "/")  # 'data' = 맨 위 data 폴더
+        return not GLOB.search(p) and rel.startswith(p + "/")
     if p.endswith("/**") and (rel.startswith(p[:-3] + "/") or rel == p[:-3]):
         return True
     return fnmatch.fnmatchcase(rel, p.replace("**", "*")) or rel == p or rel.startswith(p + "/")

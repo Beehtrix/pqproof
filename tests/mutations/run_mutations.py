@@ -1,25 +1,8 @@
 #!/usr/bin/env python3
-# run_mutations.py: 심어 둔 결함(mutations.json)을 examples/classic·pqc 사본에 적용하고 PQ-Proof 를 돌려, 항목마다 적힌
-# '반드시 잡혀야 하는 결과'와 비교한다. 표준 라이브러리만 쓰고 인터넷을 쓰지 않는다. 작업은 임시 폴더에서만 하고 원본은 읽기만 한다.
-#   python3 -I tests/mutations/run_mutations.py                 저장소 루트의 prove.sh 로
-#   python3 -I tests/mutations/run_mutations.py --strict        D1·D2 처럼 고치는 중(pending)인 항목도 통과해야 0
-#   python3 -I tests/mutations/run_mutations.py --only m01-trust-all,m07-evidence-one-byte --keep
-#   PQPROOF_CMD="pqproof" python3 -I tests/mutations/run_mutations.py   깐 패키지 명령으로
-#   --root DIR: 도구 루트(prove.sh·examples/ 가 있는 곳). --sarif FILE: sarif.py(기본 <root>/src/pqproof/sarif.py)
-#   --spec selfcheck.json: 이 실행기 자체 점검(틀린 기대값은 FAIL, 낡은 고정물은 SKIP 으로 나와 종료 코드 1이어야 한다)
-#   --golden tests/golden/verdicts.json: 트리 항목마다 판정·검사 칸·숫자(golden_view)를 고정 기록과 맞춘다. 규칙을 바꿔 하나라도
-#     움직이면 FAIL 이다. 일부러 바꾼 것이면 --write-golden 으로 다시 쓰고 CHANGELOG.md 의 '판정 영향' 칸에 같이 적는다.
-#     규칙 묶음 이름(ruleset_version)만 다른 것은 사례별 FAIL 이 아니다. golden 요약 맨 위에 한 줄로 알린다(규칙 파일을 고치는 동안
-#     모든 사례가 '1+modified' 한 칸 때문에 FAIL 이 되어 진짜 판정 이동이 묻히지 않게)
-#   --diff-golden FILE(- 는 화면): golden 과 다른 사례·칸을 Markdown 표로 쓴다. CHANGELOG '판정 영향' 칸의 초안이다
-#   kind impl(구현 검증): 도구의 pqlite/impl.py 로 어느 판 구현이라면 낼 답안(example_answers)이나 발췌만 담은 .rsp 를 만들고 impl 의
-#     edits(flip·set·drop·top)로 결함을 심은 뒤 'prove.sh --impl judge'(깐 명령은 'pqproof impl judge')로 판정한다. evidence_ops 가
-#     있으면 증적을 고친 뒤 --verify 결과를 본다. impl.pq_verify 를 주면 그 글을 --pq-verify 로 넘긴다(env 의 PQ_VERIFY 로 실행 파일을
-#     정한다. 시험 묶음은 진짜 pq-verify 를 부르지 않는다). impl 사례는 golden(트리 사례)에 들지 않는다
-#   --write-golden FILE: 이번 실행으로 고정 기록을 다시 쓴다. 쓰기 전에 그 파일의 지금 내용과 비교한 요약을 먼저 찍는다
-# 상태: PASS · FAIL · SKIP(준비 못 함: 고정물이 낡았거나 의존 도구 없음) · PENDING(고치는 중인 결함, --strict 가 아니면 종료 코드에 안 셈)
-# 건너뛴 것은 통과로 세지 않는다: SKIP 이 하나라도 있으면 종료 코드는 1이다.
-# 종료: 0 전부 통과 · 1 실패·건너뜀 있음 · 2 사용법 오류
+# Planted-defect suite. Standard library only, no network; works in a temp folder and only reads the originals.
+# A SKIP is not a pass: any SKIP makes the exit code 1 (0 all pass, 2 usage error). PENDING counts only with --strict.
+# --golden: a difference only in ruleset_version is reported once at the top, not as a FAIL per case, so real verdict moves are not buried while rule files are being edited.
+# --spec selfcheck.json checks this runner itself and must exit 1 (wrong expectations FAIL, stale fixtures SKIP).
 """Run the planted-defect suite against PQ-Proof and compare each result with the result it must give."""
 import argparse
 import hashlib
@@ -40,8 +23,7 @@ class Skip(Exception):
     """준비를 못 했다(고정물이 낡음, 도구 없음). 통과가 아니다."""
 
 
-# ---------------------------------------------------------------------------------------------
-# JSON 경로: a.b.c, list[0], checks[c-classic](id 로 찾기), checks[*](모두)
+# JSON paths: a.b.c, list[0], checks[c-classic] (by id), checks[*] (all).
 SEG = re.compile(r"([^.\[\]]+)|\[([^\]]+)\]")
 
 
@@ -118,7 +100,7 @@ def flat_text(values):
     return "\n".join(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for v in values)
 
 
-# RFC 8785 정규형(증적의 정수·문자열·배열·객체). 위조 시험에서 receipt_id 를 다시 계산하는 데만 쓴다
+# Partial RFC 8785, enough for what receipts hold; used only to recompute receipt_id in forgery tests.
 def jcs(v):
     if v is None or isinstance(v, bool):
         return json.dumps(v)
@@ -138,11 +120,10 @@ def receipt_id(doc):
     return hashlib.sha256(jcs({k: v for k, v in doc.items() if k != "receipt_id"}).encode("utf-8")).hexdigest()
 
 
-# 판정 고정 기록(golden): 기계·시각·경로와 상관없이 같은 입력이면 같아야 하는 값만 고른다
+# Golden values: only what must be equal for the same input on any machine, time or path.
 def golden_view(code, rec):
     if rec is None:
         return {"exit": code, "receipt": None}
-    # check: '확인' 행 수(0.2.0 에서 PQC 로 끝까지 추적한 행이 '참고'로 내려가며 이 수가 움직였는데 golden 에 칸이 없어 못 잡았다)
     side = lambda c: {k: c.get(k) for k in ("blocking", "allowed", "review", "comment_or_test", "tests", "check")}  # noqa: E731
 
     def java(j):
@@ -256,7 +237,6 @@ def write_golden(path, views):
     print(f"wrote {path} ({len(views)} tree cases)")
 
 
-# ---------------------------------------------------------------------------------------------
 class Runner:
     def __init__(self, args):
         self.root = os.path.abspath(args.root)
@@ -272,7 +252,6 @@ class Runner:
         self.views = {}
         self.timeout = args.timeout
 
-    # 트리 준비
     def tree(self, m, mdir):
         for side in ("orig", "base"):
             if not os.path.isdir(os.path.join(self.examples, m[side])):
@@ -296,13 +275,13 @@ class Runner:
     def edit(self, root, e):
         path = os.path.join(root, *e["file"].split("/"))
         op = e["op"]
-        if op == "symlink":  # 링크만 만든다(대상은 열지 않는다: 트리 밖 절대 경로여도 된다)
+        if op == "symlink":
             if os.path.lexists(path):
                 raise Skip(f"{e['file']} already exists in the base tree")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             os.symlink(e["target"], path)
             return
-        if op == "keypair":  # openssl 로 키와 자체 서명 인증서 한 쌍(file=키, cert=인증서, curve 기본 P-256). 고정 키를 저장소에 두지 않는다
+        if op == "keypair":  # generated per run: no fixed private key is kept in the repo
             ossl = os.environ.get("OPENSSL") or shutil.which("openssl")
             cert = os.path.join(root, *e["cert"].split("/"))
             if not ossl:
@@ -369,7 +348,7 @@ class Runner:
         return dst
 
     def prove(self, orig, fixed, out, env_extra, mode="pair"):
-        # PQPROOF_LANG 도 뺀다: 사례의 stdout_contains·stdout_regex 는 기본(한국어) 화면 글을 본다
+        # PQPROOF_LANG is dropped too: stdout_contains and stdout_regex expect the default Korean output.
         env = {k: v for k, v in os.environ.items() if k not in ("ALLOW", "EXCLUDE", "REQUIRE_REVIEW", "TLS_TARGETS", "TLS_TARGETS_ORIG",
                                                                 "RECON", "EXPECT", "SCOPE", "CLASSIC", "OUT", "RESIDUE", "EV_NAME",
                                                                 "PQPROOF_LANG")}
@@ -377,7 +356,6 @@ class Runner:
         env.update(env_extra)
         t = time.time()
         try:
-            # 한 트리 점검: prove.sh 는 --check, 깐 pqproof 명령은 check 하위 명령
             args = [orig, fixed] if mode != "check" else (["--check"] if self.cmd[-1].endswith("prove.sh") else ["check"]) + [fixed]
             r = subprocess.run(self.cmd + args, env=env, capture_output=True, text=True, errors="replace",
                                timeout=self.timeout, stdin=subprocess.DEVNULL)
@@ -406,7 +384,6 @@ class Runner:
                 doc = json.load(f)
         return {"exit": r.returncode, "doc": doc, "log": r.stdout + r.stderr}
 
-    # 증적 조작
     def tamper(self, out, ops):
         def load(rel):
             with open(os.path.join(out, rel), encoding="utf-8") as f:
@@ -449,7 +426,7 @@ class Runner:
                 def walk(o, rel=rel, sha=sha, size=size):
                     nonlocal hit
                     if isinstance(o, dict):
-                        if o.get("file") == rel and {"sha256", "bytes"} <= set(o):  # 사본이 기록한 원본 파일 칸(impl.input)도 다시 쓴다
+                        if o.get("file") == rel and {"sha256", "bytes"} <= set(o):
                             o["sha256"], o["bytes"] = sha, size
                         for k in list(o):
                             if isinstance(o[k], str) and o[k] == rel and f"{k}_sha256" in o:
@@ -470,7 +447,6 @@ class Runner:
             else:
                 raise Skip(f"unknown evidence op {kind}")
 
-    # 구현 검증(kind impl)
     def impl_module(self):
         """도구 쪽 pqlite/impl.py(표준 라이브러리만, 다른 pqlite 모듈을 가져오지 않는다)를 파일로 읽는다."""
         import importlib.util
@@ -556,7 +532,6 @@ class Runner:
             raise Skip(f"timed out after {self.timeout}s") from e
         return r.returncode, r.stdout + r.stderr, time.time() - t
 
-    # 기대값 비교
     def compare(self, m, code, log, rec, ver, sar):
         exp, bad = m.get("expect", {}), []
 
@@ -597,7 +572,6 @@ class Runner:
                 for s in one_of(subs):
                     if s not in text:
                         bad.append(f"{path} does not mention {s!r}")
-            # --lang en 화면이 이 증적의 도구 글을 다 영어로 옮기는지(못 옮긴 줄은 한국어로 돌아가 판정은 그대로지만, 표에 문구를 더할 일이다)
             con = self.console_module()
             for where, text in (con.untranslated(rec) if con else []):
                 bad.append(f"--lang en cannot put {where} in English (add the phrase to pqlite/console.py RULES): {text[:160]!r}")
@@ -643,7 +617,7 @@ class Runner:
         out = os.path.join(mdir, "out")
         if m["kind"] == "impl":
             path, extra = self.impl_answer(m, mdir)
-            env = {k: v.replace("{mdir}", mdir) for k, v in env.items()}  # 사례 폴더 안 경로(예: 없는 pq-verify)
+            env = {k: v.replace("{mdir}", mdir) for k, v in env.items()}
             code, log, secs = self.prove_impl(path, extra, out, env)
         else:
             orig, fixed = self.tree(m, mdir)
@@ -720,7 +694,6 @@ def main(argv=None):
         if unknown:
             print(f"unknown mutation ids: {sorted(unknown)}", file=sys.stderr)
             return 2
-        # allow_set 가 다른 항목의 결과(@경로:id)를 쓰면 그 항목도 먼저 돌린다
         for m in muts:
             if m["id"] in want:
                 for v in (m.get("allow_set") or {}).values():
@@ -778,7 +751,7 @@ def main(argv=None):
             json.dump({"format": "pqproof mutation results 1", "tool": run.cmd, "strict": a.strict, "sarif_checked": bool(run.sarif),
                        "counts": count, "results": rows}, f, ensure_ascii=False, indent=1)
     if run.own_tmp and not a.keep:
-        shutil.rmtree(run.work, ignore_errors=True)  # 이 실행이 mkdtemp 로 만든 자기 폴더만 지운다
+        shutil.rmtree(run.work, ignore_errors=True)
     elif a.keep:
         print(f"kept: {run.work}")
     return 0 if count["FAIL"] == 0 and count["SKIP"] == 0 and (count["PENDING"] == 0 or not a.strict) else 1

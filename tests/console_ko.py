@@ -26,8 +26,7 @@ def normalize(text, paths, version=None):
     if version:
         text = text.replace(version, "<version>")
         if ".dev" in version:
-            # 개발 판(X.Y.Z.devN)은 태그가 없어 안내 주소가 main 을 가리킨다(prove.doc_url). 고정물은 릴리스 판 꼴로 둔다.
-            # 릴리스 판에서는 바꾸지 않는다: 태그 주소가 main 으로 새면 고정물과 어긋나 잡혀야 한다
+            # A dev version (X.Y.Z.devN) has no tag, so prove.doc_url points at main; the fixtures keep the release form. Release versions are left alone, so a tag URL that falls back to main fails the match.
             text = text.replace("/pqproof/blob/main/", "/pqproof/blob/v<version>/")
     return ENTRY.sub("<entry>", text)
 

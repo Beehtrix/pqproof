@@ -3,9 +3,11 @@
 .rsp 대조(100건 통과와 'n/100', 건수 부족, HAETAE siglen·sig 와 AIMer sm = msg || sig 정규화), 별칭, 64 MiB 상한, 자기 점검,
 그리고 prove.impl_judge 가 쓴 증적을 --verify 가 다시 판정하는지(사본을 바꾸면 실패)."""
 import copy
+import importlib.util
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
@@ -56,23 +58,22 @@ class Drbg(unittest.TestCase):
                          "8ea2b7ca516745bfeafc49904b496089")
 
     def test_kat_request_seed(self):
-        # PQCgenKAT .req: randombytes_init(0x00..0x2F) 뒤 count 0 의 seed 는 48바이트 한 번
+        # PQCgenKAT .req: the count 0 seed is the first 48 bytes after randombytes_init(0x00..0x2F).
         d = impl.NistDrbg(bytes(range(48)))
         self.assertEqual(d.take(48).hex().upper(), excerpt("smaug-t/mode1", "1.2.0")[0]["seed"])
 
     def test_haetae_context_matches_the_reference_library(self):
-        # 참조 라이브러리(HAETAE 1.1.2 mode2)로 KAT 를 다시 돌려 뽑은 ctx(ctxlen 20, 201)
         rec = excerpt("haetae/mode2", "1.1.2")
         self.assertEqual(impl.haetae_context(rec[0]["seed"]), "311759FDC7DBD54C8A0C9D3F32B7E9ECA11A7F71")
         ctx2 = impl.haetae_context(rec[2]["seed"])
         self.assertEqual((len(ctx2) // 2, ctx2[:16], ctx2[-8:]), (201, "DFA32BC976E5023C", "E02CBB99"))
         self.assertEqual(impl.hashlib.sha256(ctx2.encode()).hexdigest(), "cc1694194dae8c774c3f3b0013af2601c4f751d98972e94d5772d016ee99f865")
-        self.assertEqual(impl.haetae_context(excerpt("haetae/mode5", "1.2.0")[2]["seed"]), ctx2)  # seed 가 같으면 ctx 도 같다
+        self.assertEqual(impl.haetae_context(excerpt("haetae/mode5", "1.2.0")[2]["seed"]), ctx2)
         self.assertEqual(impl.context_of("aimer", rec[0]["seed"]), "")
 
     def test_call_boundaries_matter(self):
         a, b = impl.NistDrbg(bytes(48)), impl.NistDrbg(bytes(48))
-        self.assertNotEqual(a.take(32), b.take(16) + b.take(16))  # 부를 때마다 Update 를 한다(rng.c 와 같다)
+        self.assertNotEqual(a.take(32), b.take(16) + b.take(16))  # Update runs on every call, as in rng.c
 
 
 class Manifest(unittest.TestCase):
@@ -97,6 +98,30 @@ class Manifest(unittest.TestCase):
             prove.impl_names(MANIFEST, ["kyber768"])
 
 
+class PinnedSources(unittest.TestCase):
+    def test_build_script_pins_match_the_kat_sources(self):
+        spec = importlib.util.spec_from_file_location("make_kat_manifest", PROOF / "tools" / "make_kat_manifest.py")
+        mk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mk)
+        text = (PROOF / "tests" / "kpqc_targets.sh").read_text(encoding="utf-8")
+        pins = {}
+        for fn in ("url", "sha"):
+            body = re.search(rf"(?ms)^{fn}\(\) {{\n  case \$1 in\n(.*?)\n  esac\n}}", text)
+            self.assertIsNotNone(body, f"tests/kpqc_targets.sh {fn}() is no longer one case block: update this test to read the pins")
+            pins[fn] = dict(re.findall(r"(?m)^  (\S+)\) echo (\S+);;$", body[1]))
+        listed = set(re.search(r'(?m)^NAMES="([^"]*)"$', text)[1].split())
+        for fn in ("url", "sha"):
+            self.assertEqual(set(pins[fn]), listed, f"tests/kpqc_targets.sh {fn}() must have one 'name) echo value;;' line for each name in NAMES")
+        names = sorted(set(pins["url"]) - {"pqclean"})
+        self.assertTrue(names)
+        for name in names:
+            with self.subTest(name):
+                self.assertIn(name, mk.SOURCES, f"tests/kpqc_targets.sh pins {name}, which tools/make_kat_manifest.py SOURCES lacks: add it there or use its name")
+                self.assertEqual((pins["url"][name], pins["sha"][name]), (mk.SOURCES[name]["url"], mk.SOURCES[name]["sha256"]),
+                                 f"tests/kpqc_targets.sh url()/sha() for {name} must equal its url and sha256 in tools/make_kat_manifest.py SOURCES: "
+                                 "change both together")
+
+
 class BrokenManifest(unittest.TestCase):
     """목록이나 발췌가 깨졌으면 ManifestError(rules.load_profiles 처럼)."""
 
@@ -109,7 +134,7 @@ class BrokenManifest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def load(self, change):
         doc = copy.deepcopy(self.doc)
@@ -179,7 +204,7 @@ class Prompt(unittest.TestCase):
         body = {k: a[k] for k in ("format", "params", "sizes", "items")}
         self.assertEqual(a["prompt_sha256"], impl._digest(body))
         with mock.patch.object(impl, "PROMPT_ABOUT", "other words"):
-            self.assertEqual(impl.emit_prompt(key)["prompt_sha256"], a["prompt_sha256"])  # 설명 글은 해시에 안 든다
+            self.assertEqual(impl.emit_prompt(key)["prompt_sha256"], a["prompt_sha256"])
         self.assertEqual(a["params"], ["smaug-t/mode3", "haetae/mode3", "aimer/128f"])
 
     def test_items(self):
@@ -191,7 +216,7 @@ class Prompt(unittest.TestCase):
         dec = next(it for it in by["smaug-t/mode3"] if it["id"] == "smaug-t/mode3@1.2.0#0:decaps")
         rec = excerpt("smaug-t/mode3", "1.2.0")[0]
         self.assertEqual((dec["sk"], dec["ct"], dec["answer"]), (rec["sk"], rec["ct"], ["ss"]))
-        self.assertNotIn("ss", dec)  # 기대값은 문제지에 없다
+        self.assertNotIn("ss", dec)  # the expected value must not be in the prompt
         good = next(it for it in by["haetae/mode3"] if it["id"] == "haetae/mode3@1.2.0#0:verify")
         bad = next(it for it in by["haetae/mode3"] if it["id"] == "haetae/mode3@1.2.0#0:verify-tampered")
         self.assertEqual(good["sig"], excerpt("haetae/mode3", "1.2.0")[0]["sig"])
@@ -199,7 +224,7 @@ class Prompt(unittest.TestCase):
         self.assertTrue(good["ctx"])
         aim = next(it for it in by["aimer/128f"] if it["id"] == "aimer/128f@3.0#1:verify")
         arec = excerpt("aimer/128f", "3.0")[1]
-        self.assertEqual((aim["ctx"], aim["msg"] + aim["sig"]), ("", arec["sm"]))  # AIMer sm = msg || sig
+        self.assertEqual((aim["ctx"], aim["msg"] + aim["sig"]), ("", arec["sm"]))
         drv = next(it for it in by["aimer/128f"] if it["op"] == "derand")
         self.assertEqual((drv["answer"], drv["optional"]), ([], ["pk", "sk", "sig", "sm"]))
         self.assertEqual(p["sizes"]["aimer/128f"], {"pk": 32, "sk": 48, "sig": 6944})
@@ -225,7 +250,7 @@ class Judge(unittest.TestCase):
         key = key_for("haetae/mode3")
         acc = impl.resolve_accept(MANIFEST["params"], ["latest", "haetae@1.1.2"], ["haetae/mode3"])
         (r,) = judge(key, impl.example_answers(key, {"haetae/mode3": "1.1.2"}), acc)
-        self.assertEqual(r["status"], "pass")  # 프로필이 받아 주면 통과
+        self.assertEqual(r["status"], "pass")
 
     def test_one_byte_fails(self):
         key = key_for("smaug-t/mode3")
@@ -253,7 +278,7 @@ class Judge(unittest.TestCase):
         self.assertEqual(r["status"], "undecided")
         self.assertIn("답 없는 문항 1개: ntruplus/864@2026-01#3:decaps", r["summary"])
         resp = impl.example_answers(key, {"ntruplus/864": "2026-01"})
-        del resp["answers"]["ntruplus/864@2026-01#3:derand"]  # 선택 문항은 빠져도 된다
+        del resp["answers"]["ntruplus/864@2026-01#3:derand"]
         self.assertEqual(judge(key, resp)[0]["status"], "pass")
 
     def test_wrong_fields_are_undecided(self):
@@ -274,7 +299,7 @@ class Judge(unittest.TestCase):
         self.assertIn("문제지에 없는 문항", judge(key, resp)[0]["summary"])
 
     def test_answers_that_cannot_tell_versions_apart(self):
-        # HAETAE 1.2.0 은 서명 과정만 바꿨다: verify 만 답하면 두 판 모두와 맞는다. 통과가 아니라 검토 필요로 판을 가르지 못함을 적는다
+        # HAETAE 1.2.0 changed only signing, so verify-only answers match both versions: the result is review, not pass.
         key = key_for("haetae/mode3")
         resp = impl.example_answers(key, {"haetae/mode3": "1.2.0"})
         resp["answers"] = {k: ({"ok": True} if k.endswith(":verify") else v) for k, v in resp["answers"].items() if not k.endswith(":derand")}
@@ -363,11 +388,11 @@ class Rsp(unittest.TestCase):
         self.assertEqual(list(parsed[0]), ["count", "seed", "mlen", "msg", "pk", "sk", "siglen", "sig"])
         self.assertEqual(int(parsed[0]["siglen"]) * 2, len(parsed[0]["sig"]))
         nist = {k: v for k, v in rec.items() if k not in ("siglen", "sig")}
-        nist["smlen"], nist["sm"] = str(int(rec["siglen"]) + int(rec["mlen"])), rec["sig"] + rec["msg"]  # 참조 crypto_sign: sig || msg
+        nist["smlen"], nist["sm"] = str(int(rec["siglen"]) + int(rec["mlen"])), rec["sig"] + rec["msg"]  # reference crypto_sign: sig || msg
         self.assertEqual(impl.record_digest(impl.canonical_record(hae, nist)), impl.record_digest(rec))
         aim = MANIFEST["params"]["aimer/128s"]
         arec = excerpt("aimer/128s", "3.0")[0]
-        self.assertEqual(arec["sm"][:2 * int(arec["mlen"])], arec["msg"])  # sm = msg || sig
+        self.assertEqual(arec["sm"][:2 * int(arec["mlen"])], arec["msg"])
         split = {k: v for k, v in arec.items() if k not in ("smlen", "sm")}
         split["sig"] = impl.signature_of(arec)
         split["siglen"] = str(len(split["sig"]) // 2)
@@ -381,9 +406,9 @@ class Rsp(unittest.TestCase):
         hae = MANIFEST["params"]["haetae/mode2"]
         rec = excerpt("haetae/mode2", "1.2.0")[0]
         swapped = {k: v for k, v in rec.items() if k not in ("siglen", "sig")}
-        swapped["smlen"], swapped["sm"] = str(int(rec["siglen"]) + int(rec["mlen"])), rec["msg"] + rec["sig"]  # AIMer 처럼 msg || sig
+        swapped["smlen"], swapped["sm"] = str(int(rec["siglen"]) + int(rec["mlen"])), rec["msg"] + rec["sig"]
         self.assertEqual(impl.record_digest(impl.canonical_record(hae, swapped)), impl.record_digest(rec))
-        wrong_len = dict(swapped, smlen=str(int(swapped["smlen"]) + 1))  # 길이 칸이 틀리면 바꾸지 않는다
+        wrong_len = dict(swapped, smlen=str(int(swapped["smlen"]) + 1))
         self.assertIn("sm", impl.canonical_record(hae, wrong_len))
 
     def test_header_and_param(self):
@@ -392,9 +417,9 @@ class Rsp(unittest.TestCase):
         self.assertEqual(rsp["header"], "SMAUG-T3")
         self.assertEqual(impl.input_params(rsp, names), (["smaug-t/mode3"], None))
         self.assertEqual(impl.input_params(rsp, names, "smaug-t/mode3"), (["smaug-t/mode3"], None))
-        self.assertIn("smaug-t/mode3 의 이름이다", impl.input_params(rsp, names, "smaug-t/mode5")[1])  # 다른 파라미터의 알려진 이름
+        self.assertIn("smaug-t/mode3 의 이름이다", impl.input_params(rsp, names, "smaug-t/mode5")[1])
         own = impl.parse_input(rsp_text("my own library build", excerpt("smaug-t/mode3", "1.2.0")[:1]).encode())
-        self.assertEqual(impl.input_params(own, names, "smaug-t/mode3"), (["smaug-t/mode3"], None))  # 모르는 이름이면 --param 을 따른다
+        self.assertEqual(impl.input_params(own, names, "smaug-t/mode3"), (["smaug-t/mode3"], None))
         self.assertEqual(own["header"], "my own library build")
         none = impl.parse_input(rsp_text(None, excerpt("smaug-t/mode3", "1.2.0")[:1]).encode())
         self.assertIn("머리 줄이 없다", impl.input_params(none, names)[1])
@@ -406,17 +431,16 @@ class Rsp(unittest.TestCase):
 
 class InputLimits(unittest.TestCase):
     def test_hostile_numbers_depth_and_text(self):
-        # 맥 기본 python 3.9 의 int() 는 긴 숫자에 자릿수 제곱 시간이 걸린다: .rsp 와 답안 JSON 모두 읽기 전에 자릿수로 막는다
+        # Python 3.9 (macOS default) int() takes quadratic time on long numbers, so digit counts are capped before parsing both .rsp and answer JSON.
         rsp = impl.parse_input(("# smaugt_mode1\ncount = " + "9" * 400000 + "\n").encode())
         self.assertIn("상한 18자리", rsp["problem"])
-        self.assertEqual(impl.parse_rsp("count = 000000000000000000000000000033\n")[0]["count"], "33")  # 앞의 0 은 자릿수에 넣지 않는다
+        self.assertEqual(impl.parse_rsp("count = 000000000000000000000000000033\n")[0]["count"], "33")
         big = impl.parse_input(b'{"format": "pqproof impl response 1", "answers": ' + b"1" * 400000 + b"}")
         self.assertIn("상한 40자", big["problem"])
         deep = impl.parse_input(b'{"format": "pqproof impl response 1", "answers": ' + b"[" * 200000 + b"]" * 200000 + b"}")
         self.assertIn("깊게", deep["problem"])
         with self.assertRaises(ValueError):
             rc.loads_strict(b"[" * 200000 + b"]" * 200000)
-        # 남이 준 글(문항 id·칸·파라미터 이름)은 제어 문자를 적어 바꾸고 잘라서 판정 글에 넣는다
         key = key_for("smaug-t/mode1")
         good = impl.example_answers(key, {"smaug-t/mode1": "1.2.0"})
         nasty = "\x1b[31m|x\n" + "A" * 3000
@@ -474,7 +498,7 @@ class Evidence(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def fails(self, d):
         return "\n".join(w for ok, w in rc.verify(d) if not ok)
@@ -519,12 +543,11 @@ class Evidence(unittest.TestCase):
         rehash(d, "artifacts/impl/answer.json", impl.dumps(doc))
         got = self.fails(d)
         self.assertIn("judged again gives i-kpqc fail", got)
-        d = self.copy("answer-only")  # 사본만 바꾸고 impl.input 의 해시는 그대로 두면 사본과 맞추는 검사에서 걸린다
+        d = self.copy("answer-only")
         rehash(d, "artifacts/impl/answer.json", impl.dumps(doc), input_too=False)
         self.assertIn("impl.input bytes and sha256 differ from the copied answer", self.fails(d))
 
     def test_changed_input_fields_are_caught(self):
-        # 리뷰 A5: receipt.json 의 impl.input(구현 이름·머리 줄·종류)은 답안 사본에서 나와야 한다
         for field, value in (("implementation", "certified module v9 (official)"), ("header", "smaugt_modet"), ("kind", "rsp")):
             with self.subTest(field=field):
                 d = self.copy("input-" + field)
@@ -559,7 +582,7 @@ class Evidence(unittest.TestCase):
             res = rc.verify(self.out)
         self.assertEqual([w for ok, w in res if not ok], [])
         self.assertTrue(any("judged again with the copy" in w for ok, w in res))
-        d = self.copy("other-kat-forged")  # 기록된 목록이라도 사본의 판 기록이 이 도구의 목록과 다르면 믿지 않는다
+        d = self.copy("other-kat-forged")
         p = os.path.join(d, "artifacts", "impl", "key.json")
         key = json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
         V = key["params"][0]["versions"][0]
@@ -601,7 +624,6 @@ class Evidence(unittest.TestCase):
         r["checks"][0] = impl.check_row(results, None, None)
 
     def test_forged_pass_with_another_rules_hash_is_caught(self):
-        # 리뷰 T3: 결과를 통과로 고치고 tools[] 의 impl.py 해시를 바꿔 규칙 묶음을 '3+modified' 로 적어도 다시 판정해 잡는다
         out, _, _, _, goodres = self._failing_copy("t3")
         v = rc._version_module()
 
@@ -616,7 +638,6 @@ class Evidence(unittest.TestCase):
         self.assertIn("differs from the receipt", self.fails(out))
 
     def test_forged_key_with_unrecorded_kat_list_is_caught(self):
-        # 리뷰 T4: 틀린 답에 맞게 정답 묶음을 고치고 KAT 목록 해시를 바꿔도 사본을 믿지 않는다
         out, _, bad, iid, _ = self._failing_copy("t4")
         p = os.path.join(out, "artifacts", "impl", "key.json")
         key = json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
@@ -638,7 +659,6 @@ class Evidence(unittest.TestCase):
         self.assertIn("neither this tool's nor one recorded", self.fails(out))
 
     def test_forged_accept_list_is_caught(self):
-        # 받아 줄 판을 옛 판까지 넓히고 프로필 해시를 바꿔도 이 도구의 프로필 내용과 맞춘다
         d = self.copy("accept")
         v = rc._version_module()
 
@@ -655,7 +675,7 @@ class Evidence(unittest.TestCase):
     def test_format_three_cannot_hold_impl(self):
         d = self.copy("fv3")
         rewrite(d, lambda r: r.update(format_version=3))
-        self.assertIn("format_version: below 4", self.fails(d))  # 스키마가 먼저 막는다
+        self.assertIn("format_version: below 4", self.fails(d))  # the schema check fails first
         self.assertIn("params.mode impl is a field of format 4", "\n".join(rc.version_problems(dict(self.r, format_version=3))))
 
 
@@ -664,7 +684,7 @@ class Commands(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="pqproof-implcmd-")
 
     def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)  # setUp 이 만든 자기 폴더만
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_usage(self):
         for argv in (["--impl"], ["--impl", "judge"], ["--impl", "prompt", "x"], ["--impl", "judge", "a", "b"],
@@ -677,7 +697,7 @@ class Commands(unittest.TestCase):
         prompt, code = prove.impl_prompt(["smaugt_mode3"], p, quiet=True)
         self.assertEqual((code, json.loads(pathlib.Path(p).read_text(encoding="utf-8"))["prompt_sha256"]), (0, prompt["prompt_sha256"]))
         with self.assertRaises(prove.UsageError):
-            prove.impl_prompt(["smaugt_mode3"], p, quiet=True)  # 덮어쓰지 않는다
+            prove.impl_prompt(["smaugt_mode3"], p, quiet=True)  # will not overwrite an existing file
         rsp = os.path.join(self.tmp, "kat.rsp")
         pathlib.Path(rsp).write_text(rsp_text("smaugt_mode3", excerpt("smaug-t/mode3", "1.2.0")), encoding="ascii")
         out = os.path.join(self.tmp, "out")
@@ -714,7 +734,7 @@ class ReviewFixes(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="pqproof-implfix-")
 
     def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)  # setUp 이 만든 자기 폴더만
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def run_judge(self, name, doc=None, text=None, names=()):
         p = os.path.join(self.tmp, name + (".json" if doc is not None else ".rsp"))
@@ -745,7 +765,7 @@ class ReviewFixes(unittest.TestCase):
     def test_text_rules_do_not_follow_the_python_version(self):
         key = key_for("smaug-t/mode1")
         good = impl.example_answers(key, {"smaug-t/mode1": "1.2.0"})
-        self.assertIsNone(as_parsed(dict(good, implementation="lib \U0001FAE0 　 build"))["problem"])  # 유니코드 14 글자
+        self.assertIsNone(as_parsed(dict(good, implementation="lib \U0001FAE0 　 build"))["problem"])  # a Unicode 14 character, newer than the Python 3.9 tables
         for bad in ("lib\u202ebuild", "lib\u2066x", "a\u200bb", "a\x85b", "a\u2028b"):
             with self.subTest(bad=repr(bad)):
                 self.assertIn("인쇄할 수 없는", as_parsed(dict(good, implementation=bad))["problem"])
@@ -766,7 +786,7 @@ class ReviewFixes(unittest.TestCase):
                          (impl._flip_hex(rec["msg"] + rec["sig"]), "fail")):
             doc["answers"][iid] = {"sm": sm}
             self.assertEqual([x["status"] for x in judge(key, doc)], [want])
-        akey = key_for("aimer/128f")  # AIMer 의 sm 은 msg || sig 하나다
+        akey = key_for("aimer/128f")  # AIMer sm has one form only: msg || sig
         adoc = impl.example_answers(akey, {"aimer/128f": "3.0"})
         arec = excerpt("aimer/128f", "3.0")[0]
         adoc["answers"][f"aimer/128f@3.0#{arec['count']}:derand"] = {"sm": impl.signature_of(arec) + arec["msg"]}
@@ -795,7 +815,7 @@ class ReviewFixes(unittest.TestCase):
         self.assertLessEqual(len(rec["stdout"]), impl.PQV_MAX_TEXT + 200)
         self.assertTrue(rec["stdout"].endswith("END\n"))
         self.assertIn(f"{(3 << 20) + 5:,} bytes in all", rec["stdout"])
-        if os.name != "nt":  # communicate 처럼: 끝난 프로세스의 자식이 출력 파이프를 쥐고 있으면 시간 한도에서 시간 초과로 멈춘다
+        if os.name != "nt":  # like communicate(): a child holding the pipe makes it stop at the time limit
             t = time.time()
             rec = prove.run_logged(["/bin/sh", "-c", "sleep 30 & echo started"], log, "audit", 2, dict(os.environ), self.tmp)
             self.assertLess(time.time() - t, 20)
@@ -824,7 +844,7 @@ class ReviewFixes(unittest.TestCase):
         self.assertIn("3.0 = AIMer reference implementation V3.0 (AIM3)", text)
         self.assertIn('impl_accept 에 "aimer/128f@aim2-2026-01"', text)
         accepted = impl.resolve_accept(MANIFEST["params"], ["latest", "aimer@aim2-2026-01"], ["aimer/128f"])
-        self.assertEqual([x["status"] for x in judge(key, doc, accepted)], ["pass"])  # 프로필에 더하면 받아 준다
+        self.assertEqual([x["status"] for x in judge(key, doc, accepted)], ["pass"])
 
 def rewrite(d, change):
     p = pathlib.Path(d, "receipt.json")
@@ -847,7 +867,7 @@ def rehash(d, rel, text, input_too=True):
         for part in (r["impl"]["input"], r["impl"]["key"], r["impl"]["prompt"] or {}):
             if part.get("file") == rel:
                 part["file_sha256"] = sha
-        if r["impl"]["input"].get("file") == rel and input_too:  # 답안 사본이면 impl.input 의 바이트 수·해시도(빈틈없는 위조)
+        if r["impl"]["input"].get("file") == rel and input_too:
             r["impl"]["input"]["sha256"], r["impl"]["input"]["bytes"] = sha, len(data)
     rewrite(d, change)
 

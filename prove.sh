@@ -68,8 +68,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=${PYTHON:-python3}
 command -v "$PY" >/dev/null || { echo "prove.sh: python3 없음" >&2; exit 2; }
-# --lang 은 어디에 두어도 되게 먼저 떼어 prove.py 에 넘긴다(값 검사는 prove.py). sarif 뒤의 인자는 sarif.py 가 읽는다(자기 --lang 이
-# SARIF 글 언어다). sarif 앞에 둔 --lang 도 sarif.py 에 넘겨 pqproof(src/pqproof/cli.py)와 같은 파일을 낸다
+# --lang may appear anywhere: strip it here and pass it to prove.py, which checks the value.
+# After `sarif`, --lang belongs to sarif.py (the SARIF text language); one given before `sarif` is forwarded to it as well.
 LANGOPT=()
 if [ "${1:-}" != sarif ]; then
   ARGS=()

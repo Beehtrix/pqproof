@@ -1,5 +1,5 @@
-# CodeQL(고급 설정): 실제 코드인 Python, Go(probe/ 만 빌드), 워크플로(actions)만 분석한다. 고정물·예제·사이트는 .github/codeql/codeql-config.yml 에서 뺀다.
-# 기본 설정은 경로를 뺄 수 없어 고정물 Go·Java 추출 경고와 오탐이 났다. 액션은 커밋 해시로 고정하고, 쓰기 권한은 security-events 만 이 작업에 준다.
+# Advanced setup: default setup cannot exclude paths, and fixture Go and Java code caused extraction warnings and false positives.
+# Exclusions live in .github/codeql/codeql-config.yml.
 name: CodeQL
 
 on:

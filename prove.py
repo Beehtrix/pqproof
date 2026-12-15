@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-# prove.py: prove.sh의 본체. 설계는 DESIGN.md. 표준 라이브러리만 쓰고 인터넷을 쓰지 않는다.
-# 흐름과 판정식은 g1mn/pq-proof 7b7803f (MIT) e2e/orders_edge.py에서 가져왔다(CBOM 전 → 탐침 → CBOM 후 → 검사 → 검증 증적 →
-# 다시 확인). git clone 스냅숏 대신 zip·폴더 트리 해시를 쓰고, 모델·microVM·Vultr 부분은 없다.
+# Standard library only. Design: DESIGN.md.
+# Flow and verdict formulas derive from g1mn/pq-proof 7b7803f (MIT), e2e/orders_edge.py.
 """원본과 고친 판을 받아 네 가지를 낸다.
 
 (a) CBOM: scan/cbom-scan.sh(주력)와 pqlite/scan.py(Go 툴체인·GODEBUG·런타임 이미지·Java BC/JCA)를 두 판에 돌려 위치 기준으로
@@ -37,7 +36,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
-    sys.path.insert(0, HERE)  # python3 -I는 스크립트 폴더를 넣지 않는다
+    sys.path.insert(0, HERE)  # python3 -I leaves the script folder off sys.path
 
 from pqlite import allowlist as al  # noqa: E402
 from pqlite import cdx  # noqa: E402
@@ -49,15 +48,13 @@ from pqlite import skipdirs  # noqa: E402
 from pqlite import scan as scanmod  # noqa: E402
 from pqlite import systems, tlsprobe, verify  # noqa: E402
 from pqlite import version as ver  # noqa: E402
-# 판정 규칙(공개키 9계열, 허용 규칙, 하이브리드 창, residue 해석, 검사 판정식)은 pqlite/rules.py 한 곳에 있다(규칙 묶음 해시에 든다)
+# The verdict rules imported here live in pqlite/rules.py, which the ruleset hash covers (prove.py is not in it).
 from pqlite.rules import (FAMILIES, HYBRID_REASON, LEGACY_REASONS, RANK, STATUS_LABEL, Lines, hybrid_ok,  # noqa: E402
                           java_left, merge_cbom, parse_residue, read_text, reclass_residue, tls_signals)
 
 CBOM_SCAN = os.path.join(HERE, "scan", "cbom-scan.sh")
 GENERIC_RESIDUE = os.path.join(HERE, "scan", "residue.sh")
 EXPECT_OK = {"kem", "sig", "tls", "cert"}
-# SCOPE: all(기본) = 모든 고전 공개키가 막는 위치. kex = 키 교환만(PQ-Proof 범위: TLS 그룹·툴체인·런타임 이미지).
-# kex에서 서명·암호화 행은 '범위 밖'으로 표에 남기고 막는 위치로 세지 않는다. c-classic(공개키 9계열)은 해당 없음이 된다.
 SCOPES = ("all", "kex")
 MAX_ZIP_TOTAL = 1 << 30
 STATUS_KO = rc.STATUS_KO
@@ -67,15 +64,14 @@ class UsageError(Exception):
     pass
 
 
-# 설정 이름(환경 변수). 흔한 오타(REQUIRE_REVEIW 등)는 실행 머리에 경고한다(교차 리뷰 X50)
 SETTINGS = ("OUT", "TLS_TARGETS", "TLS_TARGETS_ORIG", "TLS_VIA", "CLASSIC", "EXPECT", "SCOPE", "RESIDUE", "EXTRA_EV", "OPENSSL",
             "CBOM_SCAN", "ALLOW", "EXCLUDE", "RECON", "EV_NAME", "REQUIRE_REVIEW", "PROBE_BIN_DIR", "PROFILE", "FAIL_ON_REVIEW",
             "EXPECT_FROM", "REVIEW_MAX_AGE_DAYS", "MAX_FILE_MIB", "REQUIRE_RESOLVED", "PQ_VERIFY", "PQ_VERIFY_TIMEOUT", "PQPROOF_LANG",
             "SYSTEMS")
-EXIT_TOOL_ERROR = 4  # 예상 못 한 예외(도구 오류, 교차 리뷰 X62). 판정 실패(1)·입력 오류(2)와 가른다
-EXIT_REVIEW = 5  # FAIL_ON_REVIEW=1 이고 판정은 통과인데 검토 필요인 검사가 있다(교차 리뷰 X30)
+EXIT_TOOL_ERROR = 4
+EXIT_REVIEW = 5
 OTHER_ENV = ("PYTHON", "STRICT", "SELFTEST_DIR", "KEEP", "ORDERS_EDGE", "TEST_PATHS", "SARIF_SCHEMA", "PQPROOF_HOME",
-             "PQPROOF_ENTRY", "PQPROOF_PQV_LIB", "PQPROOF_PQV_BAD_LIB", "CDX_SCHEMA_DIR")  # PQPROOF_PQV_*: tests/test_pqverify.py 실측 시험의 ML-KEM 라이브러리
+             "PQPROOF_ENTRY", "PQPROOF_PQV_LIB", "PQPROOF_PQV_BAD_LIB", "CDX_SCHEMA_DIR")
 DOCS = "https://github.com/g1mn/pqproof/blob/{ref}/{page}"
 
 
@@ -123,7 +119,7 @@ def entry_cmd():
 
 
 def doc_url(page):
-    v = ver.tool_version()  # 개발 판(X.Y.Z.devN)은 태그가 없으므로 main 을 가리킨다
+    v = ver.tool_version()
     return DOCS.format(ref="main" if ".dev" in v else f"v{v}", page=page)
 
 
@@ -150,7 +146,6 @@ def spit(path, data):
         f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
 
 
-# OPENSSL 을 안 줬을 때 찾는 곳(이 순서, 그다음 PATH)
 OPENSSL_CANDIDATES = ("/opt/homebrew/opt/openssl@3.5/bin/openssl", "/opt/homebrew/opt/openssl@3/bin/openssl", "/opt/homebrew/bin/openssl",
                       "/usr/local/opt/openssl@3/bin/openssl", "/usr/local/bin/openssl")
 
@@ -168,13 +163,10 @@ def default_openssl():
     return next((c for c in found if openssl_35(c)), found[0] if found else None)
 
 
-# ---------------------------------------------------------------------------------------------
-# 매개변수
 class Params:
     def __init__(self, env=None, mode="pair", lang=None):
         env = os.environ if env is None else env
-        self.mode = mode  # pair: 원본과 고친 판, check: 한 트리의 지금 상태만(--check, 교차 리뷰 X13), impl: 구현 검증(--impl)
-        # PQPROOF_LANG·--lang(lang): 터미널 글의 언어만 고른다. 증적에 적지 않아 결과 폴더는 언어와 상관없이 같은 바이트다
+        self.mode = mode
         try:
             self.lang = con.choose(lang, env.get("PQPROOF_LANG"))
         except con.LangError as e:
@@ -191,28 +183,20 @@ class Params:
         self.openssl = env.get("OPENSSL") or default_openssl()
         self.cbom_scan = env.get("CBOM_SCAN") or CBOM_SCAN
         self.scope = (env.get("SCOPE", "all") or "all").strip().lower()
-        # 허용 규칙: ALLOW=<unconverted.json>|none, EXCLUDE="글롭 …"|none, RECON=<recon.json>|none. 비우면 원본이 <W>/orig일 때
-        # <W>/notes/unconverted.json·recon.json을 스스로 찾는다. EV_NAME은 deck.json·evidence-fragment.json의 ev 파일 이름.
         self.allow = (env.get("ALLOW") or "").strip() or None
         raw_ex = (env.get("EXCLUDE") or "").strip()
         self.exclude_off = raw_ex.lower() == "none"
         self.exclude = [] if self.exclude_off else [x for x in re.split(r"[\s,]+", raw_ex) if x]
         self.recon = (env.get("RECON") or "").strip() or None
         self.ev = (env.get("EV_NAME") or "").strip() or None
-        # REQUIRE_REVIEW=1: 허용 항목에 받아들인 사람 확인 칸(reviewed_by·reviewed_at)이 없으면 r-allow 실패(기본은 검토 필요, 판정 그대로)
         self.require_review = flag(env, "REQUIRE_REVIEW")
-        # FAIL_ON_REVIEW=1: 통과인데 검토 필요인 검사가 있으면 종료 코드 5(판정은 그대로). REQUIRE_RESOLVED=1: 열지 못한 키 자료·못 읽은
-        # 공개키 API 가 남으면 a-cbom 실패. EXPECT_FROM=api: c-expect 를 PQC API 호출 위치로 센다(교차 리뷰 X27·X30)
         self.fail_on_review = flag(env, "FAIL_ON_REVIEW")
         self.require_resolved = flag(env, "REQUIRE_RESOLVED")
         self.expect_from = (env.get("EXPECT_FROM") or "names").strip().lower()
         if self.expect_from not in ("names", "api"):
             raise UsageError(f"EXPECT_FROM은 names 또는 api: {self.expect_from!r}")
-        # REVIEW_MAX_AGE_DAYS=N: 그보다 오래된 reviewed_at 은 사람 확인 전(교차 리뷰 X31). MAX_FILE_MIB: scan.py·약화·허용 검사의 파일 크기
-        # 한도(기본 1, 넘은 코드·설정 파일은 a-input 검토 필요로 적는다, 교차 리뷰 X56)
         self.review_max_age_days = number(env, "REVIEW_MAX_AGE_DAYS", None, 1, 36500)
         self.max_file_bytes = number(env, "MAX_FILE_MIB", 1, 1, 64) << 20
-        # PQ_VERIFY: impl judge --pq-verify 가 부를 pq-verify 실행 파일(비우면 PATH 의 pq-verify). PQ_VERIFY_TIMEOUT: 감사 한 번의 시간 한도(초)
         self.pq_verify = (env.get("PQ_VERIFY") or "").strip() or None
         self.pq_verify_timeout = number(env, "PQ_VERIFY_TIMEOUT", 1800, 1, 86400)
         if self.ev and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", self.ev):
@@ -223,7 +207,6 @@ class Params:
             raise UsageError(f"CLASSIC은 allow 또는 deny: {self.classic!r}")
         if not (self.tls_via == "host" or re.fullmatch(r"container:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", self.tls_via)):
             raise UsageError(f"TLS_VIA는 host 또는 container:<컨테이너 이름>: {self.tls_via!r}")
-        # PROFILE: 알고리즘 프로필(scan/profiles.json). c-expect 가 세는 이름, b-tls 가 홀로 제시하는 그룹, EXPECT=cert 의 인증서 키
         self.profile = (env.get("PROFILE") or ("kpqc" if mode == "impl" else rules.DEFAULT_PROFILE)).strip().lower()
         if self.profile not in rules.PROFILES:
             raise UsageError(f"PROFILE은 {', '.join(rules.PROFILES)} 중 하나: {self.profile!r}")
@@ -232,7 +215,6 @@ class Params:
             raise UsageError(f"EXPECT에 모르는 값 {bad} (쓸 수 있는 값: kem, sig, tls, cert, none)")
         for t in self.tls_targets + self.tls_targets_orig:
             parse_target(t)
-        # SYSTEMS=<파일>: 경로·TLS 대상을 정보시스템 이름으로 묶는다(판정에는 안 쓴다). 출력 폴더를 만들기 전에 읽고 검사한다
         self.systems = (env.get("SYSTEMS") or "").strip() or None
         self.systems_raw, self.systems_defs = None, None
         if self.systems:
@@ -261,7 +243,7 @@ def number(env, name, default, lo, hi):
     v = (env.get(name) or "").strip()
     if not v:
         return default
-    if not re.fullmatch(r"[0-9]{1,9}", v) or not lo <= int(v) <= hi:  # isdigit 은 '²'·'٣' 같은 유니코드 숫자도 받는다
+    if not re.fullmatch(r"[0-9]{1,9}", v) or not lo <= int(v) <= hi:  # not str.isdigit(): it accepts Unicode digits such as U+00B2
         raise UsageError(f"{name}는 {lo}~{hi} 정수: {v!r}")
     return int(v)
 
@@ -284,8 +266,6 @@ def parse_target(spec):
     return m["addr"], name, m["ca"], trust
 
 
-# ---------------------------------------------------------------------------------------------
-# 입력
 MAX_ZIP_ENTRIES = 500_000
 ZIP_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -333,7 +313,7 @@ def _unzip_entries(z, infos, dest):
         parts = name.rstrip("/").split("/")
         if name.startswith("/") or "\\" in name or ".." in parts or re.match(r"^[A-Za-z]:", name):
             raise UsageError(f"zip 안 위험한 경로: {name!r}")
-        if stat.S_ISLNK(info.external_attr >> 16):  # 링크는 풀지 않고 이름과 대상 글만 남긴다(대상은 zip 안 데이터)
+        if stat.S_ISLNK(info.external_attr >> 16):  # zip links are never created on disk: keep name and target text only
             links.append((name.rstrip("/"), z.read(info)[:1024].decode("utf-8", errors="replace")))
             continue
         target = os.path.join(dest, *[p for p in parts if p])
@@ -380,7 +360,7 @@ def input_problem(path):
     return f"폴더도 zip 파일도 아니다(not a folder or a .zip file; .tar.gz and other archives are not read): {path}"
 
 
-MAX_SKIPPED = 100  # inputs.*.skipped 에 하나씩 적는 건너뛴 폴더·링크 수(넘으면 '외 n곳')
+MAX_SKIPPED = 100
 
 
 def prepare_input(path, out, side, skip_rules=None, max_bytes=rules.MAX_TEXT):
@@ -407,7 +387,7 @@ def prepare_input(path, out, side, skip_rules=None, max_bytes=rules.MAX_TEXT):
     skips = []
     files = rc.tree_files(root, skip_rules, skips)
     odd = next((r for r, _, _ in files if ZIP_CONTROL.search(r)), None)
-    if odd is not None:  # 줄바꿈·탭 같은 제어 문자가 든 이름은 줄 단위로 읽는 스캐너가 놓치거나 잘못 가른다(교차 리뷰 X21)
+    if odd is not None:
         raise UsageError(f"파일 이름에 제어 문자(줄바꿈·탭 등)가 있다: {odd!r}. 이름을 바꾼 뒤 다시 돌린다(스캐너가 줄 단위로 읽어 그 파일을 놓친다)")
     skipped_rel = [r for r, _ in skips]
     skip_out, quiet_any = [], set()
@@ -415,21 +395,20 @@ def prepare_input(path, out, side, skip_rules=None, max_bytes=rules.MAX_TEXT):
         if k == "output":
             n, c = count_files(os.path.join(root, *r.split("/")))
             name = r.rsplit("/", 1)[-1]
-            if name in skip_rules.any and not c:  # 제자리가 아닌 any 폴더도 코드 파일이 없으면 이름만 적는다(__pycache__·.idea 등)
+            if name in skip_rules.any and not c:
                 quiet_any.add(name)
                 continue
             skip_out.append({"path": r, "files": n, "code": c})
     links = [rules.link_info(r, d[len("symlink:"):], skipped_rel) for r, d, _ in files if d.startswith("symlink:")]
     for n, tgt in zlinks:
         parts = n.split("/")
-        # 건너뛴 폴더 안 링크는 폴더 입력과 같이 보지 않는다. 링크만 든 폴더는 풀리지 않아 skipped_rel 에 없을 수 있어 any 이름으로도
-        # 거른다(main 표시 아래 any 이름은 운영 소스일 수 있어 빼지 않는다)
+        # Ignore links inside skipped folders, as folder input does. A folder holding only links is never unpacked, so it can be missing
+        # from skipped_rel: match any-names too, except under the main marker, where they may be production source.
         if any(x in skip_rules.any and not (skip_rules.main and skip_rules.main in "/" + "/".join(parts[:i + 1]) + "/")
                for i, x in enumerate(parts[:-1])) or any(n.startswith(s + "/") for s in skipped_rel):
             continue
         links.append(dict(rules.link_info(n, tgt, skipped_rel), zip=True))
     shown = [f"{x['path']}/ 파일 {x['files']} · 코드 {x['code']}" for x in skip_out] + [rules.link_text(x) for x in links]
-    # 크기 한도를 넘어 scan.py·약화·허용 검사가 통째로 건너뛰는 코드·설정 파일(교차 리뷰 X56). 형식 3 inputs.*.oversize
     big = [f"{r} ({n:,}바이트)" for r, d, n in files if not d.startswith("symlink:") and n > max_bytes and al.KEEP_FILE.search(r)]
     info = {"path": path, "kind": kind, "zip_sha256": zsha, "root": rel, "files": len(files), "tree_sha256": rc.tree_sha256(files),
             "skipped": sorted({r.rsplit("/", 1)[-1] for r, k in skips if k == "any"} | quiet_any) + shown[:MAX_SKIPPED]
@@ -444,8 +423,6 @@ def changed_files(o_files, f_files):
     return (sorted(set(f) - set(o)), sorted(set(o) - set(f)), sorted(k for k in set(o) & set(f) if o[k] != f[k]))
 
 
-# ---------------------------------------------------------------------------------------------
-# (a) CBOM: 스캐너 실행과 표(판정은 rules.merge_cbom)
 def run_cbom_scan(script, root, outdir, openssl, cache=None, tree=None, test_paths=None, skip_dirs=None):
     """cbom-scan.sh를 돌려 (ok, csv 경로, 행 목록). cache는 셀프 시험에서 같은 트리를 두 번 안 재려고 쓴다.
     test_paths·skip_dirs: 시험 경로 목록·건너뛰는 폴더 목록 파일(증적에 남긴 사본). residue.sh 와 같은 파일을 준다.
@@ -490,8 +467,8 @@ def csv_text(head, rows):
     return "\ufeff" + buf.getvalue()
 
 
-# 발췌에 실린 비밀 값을 가린다(교차 리뷰 X33): keytool·jarsigner 의 -storepass·-keypass 값, OpenSSL pass:값, password=·token= 같은
-# 대입 값, 알려진 토큰 접두사. 원문(artifacts/ 의 스캐너 출력, zip 입력을 푼 in/)은 그대로다
+# Masks secrets in excerpts: keytool and jarsigner -storepass and -keypass values, OpenSSL pass: values, password= and token=
+# style values, and known token prefixes. The raw scanner output in artifacts/ and the unpacked zip input in/ stay as they are.
 REDACT = (
     r"(?i)(-(?:src|dest)?(?:storepass|keypass)\s+)(\"[^\"]*\"|'[^']*'|[^\s\"'`]+)",
     r"(?i)(\bpass:)(\"[^\"]*\"|'[^']*'|[^\s\"'`]+)",
@@ -540,11 +517,9 @@ def write_cdx(art, path, items, meta):
     return art.add_json(path, cdx.build([dict(i, note=redact(i["note"])[0]) for i in items], meta))
 
 
-# ---------------------------------------------------------------------------------------------
-# (c) residue 실행(해석은 rules.parse_residue·reclass_residue)
 def run_residue(script, root, test_paths=None, skip_dirs=None):
     try:
-        env = dict(os.environ)  # cbom-scan.sh 와 같은 시험 경로·건너뛰는 폴더 목록
+        env = dict(os.environ)
         if test_paths:
             env["TEST_PATHS"] = test_paths
         if skip_dirs:
@@ -556,8 +531,6 @@ def run_residue(script, root, test_paths=None, skip_dirs=None):
         return None, "timeout after 600s\n"
 
 
-# ---------------------------------------------------------------------------------------------
-# (b) TLS 대상
 def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
     """(controls, control_problem, targets 결과, baseline 결과)"""
     os.makedirs(tls_dir, exist_ok=True)
@@ -567,17 +540,17 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
     else:
         try:
             runner = tlsprobe.ContainerRunner(tls_dir, params.tls_via.split(":", 1)[1], log=art_log)
-        except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:  # Docker가 꺼졌거나 컨테이너 이름이 틀림
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
             return None, f"컨테이너 모드 준비 실패: {str(e).strip()[:300]}", [], []
     results_t, results_b = [], []
     controls, problem = None, None
-    # 교차 확인은 X25519MLKEM768을 아는 OpenSSL 3.5 이상만. 맥 기본 LibreSSL 3.3·리눅스 OpenSSL 3.0이면 맞는 서버도
-    # '교차 확인이 다름'으로 미판정이 됐다(현장 PC에 openssl@3.5가 없을 수 있다)
+    # Cross-check only with OpenSSL 3.5 or later, the first to know X25519MLKEM768: with macOS LibreSSL 3.3 or Linux OpenSSL 3.0
+    # a correct server came out undecided ('cross-check differs').
     xcheck = params.openssl if params.tls_via == "host" and openssl_35(params.openssl) else None
     prof = rules.PROFILES[params.profile]
     group, cert_keys = prof["tls_group"], prof["cert_keys"]
     try:
-        # 재기 전에 탐침이 스스로 찍는 판을 본다(대상을 재는 바로 그 바이너리, 컨테이너 모드면 리눅스 바이너리)
+        # Ask the binary the runner measures with (the Linux one in container mode), not the host copy.
         problem = tlsprobe.version_problem(tlsprobe.reported_version(runner.run(["version"])[1]))
         if problem:
             return None, problem, [], []
@@ -596,7 +569,7 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
                 res = tlsprobe.probe_target(runner, addr, servername=name, ca=ca_in, label=tag, hybrid_group=group,
                                             tofu=trust == tlsprobe.TRUST_TOFU)
                 hyb, cls, both = res["hybrid"][0], res["classical"][0], res["both"][0]
-                # exit 0·1 만 핸드셰이크 결과다. 2(사용법 오류)·시간 초과의 빈 출력을 parse 하면 'no cipher negotiated' 실패로 읽힌다
+                # only exit 0 and 1 are handshake results: the empty output of exit 2 (usage error) or a timeout would parse as no cipher
                 broken = [f"{tag} {k}: exit={rc}" for k, (_, _, rc) in res.items() if rc not in (0, 1)]
                 if broken and not problem:
                     problem = f"tls_probe 도구 오류({', '.join(broken)}), 핸드셰이크 결과로 읽지 않음"
@@ -604,8 +577,6 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
                 cert_why = tlsprobe.cert_verdict(hyb, cert_keys) if "cert" in expect else []
                 if cert_why:
                     ok, why = False, why + cert_why
-                # openssl·openssl_agrees 칸은 늘 둔다. 교차 확인을 못 하면 둘 다 null 이고 openssl_note 에 '교차 확인 불가'와 까닭을 적는다
-                # (OpenSSL 3.5 미만 러너에서 칸이 없어 읽는 쪽이 KeyError 로 죽던 것을 원인 쪽에서 막는다)
                 item = {"target": spec, "addr": addr, "servername": name, "trust": trust,
                         "hybrid": hyb.to_json(), "classical": cls.to_json(), "both": both.to_json(), "ok": ok, "why": why, "openssl": None,
                         "openssl_agrees": None}
@@ -613,7 +584,7 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
                     item["openssl_note"] = (f"교차 확인 불가: OpenSSL 3.5 이상 아님({openssl_version(params.openssl) or '없음'})"
                                             if params.tls_via == "host" else f"교차 확인 불가: TLS_VIA={params.tls_via}(컨테이너 안에서 잼)")
                 if xcheck:
-                    # system 은 OpenSSL 기본 신뢰 경로. tofu 인데 사슬을 못 받았으면(탐침도 실패) 기본 경로로 검증해 같이 실패한다
+                    # No entry for system trust: None means OpenSSL's default store. A tofu target whose chain never arrived falls back to it too and fails.
                     ca_path = {tlsprobe.TRUST_CA: os.path.join(tls_dir, f"{tag}-ca.pem"),
                                tlsprobe.TRUST_TOFU: os.path.join(tls_dir, f"{tag}-hybrid-tofu-ca.pem")}.get(trust)
                     oh, argv, raw = tlsprobe.openssl_cross_check(xcheck, addr, name,
@@ -627,7 +598,6 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
     return controls, problem, results_t, results_b
 
 
-# ---------------------------------------------------------------------------------------------
 def tool(name, path, version=""):
     """증적 tools[] 한 칸. 폴더(scan/kat 발췌)는 그 안 *.json 의 해시 묶음(pqlite/version.py path_sha256)."""
     sha = ver.path_sha256(path) if path else None
@@ -648,9 +618,9 @@ def probe_tool():
         return None
     if not (os.path.isfile(path) and os.access(path, os.X_OK)):
         return None
-    # 판은 바이너리가 스스로 찍은 것(파이썬 상수를 적으면 옛 바이너리로 잰 증적도 새 판처럼 보인다)
+    # Use the version the binary prints itself: a Python constant would make evidence from an old binary look new.
     t = tool("tls_probe", str(path), tlsprobe.binary_version(path) or "unknown")
-    t["version"] += f" ({tlsprobe.provenance(path, t['sha256'])})"  # 릴리스 해시와 대조(교차 리뷰 X47): release · local · unchecked
+    t["version"] += f" ({tlsprobe.provenance(path, t['sha256'])})"
     return t
 
 
@@ -697,9 +667,6 @@ def pqc_names(rows, family):
     return sorted(out)
 
 
-# ---------------------------------------------------------------------------------------------
-# 사람이 읽는 마크다운 표(tables/report.md). 글꼴·색 없이 표만 내서 다른 문서(md)에 그대로 붙인다.
-# 글꼴·색이 있는 조각은 tables/fragment.html 이다.
 STEP = {"a-input": "입력 트리 해시·대조", "a-cbom": "(a) cbom-scan.sh + scan.py", "b-weakening": "(b) verify.weakening",
         "b-tls": "(b) tls_probe connect + openssl s_client", "c-classic": "(c) residue.sh 공개키 9계열",
         "c-expect": "(c) residue.sh EXPECT", "r-review": "(b) verify.review", "r-allow": "허용 목록 reviewed_by·reviewed_at·reviewed_digest"}
@@ -747,7 +714,7 @@ def report_md(r, fixed_items, ev):
         out += ["시스템별 집계(판정과 무관한 기록)", "",
                 md_table(["시스템", "남은 기존 공개키 위치", "허용 목록으로 남긴 위치", "TLS 대상", "담당", "전환 계획"], rows), ""]
         note = systems.unmatched_text(r["systems"].get("unmatched", []))
-        out += [md_cell(note), ""] if note else []  # 글롭·시스템 이름은 입력이 정한다
+        out += [md_cell(note), ""] if note else []  # escaped: globs and system names come from the input
     blocks = sorted({it["loc"]: it for it in fixed_items if it["status"] == "block"}.items(), key=lambda kv: al._loc_key(kv[0]))
     jf = (r.get("java") or {}).get("fixed") or {}
     res_left = ((jf.get("listed") or {}).get("left") or []) if (r.get("params") or {}).get("scope") != "kex" else []
@@ -766,7 +733,7 @@ def report_md(r, fixed_items, ev):
     for it in fixed_items:
         if it["status"] in ("review", "allow", "check") and RANK[it["status"]] > RANK.get(left.get(it["loc"], {}).get("status"), 0):
             left[it["loc"]] = it
-    # 변수로 넘긴 getInstance 중 값 추적이 PQC로만 읽힌 곳은 '남은 고전'이 아니라 표에서 빼고 개수만 적는다
+    # getInstance calls whose traced values are all PQC are not classical leftovers: drop them from the table (counted below).
     traced = [k for k, it in left.items() if it["status"] == "check" and it["reason"].startswith("scan.py 대입 추적 값:")
               and all(re.match(r"\s*(?:ML-KEM|ML-DSA|SLH-DSA)", n)
                       for n in it["reason"].split(":", 1)[1].split("(")[0].split(","))]
@@ -801,16 +768,16 @@ def report_md(r, fixed_items, ev):
             seen += f"; 옛 클라이언트({tlsprobe.OFFER_CLASSICAL}) `{c.get('group') or c.get('error')}`"
             if t.get("both"):
                 seen += f"; 함께 제시 `{t['both'].get('group') or t['both'].get('error')}`"
-            if p256:  # chain_source 가 고르는 조건(세 칸 가운데 하나라도)과 같게, 있는 칸만 적는다
+            if p256:
                 src, ch = rc.chain_source(t)
                 bits = [f"{label} `{ch[k]}`" for k, label in (("chain_sig", "사슬 서명"), ("chain_key", "보낸 사슬 공개키"),
                                                               ("verified_key", "검증 사슬 공개키")) if ch.get(k)]
                 if bits:
                     by = "" if src == "hybrid" else f"{rc.HANDSHAKE_NAME[src][0]} 접속의 "
                     seen += f"; {by}{' '.join(bits)}"
-            elif h.get("chain_sig"):  # 0.14.0 전 증적의 꼴 그대로
+            elif h.get("chain_sig"):  # evidence from before 0.14.0: keep the wording it had
                 seen += f"; 사슬 서명 `{h['chain_sig']}` 검증 사슬 공개키 `{h.get('verified_key') or ''}`"
-            note = rc.ca_p256_note(rc.ca_p256(t)) if p256 else ""  # 판정 칸(기대·통과)은 그대로, 사람이 볼 글만
+            note = rc.ca_p256_note(rc.ca_p256(t)) if p256 else ""
             if note:
                 seen += f"; {rc.NOTE_WORD[0]}: {note}"
             rows.append([str(i), f"`{t['addr']}` ({t['servername']})",
@@ -875,7 +842,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     def say(msg):
         if not quiet:
             print(f"pqproof: {msg}", file=sys.stderr, flush=True)
-    E = params.lang == "en"  # 화면 글만 고른다. timeline 이름 같은 증적 칸은 언어와 상관없이 한국어 그대로
+    E = params.lang == "en"
 
     def T(ko, en):
         return en if E else ko
@@ -893,23 +860,21 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         say(T(f"[{len(timeline)}/{len(steps)}] {steps[len(timeline) - 1]} 끝 {now() - t0:.1f}초 (누적 {now() - started:.1f}초)",
               f"[{len(timeline)}/{len(steps)}] {steps[len(timeline) - 1]} done {now() - t0:.1f}s (total {now() - started:.1f}s)"))
 
-    # 준비
     t0 = now()
     say(T(f"[1/{len(steps)}] 준비: 입력 읽기·트리 해시", f"[1/{len(steps)}] prepare: reading input, tree hash"))
-    skip_rules = skipdirs.load()  # 건너뛰는 폴더(scan/skip-dirs): 트리 해시·세 스캐너·a-input 이 같은 규칙을 쓴다
-    rules.MAX_TEXT = scanmod.MAX_FILE = params.max_file_bytes  # MAX_FILE_MIB(교차 리뷰 X56): scan.py·약화·허용 검사가 함께 쓴다
-    as_of = rc.iso(started)[:10]  # 허용 항목 만료·REVIEW_MAX_AGE_DAYS 의 기준 날(UTC, --verify 가 started_at 으로 다시 본다)
+    skip_rules = skipdirs.load()
+    rules.MAX_TEXT = scanmod.MAX_FILE = params.max_file_bytes
+    as_of = rc.iso(started)[:10]  # UTC date of started_at: --verify recomputes expiry and review age from it
     in_o, root_o, files_o, extra_o = prepare_input(orig, out, "orig", skip_rules, params.max_file_bytes)
     in_f, root_f, files_f, extra_f = prepare_input(fixed, out, "fixed", skip_rules, params.max_file_bytes)
     say(T(f"  원본 파일 {len(files_o):,} · 고친 판 파일 {len(files_f):,}", f"  original files {len(files_o):,} · converted files {len(files_f):,}"))
     for side, files in (("원본", files_o), ("고친 판", files_f)):
-        if not files:  # 빈 폴더·빈 zip이면 도구가 아무것도 못 찾고 0으로 끝난다(반박 검증에서 찾음)
+        if not files:  # an empty tree would find nothing and pass
             raise UsageError(f"{side}에 읽을 파일이 0개다(빈 폴더·빈 zip이거나 .git·node_modules 같은 건너뛰는 폴더뿐, scan/skip-dirs): "
                              f"{(in_o if side == '원본' else in_f)['path']}")
     added, removed, modified = changed_files(files_o, files_f)
     ch_path, ch_sha = art.add_json("artifacts/changed-files.json", {"added": added, "removed": removed, "modified": modified})
 
-    # 허용 규칙: 실행 데이터 제외(EXCLUDE·recon.json DATA_DIR)와 허용 목록(ALLOW = 전환 에이전트의 notes/unconverted.json)
     o_abs = os.path.abspath(orig).rstrip("/")
     work = os.path.dirname(o_abs) if os.path.basename(o_abs) == "orig" else None
     recon_path, recon_auto = pick_note(params.recon, work, "recon.json")
@@ -939,7 +904,6 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         if not excl.add(pat, "EXCLUDE"):
             ex_notes.append(f"EXCLUDE {pat}: " + ("recon.json 에서 이미 뺀 글롭" if al.Exclusions.norm(pat) in before
                                                   else "전부 빼는 글롭이라 무시(빈 트리로 통과하는 꼴을 막는다)"))
-    # 코드·설정·빌드 파일은 글롭에 걸려도 빼지 않는다(EXCLUDE='src/**' 같은 글롭으로 고전 코드를 감추면 거짓 통과)
     def excluded(rel):
         return excl.match(rel) and not al.KEEP_FILE.search(rel)
 
@@ -961,7 +925,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     fixed_all = [x[0] for x in files_f if not x[1].startswith("symlink:")]
     allow = al.AllowList.load(allow_path, fixed_all, lambda rel: text_lines(root_f, rel), app_roots, frozenset(ex_f), as_of,
                               params.review_max_age_days)
-    # 같은 목록을 원본 트리로도 푼다(판정에는 안 쓴다). 고친 판에서 안 쓰인 항목이 원본 고전 줄을 덮는지 보려고(결함 D1, note_other)
+    # Resolve the same list against the original too (not for the verdict): an entry unused in the fixed tree may cover classical lines there.
     orig_all = [x[0] for x in files_o if not x[1].startswith("symlink:")]
     allow_o = (al.AllowList.load(allow_path, orig_all, lambda rel: text_lines(root_o, rel), app_roots, frozenset(ex_o), as_of,
                                  params.review_max_age_days)
@@ -972,12 +936,9 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     lines_o, lines_f = Lines(root_so), Lines(root_sf)
     phase("준비(입력·트리 해시·제외·허용 목록)", t0)
 
-    # (a) CBOM
     t0 = now()
-    # 시험·예제 경로 목록(scan/test-paths.ere) 사본을 증적에 두고 cbom-scan.sh·residue.sh 에 같은 파일을 준다(scan.py 는 같은 원본을 읽는다)
     tp_art, tp_sha = art.add("artifacts/test-paths.ere", slurp(scanmod.TEST_PATHS_FILE))
     tp_file = os.path.join(out, *tp_art.split("/"))
-    # 건너뛰는 폴더 목록(scan/skip-dirs) 사본도 같이 둔다. 두 셸 스캐너가 이 사본을 읽고, --verify 가 in/ 트리 해시를 이 사본으로 다시 잰다
     sd_art, sd_sha = art.add("artifacts/skip-dirs", slurp(skipdirs.SKIP_FILE))
     sd_file = os.path.join(out, *sd_art.split("/"))
     scan_o, scan_f = scanmod.scan(root_so), scanmod.scan(root_sf)
@@ -987,7 +948,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     sig_f = tls_signals(root_sf, scan_f)
     cbom = {}
     cbom_items = {}
-    masked = 0  # 표 발췌에서 가린 비밀 값 수(콘솔에만 적는다: 증적 형식 2에는 칸이 없다)
+    masked = 0
     merged = {}
     for side, root, rows, sig, lns, tree in (("orig", root_so, scan_o, sig_o, lines_o, tree_so),
                                              ("fixed", root_sf, scan_f, sig_f, lines_f, tree_sf)):
@@ -999,7 +960,6 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         say(T(f"  cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} {now() - t1:.1f}초", f"  cbom-scan.sh {'original' if side == 'orig' else 'converted'} {now() - t1:.1f}s"))
         art.register_dir(f"artifacts/cbom-{side}")
         merged[side] = (ok, *merge_cbom(crow, rows, lns, sig[2], params.scope, allow if side == "fixed" else None))
-    # 행 수는 스캔 뒤에야 안다. --verify 가 다시 풀지 않을 만큼 크면 시스템 집계 없이 진행한다(증적이 스스로 다시 확인되게)
     sys_skip, n_rows, n_fixed = [], sum(len(m[1]) for m in merged.values()), len(merged["fixed"][1])
     n_targets = sum(len(e["targets"]) for e in allow.entries) if allow else 0
     if sysdef is not None and rc.glob_work(sysdef, n_rows, n_fixed, n_targets) > rc.MAX_GLOB_WORK:
@@ -1012,7 +972,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                      "properties, the copy, params.systems, the table) is left out (the verdict is the same)")]
         sysdef = None
     sys_art = sys_sha = None
-    if sysdef is not None:  # 허용 목록처럼 사본과 해시를 남긴다. --verify 가 사본으로 시스템 칸을 다시 푼다
+    if sysdef is not None:
         sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
     for side in ("orig", "fixed"):
         ok, items, counts, nloc = merged[side]
@@ -1028,14 +988,13 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                       "out_of_scope": counts["scope"], "unresolved": counts["unresolved"], "cbom_scan_ok": ok, "csv": p, "csv_sha256": s}
     phase("(a) CBOM(cbom-scan + scan.py)", t0)
 
-    # (c) residue
     t0 = now()
     say(T(f"[3/{len(steps)}] (c) 공개키 집계: residue.sh 두 판", f"[3/{len(steps)}] (c) public-key count: residue.sh on both trees"))
     res_ref, res_ref_sha = None, None
     if params.residue:
         res_kind, res_script = "custom", os.path.abspath(params.residue)
     elif os.path.isfile(GENERIC_RESIDUE):
-        # 일반판은 출력 폴더에 사본을 두고 그 사본을 돌린다(증적의 해시가 실제로 돈 스크립트를 가리킨다)
+        # Run a copy from the output folder, so the evidence hash names the script that actually ran.
         res_kind = "generic"
         p, _ = art.add("artifacts/residue-generic.sh", slurp(GENERIC_RESIDUE))
         res_script = os.path.join(out, *p.split("/"))
@@ -1067,7 +1026,6 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         if side == "fixed" and parsed is not None:
             java[side]["listed"] = reclass_residue(parsed, lines_f, allow)
     allow.finish()
-    # 원본 고전 줄(고친 판에서 허용 목록과 맞춰 보는 것과 같은 몫: 막는 위치·이름 규칙 허용 줄, residue LEFT 중 하이브리드가 아닌 줄)
     orig_locs = {it["loc"] for it in cbom_items["orig"]
                  if it["status"] == "block" or (it["status"] == "allow" and it["reason"] in LEGACY_REASONS)}
     for rid, rule in ((res_parsed.get("orig") or {}).get("rules") or {}).items():
@@ -1096,13 +1054,12 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                 "usage": up, "usage_sha256": us}
     phase("(c) 공개키 집계(residue)", t0)
 
-    # (b) 약화 수정
     t0 = now()
     say(T(f"[4/{len(steps)}] (b) 약화 수정: 바뀐 파일 {len(added) + len(removed) + len(modified):,}개",
           f"[4/{len(steps)}] (b) weakening: changed files {len(added) + len(removed) + len(modified):,}"))
     changed = {}
     for rel in added + removed + modified:
-        if excluded(rel):  # 실행 데이터(키·DB·로그)는 약화 수정 검사에서도 뺀다
+        if excluded(rel):
             continue
         before = "" if rel in added else read_text(root_o, rel)
         after = "" if rel in removed else read_text(root_f, rel)
@@ -1114,7 +1071,6 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     wp, ws = art.add_json("artifacts/weakening.json", {"deny": deny, "review": review, "files": sorted(changed)})
     phase("(b) TLS 약화 수정 검사", t0)
 
-    # (b) TLS 대상
     t0 = now()
     n_tls = len(params.tls_targets) + len(params.tls_targets_orig)
     say(T(f"[5/{len(steps)}] (b) TLS 탐침: " + (f"대상 {n_tls}개" if n_tls else "TLS_TARGETS 없음, 건너뜀"),
@@ -1137,16 +1093,13 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
            "baseline": b_results, "log": tl_path, "log_sha256": tl_sha}
     phase("(b) TLS 탐침", t0)
 
-    # 검사(판정식은 pqlite/rules.py)
     checks, verdict, pending, unused, live, name_only = rules.judge(
         params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o, sig_f, tls, problem, deny, changed, review, allow,
         allow_path, rc.derive_verdict, {"orig": extra_o, "fixed": extra_f})
     jf = java_rec["fixed"]
-    # 복합 서명 위치(CBOM 검토 필요와 residue 가 따로 센 줄). 증적 allowlist.composite 와 판정 줄에 남긴다(형식 3, 교차 리뷰 X26)
     composite_locs = sorted({it["loc"] for it in cbom_items["fixed"] if it["status"] == "review" and it["reason"] == rules.COMPOSITE_REASON}
                             | set(((jf or {}).get("listed") or {}).get("composite") or []), key=al._loc_key)
 
-    # 표·조각
     extra = []
     for i, src in enumerate(params.extra, 1):
         if not os.path.isfile(src):
@@ -1166,14 +1119,13 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                              h.get("cert_not_after") or "", t["trust"], "예" if t["ok"] else "아니오",
                              h.get("chain_sig") or "", h.get("chain_key") or "", h.get("verified_key") or ""]
                             + ([systems.of_target(sysdef, t)] if sysdef is not None else []))
-    # 새 칸은 0.12.0 의 칸 뒤에만 붙인다(칸 위치로 읽는 쪽이 깨지지 않게)
+    # Append new columns only: readers go by column position.
     art.add("tables/tls.csv", csv_text(["대상", "이름공간", "제시 그룹", "기대", "협상 그룹(또는 오류)", "프로토콜", "암호 스위트", "cert_sig",
                                         "cert_key", "인증서 만료(UTC)", "신뢰 방식", "통과", "사슬 서명(잎부터)", "사슬 공개키(잎부터)",
                                         "검증 사슬 공개키(앵커까지)"] + (["시스템"] if sysdef is not None else []), tls_rows))
     art.add("tables/summary.csv", csv_text(["검사", "제목", "판정", "기준", "실제"],
                                            [[c["id"], c["title"], STATUS_KO[c["status"]], c["expected"], c["actual"]]
                                             for c in checks]))
-    # ev: 이 실행의 화면 출력을 따로 남긴 파일 이름. EV_NAME, 없으면 <출력 폴더 이름>.txt
     out_name, out_parent = os.path.basename(out), os.path.dirname(out)
     ev_name = params.ev or out_name + ".txt"
     in_ev = os.path.basename(out_parent) == "evidence"
@@ -1218,9 +1170,6 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     tools.append({"name": "python", "path": sys.executable, "sha256": None, "version": sys.version.split()[0]})
     tools.append(tool("openssl", params.openssl, openssl_version(params.openssl)))
 
-    # 판정 근거 버전(증적 형식 2부터): 도구 버전, 실제로 돈 규칙 파일(pqlite/version.py RULESET_FILES)의 묶음 해시와 그 이름
-    # (scan/ruleset.json), 증적 형식.
-    # 몇 년 뒤에도 어느 규칙으로 판정했는지 알 수 있게 한다. --verify 는 묶음 해시를 tools[] 의 해시로 다시 계산해 맞춘다
     rs_sha = ver.ruleset_from_tools(tools)
     r = {"format": rc.FORMAT, "format_version": ver.FORMAT_VERSION, "tool_version": ver.tool_version(),
          "ruleset_version": ver.ruleset_label(rs_sha), "ruleset_sha256": rs_sha,
@@ -1239,13 +1188,11 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     hyb_locs = sorted({it["loc"] for it in cbom_items["fixed"] if it["status"] == "allow" and it["reason"] == HYBRID_REASON}
                       | {x["loc"] for x in ((jf or {}).get("listed") or {}).get("lines", []) if x["as"] == "hybrid"},
                       key=al._loc_key)
-    # 이름 규칙(Legacy*.java·코드의 legacy, 쓰기 경로 아님)으로만 허용된 위치(CBOM, SCOPE=all 이면 residue 도). 허용 목록에 없어도
-    # 판정에서 빠지므로 증적·덱에 따로 남기고 r-allow 가 검토 필요로 본다(형식 3, 교차 리뷰 X01)
+    # Name-rule allows (Legacy*.java, 'legacy' in code) leave the verdict with no allowlist entry: record them so r-allow sends them to review.
     legacy_locs = name_only
     r["allowlist"] = {"source": allow_path, "auto": allow_auto, "file": allow_art, "file_sha256": allow_sha,
                       "entries": allow.record(), "warnings": allow.warnings, "unreviewed": len(pending),
                       "top_digest": allow.top_digest,
-                      # 결함 D1 뒤에 보탬: 안 쓰인 항목 수, 그 항목들이 원본에서 덮는 고전 줄 수(사람 확인 전), 허용 범위 쓰기 경로 위치 수
                       "unused": len(unused), "unused_orig_lines": sum(len(e["orig"]) for e in unused), "expired": len(allow.expired()),
                       "write_review": len(allow.write_review()),
                       "hybrid": hyb_locs, "legacy": legacy_locs, "composite": composite_locs,
@@ -1258,7 +1205,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                      "recon_digest": recon_digest, "count_orig": len(ex_o), "count_fixed": len(ex_f),
                      "files_orig": ex_o[:200], "files_fixed": ex_f[:200]}
     r["deck_meta"] = deck_meta
-    if sysdef is not None:  # SYSTEMS 를 안 주면 칸이 없다(증적이 예전과 같은 꼴)
+    if sysdef is not None:
         r["params"]["systems"] = params.systems
         b_tls = next(c["status"] for c in checks if c["id"] == "b-tls")
         planned = [systems.spec_addr(x) for x in params.tls_targets]
@@ -1267,12 +1214,12 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                                       r["allowlist"]["entries"], b_tls != "undecided", planned,
                                       systems.unmatched(sysdef, sorted({x[0] for x in files_o} | {x[0] for x in files_f}
                                                                      | {systems.loc_path(it["loc"]) for v in cbom_items.values() for it in v}),
-                                                       planned))  # CBOM 위치도 넣어 --verify 의 대조(CBOM 위치에 맞지 않는가)와 같은 집합
+                                                       planned))  # CBOM locations too: the same set --verify checks against
     sys_warn = (systems.unused(r["systems"]["unmatched"]) if sysdef else []) + sys_skip
     t0 = now()
     say(T(f"[6/{len(steps)}] (d) 표·검증 증적", f"[6/{len(steps)}] (d) tables and evidence"))
-    art.add("tables/fragment.html", rc.render_fragment(r))  # 다른 HTML에 붙일 조각(md 문서에는 report.md)
-    art.add("tables/report.md", report_md(r, cbom_items["fixed"], params.ev))  # 실행 기록은 EV_NAME 을 줬을 때만 적는다(도구가 쓰지 않는 파일)
+    art.add("tables/fragment.html", rc.render_fragment(r))
+    art.add("tables/report.md", report_md(r, cbom_items["fixed"], params.ev))
     for side in ("orig", "fixed"):
         write_cdx(art, f"tables/cbom-{side}.cdx.json", cbom_items[side],
                   {"mode": params.mode, "tree": side, "tree_sha256": r["inputs"][side]["tree_sha256"], "tool_version": r["tool_version"],
@@ -1282,17 +1229,16 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     r["finished_at"] = rc.iso(now())
     r["receipt_id"] = rc.compute_id(r)
     with open(os.path.join(out, "receipt.json"), "x", encoding="utf-8") as f:
-        f.write(rc.dumps(r))  # verify 가 이 바이트 그대로인지 본다
+        f.write(rc.dumps(r))
     with open(os.path.join(out, "receipt.html"), "x", encoding="utf-8") as f:
         f.write(rc.render_html(r))
     with open(os.path.join(out, "deck.json"), "x", encoding="utf-8") as f:
-        f.write(rc.render_deck(r))  # 발표 자료·대시보드용 요약. receipt.json에서 결정적으로 나와 verify가 다시 만들어 본다
+        f.write(rc.render_deck(r))
     with open(os.path.join(out, "README.txt"), "x", encoding="utf-8") as f:
-        f.write(rc.render_readme(r))  # 결과 폴더 안내(형식 3). 먼저 볼 파일·다시 확인 명령. verify 가 다시 만들어 본다
+        f.write(rc.render_readme(r))
     vres = rc.verify(out)
     bad = [w for ok, w in vres if not ok]
 
-    # 영어 화면: 트리 경로·링크 대상·허용 목록 칸 같은 사용자 값은 옮기지 않는다(pqlite/console.py 머리 주석)
     keep = con.keep_values(con.receipt_values(r) + [x[0] for x in files_o + files_f]
                            + [x[1][len("symlink:"):] for x in files_o + files_f if x[1].startswith("symlink:")]
                            + [x[k] for e in (extra_o, extra_f) for x in e["links"] for k in ("path", "target")]
@@ -1303,7 +1249,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                   f"{label}: {i['path']} ({i['kind']}, files {i['files']}, tree {i['tree_sha256'][:16]}")
                 + (f", zip {i['zip_sha256'][:16]}" if i["zip_sha256"] else "") + ")")
     lines = [f"== PQ-Proof {ver.tool_version()}  ({time.strftime('%Y-%m-%d %H:%M:%S %Z')})  [{platform.machine()}]"]
-    if params.mode == "check":  # 한 트리 점검: 원본을 준 적이 없으니 트리 한 줄만(0.7.0)
+    if params.mode == "check":
         lines.append(tree_line(T("트리   ", "tree     "), in_f))
     else:
         lines += [tree_line(T("원본   ", "original "), in_o), tree_line(T("고친 판", "converted"), in_f),
@@ -1336,7 +1282,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         for w in allow.warnings:
             lines.append(con.line(f"  경고  {w}", None if not E or con.en(w, keep) is None else f"  warning  {con.en(w, keep)}"))
         top_pending = [e for e in pending if e["n"] in allow.inherit]
-        if top_pending and allow.top_state == "none":  # 맨 위 칸이 아직 없다: 사람이 읽은 뒤 옮겨 적을 값을 알려 준다
+        if top_pending and allow.top_state == "none":
             lines.append(T(f"  사람 확인: 자기 칸이 없는 항목 {len(allow.inherit)}건을 읽었으면 목록을 {{\"unconverted\": [...]}} 꼴로 두고 맨 위에 "
                            f"reviewed_by·reviewed_at 과 reviewed_digest=\"{allow.top_digest}\" 를 적는다",
                            f"  human review: once the entries without their own review fields ({len(allow.inherit)}) are read, put the "
@@ -1351,17 +1297,17 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                        f"{' 외' if len(legacy_locs) > 4 else ''}",
                        f"allowed only by the name rule (legacy), locations {len(legacy_locs)} (outside the allowlist, not a write path, "
                        f"without human review): {', '.join(legacy_locs[:4])}{' and more' if len(legacy_locs) > 4 else ''}"))
-    for x in (r.get("systems") or {}).get("summary", []):  # 판정과 무관한 기록(SYSTEMS)
+    for x in (r.get("systems") or {}).get("summary", []):
         tls_en = ", ".join(f"{t['target']} {systems.STATE_EN[t['state']]}" for t in x["tls"]) or "-"
         lines.append(T(f"시스템 {x['name']}: 남은 기존 공개키 위치 {x['blocking']} · 허용 목록으로 남긴 위치 {x['allowed']} · "
                        f"TLS {systems.tls_text(x['tls'])}" + (f" · 계획 {x['plan']}" if x["plan"] else ""),
                        f"system {x['name']}: classical public-key locations left {x['blocking']} · kept by the allowlist {x['allowed']} · "
                        f"TLS {tls_en}" + (f" · plan {x['plan']}" if x["plan"] else "")))
-    for ko, en in sys_warn:  # 판정과 무관: 시스템 정의를 고치라는 알림
+    for ko, en in sys_warn:
         lines.append(T(f"  경고  SYSTEMS {ko}", f"  warning  SYSTEMS {en}"))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
-    for tg in r["tls"]["targets"] if rc.ca_p256_applies(r) else []:  # 판정과 무관한 참고 글(Chrome 의 ECDSA P-256 CA 키 신뢰 중단 계획)
+    for tg in r["tls"]["targets"] if rc.ca_p256_applies(r) else []:
         where = rc.ca_p256(tg)
         if where:
             lines.append(T(f"  {rc.NOTE_WORD[0]}  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where)}",
@@ -1375,11 +1321,9 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                               f"  review {x['path']}: {rule_en} ({x['before']}->{x['after']}) {detail_en}"))
     code = {"pass": 0, "fail": 1, "undecided": 3}[verdict]
     if code == 0 and params.fail_on_review and any(c["status"] == "review" for c in checks):
-        code = EXIT_REVIEW  # FAIL_ON_REVIEW=1: 판정은 통과 그대로, 종료 코드만 5
-    # 통과인데 사람이 볼 것(검증 호출 제거 흔적, 사람 확인 전 허용 항목, 허용 범위 쓰기 경로, 안 쓰인 항목)이 남았으면 판정 옆에 적는다
+        code = EXIT_REVIEW
     note = rc.pending_note(r, en=True)
     lines.append(f"VERDICT={verdict.upper()}{f' ({note})' if note else ''}  receipt_id={r['receipt_id']}")
-    # 건너뛴 검사는 통과가 아니다: 상태별 개수를 따로 찍는다(통과로 세는 것은 '통과'뿐)
     tally = {s: sum(1 for c in checks if c["status"] == s) for s in ("pass", "review", "na", "undecided", "fail", "check")}
     lines.append(T(f"검사 {len(checks)}개: 통과 {tally['pass']}"
                    + "".join(f" · {STATUS_KO[s]} {tally[s]}" for s in ("review", "na", "undecided", "fail", "check") if tally[s])
@@ -1406,8 +1350,6 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     return r, code, lines
 
 
-# ---------------------------------------------------------------------------------------------
-# 한 트리 인벤토리(--inventory, 교차 리뷰 X13): 판정 없이 CBOM 과 계열별 고전 줄, PQC 이름 줄을 센다. 정기 감사·첫 현황 조사용
 def inventory(tree, params, out=None, quiet=False):
     """한 트리를 두 스캐너와 residue.sh 로 훑어 out 에 inventory.json·tables/cbom.csv·tables/cbom.cdx.json·artifacts/ 를 쓴다. 반환 (요약 dict, 종료 코드 0)."""
     problem = input_problem(os.path.abspath(tree))
@@ -1461,7 +1403,7 @@ def inventory(tree, params, out=None, quiet=False):
         "note": "판정이 아니다. 한 트리의 지금 상태(인벤토리)이고 같은 규칙 묶음으로 센 수다. 전환 판정은 두 트리를 넣어 돌린다.",
         "artifacts": None}
     sys_lines = []
-    if sysdef is not None:  # 인벤토리에는 허용 목록·TLS 실측이 없다: 시스템별로 막는 위치만 센다
+    if sysdef is not None:
         summary["systems"] = systems.record(sysdef, params.systems, sys_art, sys_sha,
                                             [(it["loc"], it["status"], it["reason"]) for it in items], [], [], with_tls=False,
                                             unmatched_items=systems.unmatched(sysdef, sorted({x[0] for x in files}
@@ -1504,12 +1446,7 @@ def inventory(tree, params, out=None, quiet=False):
     return summary, 0
 
 
-# ---------------------------------------------------------------------------------------------
-# 구현 검증(--impl, KpqC KAT 대조). 문제지를 내고(prompt), 사용자 하네스가 쓴 답안(JSON 또는 PQCgenKAT .rsp)을 참조판 KAT 와
-# 대조한다(judge). 검사 대상 구현은 빌드하거나 실행하지 않는다. 대조 규칙은 pqlite/impl.py, 받아 줄 판은 scan/profiles.json 의
-# impl_accept(PROFILE, 구현 검증의 기본은 kpqc). 판정은 검사 두 줄 i-kpqc·i-nist(pqlite/rules.py judge_impl)이고 증적은 형식 5다.
-# judge --pq-verify "<인자>"(사용자가 켤 때만): 바깥 도구 pq-verify 를 셸 없이 하위 프로세스로 불러 NIST PQC 구현 감사를 하고(대상
-# 라이브러리를 실행하는 것은 pq-verify), 보고서(artifacts/impl/pq-verify/report.json)와 실행 기록(log.json)을 증적에 담아 i-nist 를 정한다.
+# Security boundary: never build or run the implementation under test. Only the opt-in judge --pq-verify runs it, through pq-verify, with no shell.
 IMPL_USAGE = ("사용: bash prove.sh --impl prompt [--param 이름 ...] [-o 파일]      문제지(JSON)를 쓴다(파일을 안 주면 표준 출력)\n"
               "      bash prove.sh --impl judge <답안.json|kat.rsp> [--param 이름] [--pq-verify \"<pq-verify 인자>\"]\n"
               "                                답안을 참조판 KAT 와 대조해 증적 폴더를 쓴다. --pq-verify 를 주면 pq-verify 감사도 같은 증적에 담는다\n"
@@ -1737,7 +1674,7 @@ def pqverify_run(spec, params, out, art):
         try:
             nist["report"], nist["report_sha256"] = art.register(rel_report)
             report = rc._read_nofollow(out, rel_report)
-        except (OSError, ValueError):  # 링크 같은 것: 목록에 올리지 않아 --verify 가 '목록에 없는 파일'로 잡는다
+        except (OSError, ValueError):  # a link or the like: left unlisted, so --verify flags it as an unlisted file
             report = None
     nist["log"], nist["log_sha256"] = art.add_json(PQV_DIR + "/log.json", log)
     summary = impl.pqverify_summary(spec["audit"], run, report, lib_sha, nist["not_run"])
@@ -1872,7 +1809,7 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
     tools = rule_tools() + [tool(p, os.path.join(HERE, p)) for p in ("prove.py", "prove.sh", "pqlite/receipt.py", "pqlite/version.py",
                                                                      "pqlite/console.py")]
     tools.append({"name": "python", "path": sys.executable, "sha256": None, "version": sys.version.split()[0]})
-    if pqv_tool:  # 실행 파일을 찾았을 때만(없는 도구를 쓴 것처럼 적지 않는다)
+    if pqv_tool:
         tools.append(pqv_tool)
     rs_sha = ver.ruleset_from_tools(tools)
     out_name, out_parent = os.path.basename(out), os.path.dirname(out)
@@ -1909,7 +1846,7 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
     vres = rc.verify(out)
     bad = [w for ok, w in vres if not ok]
     inp = r["impl"]["input"]
-    E = params.lang == "en"  # 화면 글만 고른다(pqlite/console.py). 증적의 글은 그대로
+    E = params.lang == "en"
 
     def T(ko, en):
         return en if E else ko
@@ -2048,7 +1985,7 @@ def next_steps(r, fixed_items, out, lang="ko"):
         if st.get("c-expect") == "fail":
             prof = r["params"].get("profile") or rules.DEFAULT_PROFILE
             names = " · ".join(f"{k} {'/'.join(rules.PROFILES[prof][k])}" for k in ("kem", "sig") if k in r["params"]["expect"])
-            if not (r["cbom"]["fixed"]["rows"] or r["cbom"]["orig"]["rows"]):  # 0.7.0: 암호를 아예 안 쓰는 트리
+            if not (r["cbom"]["fixed"]["rows"] or r["cbom"]["orig"]["rows"]):
                 lines.append(T("  c-expect: 이 트리에는 암호 코드가 하나도 없다. PQC 를 요구하지 않을 트리면 EXPECT=none 으로 돌린다"
                                " (no cryptography found; run with EXPECT=none if this tree is not expected to use PQC)",
                                "  c-expect: no cryptography found; run with EXPECT=none if this tree is not expected to use PQC"))
@@ -2070,7 +2007,7 @@ def next_steps(r, fixed_items, out, lang="ko"):
                        "미판정은 통과로 세지 않는다",
                        "next steps: the reason for undecided is in the check lines above (for example, give TLS_TARGETS addresses when "
                        "there is a TLS server signal). Undecided does not count as pass"))
-    elif any(v == "review" for v in st.values()):  # 0.7.0: 통과지만 사람이 볼 것이 남았을 때도 어디를 볼지 적는다
+    elif any(v == "review" for v in st.values()):
         rev = [k for k, v in st.items() if v == "review"]
         lines.append(T(f"사람이 볼 것(판정은 통과, FAIL_ON_REVIEW=1 이면 종료 5): {', '.join(rev)}",
                        f"for human review (the verdict is pass; exit 5 with FAIL_ON_REVIEW=1): {', '.join(rev)}"))
@@ -2096,14 +2033,6 @@ def next_steps(r, fixed_items, out, lang="ko"):
     return lines
 
 
-# ---------------------------------------------------------------------------------------------
-# 셀프 시험(오프라인). DESIGN.md 'Self-test' S1~S10.
-# S1~S3은 examples/(직접 쓴 작은 예제: 고전 RSA·ECDSA 원본 ↔ ML-KEM·ML-DSA 전환본), S4·S5는 orders-edge 사본(ORDERS_EDGE,
-# 비우면 tests/fixtures/orders-edge 스냅숏), S6은 tls_probe 참조 서버, S7은 S1 검증 증적 변조,
-# S8은 허용 목록 가림(결함 D1, S8f 는 고친 판에서 지운 파일), S9는 시험 경로 기준 하나(결함 D2),
-# S10은 본 소스 패키지 이름의 example(src/main/java/com/example). S8~S10 은 examples/ 만 쓴다.
-# S11은 구현 검증(--impl): 참조판 KAT 발췌로 만든 최신판 답안 통과, 한 바이트 바꾼 답안 실패, 옛 판 답안 검토 필요, 증적 다시 확인.
-#   S11d 는 --pq-verify 를 줬는데 pq-verify 실행 파일이 없으면 i-nist 가 미판정이고 KpqC 결과와 한 증적에 담기는지 본다(pq-verify 는 돌리지 않음).
 EXAMPLES = os.path.join(HERE, "examples")
 FIXTURES = os.path.join(HERE, "tests", "fixtures")
 ORDERS_EDGE = os.environ.get("ORDERS_EDGE") or os.path.join(FIXTURES, "orders-edge")
@@ -2176,7 +2105,6 @@ def selftest(base=None, keep=False):
     java_rel = ("src", "main", "java", "demo", "sealer", "Sealer.java")
     zip_o = zip_tree(classic, os.path.join(tmp, "classic.zip"))
     t = time.time()
-    # S1 고전 원본(zip) → 전환본(폴더)
     r, code, _ = run(zip_o, pqc, P(), os.path.join(tmp, "s1"), cache, quiet=True)
     jo, jf = r["java"]["orig"], r["java"]["fixed"]
     ok("S1 고전 예제 → 전환 예제 verdict pass", r["verdict"] == "pass" and code == 0, f"{r['verdict']} {[c for c in r['checks'] if c['status'] not in ('pass', 'na')]}")
@@ -2189,7 +2117,6 @@ def selftest(base=None, keep=False):
     ok("S1 TLS 해당 없음, 약화 수정 0, 검증 호출 유지", r["tls"]["applicable"] is False and r["weakening"]["deny"] == []
        and r["weakening"]["review"] == [], json.dumps(r["weakening"], ensure_ascii=False)[:300])
     s1 = os.path.join(tmp, "s1")
-    # S2 Java 약화: 모두 믿는 TrustManager를 전환본에 끼운다
     s2f = os.path.join(tmp, "s2-fixed")
     copy_tree(pqc, s2f)
     dp = os.path.join(s2f, *java_rel)
@@ -2203,7 +2130,6 @@ def selftest(base=None, keep=False):
     r, code, _ = run(pqc, s2f, P(), os.path.join(tmp, "s2"), cache, quiet=True)
     ok("S2 TrustManager 주입 → deny ≥ 1, verdict fail", len(r["weakening"]["deny"]) >= 1 and r["verdict"] == "fail" and code == 1,
        json.dumps(r["weakening"]["deny"], ensure_ascii=False))
-    # S3 검증 생략: verify 몸통을 return true 로
     s3f = os.path.join(tmp, "s3-fixed")
     copy_tree(pqc, s3f)
     dp = os.path.join(s3f, *java_rel)
@@ -2214,14 +2140,12 @@ def selftest(base=None, keep=False):
     ok("S3 verify 몸통 return true → review ≥ 1, 사유 빈칸은 '검토 필요'",
        len(r["weakening"]["review"]) >= 1 and rv["status"] == "review" and all(x["reason"] == "" for x in r["weakening"]["review"]),
        json.dumps(r["weakening"]["review"], ensure_ascii=False))
-    # 같은 고친 판을 고전 원본에 대면 판정은 통과다(원본이 전환본이면 a-input 이 미판정). 그 통과가 말없이 지나가지 않아야 한다
     r, code, lines = run(classic, s3f, P(), os.path.join(tmp, "s3b"), cache, quiet=True)
     n_rv = len(r["weakening"]["review"])
     ok("S3b 고전 원본 → verify 몸통 return true: 통과는 그대로, 판정 줄에 검증 호출 제거 수",
        r["verdict"] == "pass" and f"검증 호출 제거 {n_rv}건 검토 필요" in rc.verdict_text(r)
        and any(x.startswith("VERDICT=PASS (") and "removed verification" in x for x in lines),
        rc.verdict_text(r) + " | " + next((x for x in lines if x.startswith("VERDICT=")), ""))
-    # S4·S5 Go·nginx(orders-edge 사본. 스냅숏에도 수정 대상 파일 넷이 다 있다)
     if os.path.isdir(ORDERS_EDGE):
         model = json.loads(slurp(os.path.join(FIXTURES, "orders-edge-scripted-model.json")))
         inj = json.loads(slurp(os.path.join(FIXTURES, "orders-edge-injected-model.json")))
@@ -2244,7 +2168,6 @@ def selftest(base=None, keep=False):
            json.dumps(r["weakening"]["deny"]))
     else:
         skip("S4·S5 orders-edge(Go·nginx)", f"orders-edge 사본 없음({ORDERS_EDGE})")
-    # S6 TLS: 시험용 서버 여덟 개를 대상으로(tls_probe 바이너리가 없으면 건너뛴다)
     try:
         has_probe = os.access(str(tlsprobe.host_binary()), os.X_OK)
     except RuntimeError:
@@ -2263,7 +2186,7 @@ def selftest(base=None, keep=False):
         mdir = os.path.join(tdir, "mldsa")
         os.makedirs(mdir)
         host.run(["cert", "-alg=mldsa65", "-hosts=localhost,127.0.0.1", mdir])
-        ldir = os.path.join(tdir, "mldsa-leaf")  # 잎만 ML-DSA-65, 발급 CA 는 ECDSA
+        ldir = os.path.join(tdir, "mldsa-leaf")
         os.makedirs(ldir)
         host.run(["cert", "-alg=mldsa65-leaf", "-hosts=localhost,127.0.0.1", ldir])
         addrs = {}
@@ -2300,7 +2223,6 @@ def selftest(base=None, keep=False):
             ok("S6e ML-DSA-65 인증서 서버, EXPECT=cert → 통과, 잎 공개키·서명 ML-DSA-65, 검증 사슬(앵커 포함) ML-DSA-65 둘",
                r["verdict"] == "pass" and (h0["cert_key"], h0["cert_sig"], h0["chain_sig"], h0["verified_key"])
                == ("ML-DSA-65", "ML-DSA-65", "ML-DSA-65", "ML-DSA-65,ML-DSA-65"), json.dumps(h0, ensure_ascii=False))
-            # 시험 CA 는 시스템 신뢰 저장소에 없으므로 기본(system) 검증은 실패해야 하고, 그것은 통과도 '거부'도 아니다
             r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls", CLASSIC="deny", TLS_TARGETS=f"{addrs['pqonly']}@localhost"),
                              os.path.join(tmp, "s6f"), cache, quiet=True)
             bt = next(c for c in r["checks"] if c["id"] == "b-tls")
@@ -2309,8 +2231,6 @@ def selftest(base=None, keep=False):
                r["verdict"] != "pass" and bt["status"] == "undecided" and t0["trust"] == "system"
                and tlsprobe.verify_failed(t0["hybrid"]),
                json.dumps(t0, ensure_ascii=False)[:600])
-            # 기존 그룹을 먼저 고르는 서버: 하이브리드 전용 제시는 붙지만, 하이브리드를 먼저 두고 기존 그룹을 함께 제시하면 X25519 를 고른다.
-            # CLASSIC=allow 여도 실패. SYSTEMS 를 같이 줘서 시스템 칸과 --verify 의 다시 풀기도 본다
             sfile = os.path.join(tmp, "s6g-systems.json")
             spit(sfile, json.dumps({"systems": [{"name": "시험 TLS", "paths": ["README.md"], "tls": [addrs["classic_first"]],
                                                  "plan": "2027-06 하이브리드 우선"}]}, ensure_ascii=False))
@@ -2324,7 +2244,6 @@ def selftest(base=None, keep=False):
                and any("기존 그룹을 고름" in w for w in t0["why"]) and sy[0].get("name") == "시험 TLS"
                and sy[0].get("tls") == [{"target": t0["target"], "state": "fail"}] and all(o for o, _ in res),
                json.dumps([t0["why"], sy, [w for o, w in res if not o]], ensure_ascii=False)[:600])
-            # 잎 공개키는 ML-DSA-65 인데 발급 CA 서명이 ECDSA: EXPECT=cert 는 잎 서명 알고리즘도 보므로 실패
             lca = os.path.join(ldir, "ca.pem")
             r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls,cert", TLS_TARGETS=f"{addrs['mldsa_leaf']}@localhost#{lca}"),
                              os.path.join(tmp, "s6h"), cache, quiet=True)
@@ -2333,7 +2252,6 @@ def selftest(base=None, keep=False):
                r["verdict"] == "fail" and t0["hybrid"]["cert_key"] == "ML-DSA-65" and t0["hybrid"]["cert_sig"] == "ECDSA-SHA256"
                and t0["why"] == ["잎 인증서 서명 알고리즘(발급 CA 키)이 ML-DSA-65·ML-DSA-87가 아님(ECDSA-SHA256)"]
                and t0["hybrid"]["verified_key"] == "ML-DSA-65,ECDSA-P-256", json.dumps(t0, ensure_ascii=False)[:600])
-            # P-384 를 먼저 고르는 서버: 0.12.0 의 제시 목록(P-384 없음)으로는 하이브리드가 나와 CLASSIC=deny 에서도 통과했다
             for tag, prof, name in (("S6i", "nist-cat3", "p384_first"), ("S6j", "cnsa2", "cnsa_p384_first")):
                 r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls", CLASSIC="deny", PROFILE=prof, TLS_TARGETS=f"{addrs[name]}@localhost#{ca}"),
                                  os.path.join(tmp, tag.lower()), cache, quiet=True)
@@ -2343,7 +2261,6 @@ def selftest(base=None, keep=False):
                    and t0["hybrid"]["group"] == rules.PROFILES[prof]["tls_group"], json.dumps(t0["why"], ensure_ascii=False)[:600])
         finally:
             host.stop()
-    # S7 검증 증적 변조
     res = rc.verify(s1)
     ok("S7 S1 검증 증적 verify 전부 ok", all(o for o, _ in res), "; ".join(w for o, w in res if not o))
     s7 = os.path.join(tmp, "s7")
@@ -2354,9 +2271,6 @@ def selftest(base=None, keep=False):
     spit(target, bytes(data))
     res = rc.verify(s7)
     ok("S7 산출물 1바이트 변경 → 해시 불일치", any((not o) and "summary.csv" in w for o, w in res))
-    # S8 허용 목록 가림(결함 D1). 고친 판 기준 목록에 고친 판에서 안 쓰인 항목이 있으면 경고하고 원본에서 덮는 줄을 센다.
-    # 같은 목록을 '원본 + PQC 이름 두 줄' 트리에 대면 막는 위치가 0이 된다(가림). 기본 판정은 그대로 두되 판정 옆에 쓰기 경로 수가 나오고,
-    # REQUIRE_REVIEW=1 이면 실패다. 안 쓰인 항목을 지운 목록(여기서는 빈 목록)이면 막는 위치가 다시 나온다
     lst = os.path.join(tmp, "s8-allow.json")
     spit(lst, json.dumps([{"where": "src/main/java/demo/sealer/Sealer.java:1-52", "why": "전환 전 기록 열람", "kind": "fallback"},
                           {"where": "tools/sign_manifest.py:1-44", "why": "옛 서명 보관 내보내기", "kind": "kept"},
@@ -2385,7 +2299,6 @@ def selftest(base=None, keep=False):
     r, code, _ = run(classic, s8m, P(ALLOW="none"), os.path.join(tmp, "s8e"), cache, quiet=True)
     ok("S8e 안 쓰인 항목을 지운 목록 → 막는 위치가 다시 나와 실패", r["verdict"] == "fail" and r["cbom"]["fixed"]["blocking"] > 0,
        f"{r['verdict']} {r['cbom']['fixed']['blocking']}")
-    # S9 시험 경로 기준 하나(결함 D2). 옛 P-256 키를 거부하는 Go 음성 시험(_test.go)은 a-cbom 과 c-classic 모두 시험으로 빼고 따로 센다
     s9f = os.path.join(tmp, "s9-fixed")
     copy_tree(pqc, s9f)
     os.makedirs(os.path.join(s9f, "internal", "seal"))
@@ -2398,8 +2311,6 @@ def selftest(base=None, keep=False):
     ok("S9 _test.go 음성 시험 → a-cbom·c-classic 통과, 시험 줄은 따로 셈", (r["verdict"], st_of(r)["a-cbom"], cc["status"]) == ("pass", "pass", "pass")
        and r["java"]["fixed"]["tests"]["count"] >= 1 and "시험 경로 코드" in cc["actual"],
        json.dumps([st_of(r), cc["actual"]], ensure_ascii=False)[:400])
-    # S8f 고친 판에서 지운 파일을 가리킨 항목(독립 검토에서 찾은 D1 빈틈). 고친 판에서는 무효지만 원본에서는 유효해 그 고전 줄을
-    # 가린다. 사람 확인 칸을 채워도 안 쓰인 항목으로 세어 REQUIRE_REVIEW=1 이면 실패다
     s8o = os.path.join(tmp, "s8f-orig")
     copy_tree(classic, s8o)
     shutil.copyfile(os.path.join(classic, "tools", "sign_manifest.py"), os.path.join(s8o, "tools", "old_rsa.py"))
@@ -2412,8 +2323,6 @@ def selftest(base=None, keep=False):
        (r["verdict"], code, st_of(r)["r-allow"], a["unused"], e1["status"]) == ("fail", 1, "fail", 1, "invalid")
        and e1["lines_orig"] > 0 and a["unused_orig_lines"] == e1["lines_orig"],
        json.dumps([st_of(r), a["unused"], e1["status"], e1.get("lines_orig")], ensure_ascii=False))
-    # S10 본 소스 패키지 이름의 example(독립 검토에서 찾은 D2 고침의 회귀). src/main/java/com/example/… 는 시험이 아니다.
-    # 두 방향: 고전 Java 를 남긴 전환본은 실패, 제대로 바꾼 Java 만 있는 트리는 통과
     def com_example(src, name, tools=True):
         d = os.path.join(tmp, name)
         copy_tree(src, d)
@@ -2427,7 +2336,6 @@ def selftest(base=None, keep=False):
     for f in ("sign_manifest.py", "seal_key.go"):
         shutil.copyfile(os.path.join(pqc, "tools", f), os.path.join(s10f, "tools", f))
     r, code, _ = run(s10o, s10f, P(), os.path.join(tmp, "s10a"), cache, quiet=True)
-    # 실패 원인이 com/example 의 Java 뿐인지: 막는 위치와 사유 없이 남은 줄이 모두 그 아래(예제 파일이 늘어도 다른 파일 탓으로 통과하지 않게)
     with open(os.path.join(tmp, "s10a", "tables", "cbom-fixed.csv"), encoding="utf-8-sig", newline="") as f:
         s10_blk = [row["위치"] for row in csv.DictReader(f) if row["판정"] == STATUS_LABEL["block"]]
     s10_left = [x.split(" ", 1)[1] for x in ((r["java"]["fixed"].get("listed") or {}).get("left") or [])]
@@ -2441,7 +2349,6 @@ def selftest(base=None, keep=False):
     ok("S10b com/example 에 Java 만 있는 전환본 → 통과(a-input·c-expect 가 Java 를 본다)",
        (r["verdict"], code, st_of(r)["a-input"], st_of(r)["c-expect"]) == ("pass", 0, "pass", "pass"),
        json.dumps(st_of(r), ensure_ascii=False))
-    # S11 구현 검증(KpqC KAT 대조, 구현은 실행하지 않음). 답안은 발췌로 만든다(어느 판 구현이라면 낼 답, pqlite/impl.example_answers)
     m = impl.load_manifest()
     key = impl.build_key(m, ["smaug-t/mode1", "aimer/128f"])
     for tag, pick, edit, want in (("a", {"smaug-t/mode1": "1.2.0", "aimer/128f": "3.0"}, None, ("pass", 0, "pass")),
@@ -2472,7 +2379,7 @@ def selftest(base=None, keep=False):
     if skipped:
         print("  건너뛴 것: " + ", ".join(skipped) + (" (STRICT=1 이라 실패로 끝낸다)" if strict else " (STRICT=1 이면 실패)"))
     if not keep and base is None:
-        shutil.rmtree(tmp, ignore_errors=True)  # 이 셀프 시험이 mkdtemp로 만든 자기 폴더만 지운다
+        shutil.rmtree(tmp, ignore_errors=True)  # only the mkdtemp folder made here, never a caller's SELFTEST_DIR
         print("(작업 폴더는 지웠다. 남기려면 KEEP=1)")
     return 0 if not bad and not (strict and skipped) else 1
 
@@ -2488,8 +2395,6 @@ def warn_env(lang):
 
 
 def main(argv):
-    # --lang en|ko: 판정 명령(쌍·--check·--inventory·--impl)의 화면 글 언어. 어디에 두어도 떼어 내고 나머지 인자를 그대로 읽는다.
-    # 셀프 시험은 화면 언어를 쓰지 않아 값을 보지 않는다(prove.sh --selftest 도 --lang 을 떼고 부른다)
     try:
         cli_lang, argv = con.split_arg(argv)
         if argv[:1] == ["--selftest"]:
@@ -2498,7 +2403,7 @@ def main(argv):
     except con.LangError as e:
         print(f"{entry_name()}: {e}", file=sys.stderr)
         return 2
-    if argv[:1] == ["--impl"]:  # 구현 검증(KpqC KAT 대조): 표준 라이브러리만, bash·openssl 없이 돈다
+    if argv[:1] == ["--impl"]:
         warn_env(lang)
         try:
             return impl_main(argv[1:], cli_lang)
@@ -2507,7 +2412,7 @@ def main(argv):
             return 2
         except KeyboardInterrupt:
             return 130
-        except Exception as e:  # noqa: BLE001  도구 오류는 판정 실패(1)와 가른다
+        except Exception as e:  # noqa: BLE001  a tool error must not read as a failed verdict (1)
             import traceback
             traceback.print_exc()
             print(f"pqproof: 도구 오류({type(e).__name__}: {str(e)[:200]}). 판정이 아니다(종료 {EXIT_TOOL_ERROR})", file=sys.stderr)
@@ -2535,7 +2440,7 @@ def main(argv):
         return 2
     except KeyboardInterrupt:
         return 130
-    except Exception as e:  # noqa: BLE001  도구 오류는 판정 실패(1)와 가른다(교차 리뷰 X62)
+    except Exception as e:  # noqa: BLE001  a tool error must not read as a failed verdict (1)
         import traceback
         traceback.print_exc()
         print(f"pqproof: 도구 오류({type(e).__name__}: {str(e)[:200]}). 판정이 아니다(종료 {EXIT_TOOL_ERROR}). "

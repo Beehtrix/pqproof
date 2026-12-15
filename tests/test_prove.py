@@ -90,7 +90,7 @@ class Inputs(unittest.TestCase):
                 z.writestr(info, "/etc/passwd")
             dest = os.path.join(d, "u2")
             os.makedirs(dest)
-            self.assertEqual(prove.unzip_safe(good, dest), [("app/link", "/etc/passwd")])  # 풀지 않고 이름과 대상 글만
+            self.assertEqual(prove.unzip_safe(good, dest), [("app/link", "/etc/passwd")])
             self.assertEqual(prove.unwrap(dest), os.path.join(dest, "app"))
             self.assertFalse(os.path.lexists(os.path.join(dest, "app", "link")))
 
@@ -108,7 +108,7 @@ class Inputs(unittest.TestCase):
                 with self.subTest(label):
                     zp = os.path.join(d, f"{label}.zip")
                     with warnings.catch_warnings():
-                        warnings.simplefilter("ignore")  # zipfile 은 같은 이름에 UserWarning 을 낸다
+                        warnings.simplefilter("ignore")  # zipfile warns (UserWarning) on duplicate names
                         with zipfile.ZipFile(zp, "w") as z:
                             for name, text in entries:
                                 z.writestr(name, text)
@@ -125,7 +125,6 @@ class Inputs(unittest.TestCase):
                 self.assertIn("상한", prove.zip_names_problem(["a", "b", "c"]))
 
     def test_input_problems_are_named_before_any_output(self):
-        # 0.7.0: 없는 경로·zip 이 아닌 파일·.tgz 가 한 문장(한국어만)이었고, 빈 출력 폴더가 남았다
         with tempfile.TemporaryDirectory() as d:
             text = os.path.join(d, "bad.zip")
             pathlib.Path(text).write_text("not a zip", encoding="utf-8")
@@ -157,7 +156,6 @@ class Inputs(unittest.TestCase):
         self.assertEqual(prove.parse_target("127.0.0.1:8443@api.local"), ("127.0.0.1:8443", "api.local", None, "system"))
 
     def test_tls_target_trust(self):
-        # CA 도 '#tofu' 도 없으면 시스템 신뢰 저장소로 검증하고, 서버 이름을 안 주면 주소의 호스트로 검증한다
         self.assertEqual(prove.parse_target("api.example.com:443"), ("api.example.com:443", "api.example.com", None, "system"))
         self.assertEqual(prove.parse_target("[::1]:8443"), ("[::1]:8443", "::1", None, "system"))
         self.assertEqual(prove.parse_target("10.0.0.5:8443#tofu"), ("10.0.0.5:8443", "localhost", None, "tofu"))
@@ -195,7 +193,7 @@ class Settings(unittest.TestCase):
         msg = "a setting is listed in one place only: add it to prove.py SETTINGS and to the settings list in the prove.sh header comment"
         self.assertEqual(documented, set(prove.SETTINGS), msg)
         self.assertLessEqual(read, set(prove.SETTINGS), msg)
-        self.assertEqual(set(prove.SETTINGS) - read, {"PROBE_BIN_DIR"})  # prove.sh·cli.py·tlsprobe.py 가 읽는다
+        self.assertEqual(set(prove.SETTINGS) - read, {"PROBE_BIN_DIR"})  # read elsewhere: prove.sh, cli.py, tlsprobe.py
 
     def test_common_environment_is_quiet(self):
         env = dict.fromkeys(("PATH", "HOME", "SHELL", "LANG", "TERM", "USER", "PWD", "OLDPWD", "TMPDIR", "LOGNAME", "EDITOR",
@@ -223,14 +221,14 @@ class Settings(unittest.TestCase):
 class Residue(unittest.TestCase):
     def test_generic_residue_file(self):
         text = prove.slurp(prove.GENERIC_RESIDUE)
-        self.assertNotIn("\nSITE@@", text)  # 서비스별 자리 규칙은 일반판에 없다(RESIDUE= 로 준 판에만)
+        self.assertNotIn("\nSITE@@", text)
         for rule in rules.FAMILIES + ["G-WEAK-PQC", "LW-legacy-write", "E-MLKEM768", "E-MLDSA65"]:
             self.assertIn(f"@@{rule}@@", text)
         self.assertIn("MAXD = 100000", text)
-        self.assertIn("ISTEST = (TP ~ TESTRE)", text)  # 시험 경로는 scan/test-paths.ere 한 곳(cbom-scan.sh 와 같은 목록)
-        self.assertIn('match(TP, MAINRE)', text)  # 둘째 줄 본 소스 표시(/src/main/) 앞부분만 본다
+        self.assertIn("ISTEST = (TP ~ TESTRE)", text)
+        self.assertIn('match(TP, MAINRE)', text)
         self.assertIn("test-paths.ere", text)
-        self.assertIn('SKIP_FILE=${SKIP_DIRS:-$HERE/skip-dirs}', text)  # 건너뛰는 폴더는 scan/skip-dirs 한 곳(X09)
+        self.assertIn('SKIP_FILE=${SKIP_DIRS:-$HERE/skip-dirs}', text)
         self.assertNotIn("-name vendor", text)
 
     def test_parse(self):
@@ -246,7 +244,7 @@ class Residue(unittest.TestCase):
         p = rules.parse_residue(out)
         self.assertEqual(p["families"]["G-RSA"], {"code": 2, "allow": 1, "comment": 0, "test": 1})
         self.assertEqual(p["families"]["G-EC"], {"code": 0, "allow": 0, "comment": 0, "test": 0})
-        self.assertEqual(p["tests"], {"count": 1, "lines": ["src/test/java/ATest.java:9"]})  # 시험 경로 줄은 따로 센다
+        self.assertEqual(p["tests"], {"count": 1, "lines": ["src/test/java/ATest.java:9"]})
         self.assertEqual(p["expect"], {"E-MLKEM768": 3, "E-MLDSA65": 0})
         self.assertEqual((p["weak_pqc"], p["legacy_write"], p["sites_left"], p["verdict"]), (0, 0, None, "RESIDUE"))
         self.assertEqual(len(p["rules"]["G-RSA"]["lines"]), 3)
@@ -260,7 +258,6 @@ class Allow(unittest.TestCase):
         self.assertIsNotNone(rules.allow_reason("src/A.java", "verifyLegacy(sig) // ECDSA", "ECDSA"))
         self.assertIsNotNone(rules.allow_reason("src/A.java", 'KEM.getInstance("X25519MLKEM768")', "X25519"))
         self.assertIsNone(rules.allow_reason("src/A.java", 'KeyAgreement.getInstance("X25519")', "X25519"))
-        # ML-KEM이 주석에만 있으면 하이브리드가 아니다
         self.assertIsNone(rules.allow_reason("src/A.java", 'KeyAgreement.getInstance("ECDH"); // ML-KEM-768 전환 전 임시', "ECDH"))
         self.assertIsNone(rules.allow_reason("src/A.java", 'KeyAgreement.getInstance("ECDH"); /* MLKEM */', "ECDH"))
         self.assertIsNone(rules.allow_reason("nginx/nginx.conf", "ssl_ecdh_curve X25519:prime256v1; # X25519MLKEM768", "X25519"))
@@ -285,7 +282,7 @@ class EndToEnd(unittest.TestCase):
 
     def run_(self, name, fixed, **kw):
         with mock.patch.dict(os.environ):
-            os.environ.pop("PQPROOF_ENTRY", None)  # pqproof --unit 으로 돌아도 기본 진입점(bash prove.sh)을 본다
+            os.environ.pop("PQPROOF_ENTRY", None)
             return prove.run(self.orig, fixed, params(**kw), os.path.join(self.tmp.name, "out-" + name), self.cache, quiet=True)
 
     def test_pass(self):
@@ -293,7 +290,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual((r["verdict"], code), ("pass", 0), [c for c in r["checks"] if c["status"] != "pass"])
         self.assertGreater(r["cbom"]["orig"]["blocking"], 0)
         self.assertEqual(r["cbom"]["fixed"]["blocking"], 0)
-        self.assertGreater(r["cbom"]["fixed"]["allowed"], 0)  # LegacyRecords.java 검증 줄
+        self.assertGreater(r["cbom"]["fixed"]["allowed"], 0)
         self.assertEqual(r["java"]["residue_kind"], "generic")
         self.assertGreaterEqual(r["java"]["fixed"]["expect"]["E-MLKEM768"], 1)
         self.assertEqual(r["tls"]["applicable"], False)
@@ -313,7 +310,6 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(r["verdict"], "fail")
         st = {c["id"]: c["status"] for c in r["checks"]}
         self.assertEqual((st["a-cbom"], st["c-classic"], st["c-expect"]), ("fail", "fail", "fail"))
-        # 실패면 고칠 곳 전체 목록과 허용 목록 안내가 콘솔 끝에, report.md 에 막는 위치 표가 나온다(X49)
         text = "\n".join(lines)
         self.assertIn("다음 할 일:", text)
         self.assertIn("tables/cbom-fixed.csv", text)
@@ -370,7 +366,7 @@ class EndToEnd(unittest.TestCase):
         for want in ("검사 결과", "| # | 검사 | 도구 | 기대 | 실제 |", "전환 뒤 남은 항목", "| 남은 고전 항목 | 위치 | 남은 이유 | 할 일 |",
                      "LegacyRecords.java", "bash prove.sh --verify"):
             self.assertIn(want, md)
-        self.assertNotIn("<style", md)  # 붙여 넣는 문서의 글꼴·색을 건드리지 않는다
+        self.assertNotIn("<style", md)  # report.md is pasted into other documents; it must not restyle them
 
 
 class FalsePass(unittest.TestCase):
@@ -412,7 +408,6 @@ class FalsePass(unittest.TestCase):
         b = next(c for c in r["checks"] if c["id"] == "b-tls")
         self.assertEqual((b["status"], r["verdict"]), ("undecided", "undecided"))
 
-    # 반박 검증에서 찾은 꼴: 서버 TLS를 못 봐서 '해당 없음'으로 통과하던 꼴과 클라이언트 TLS만 있는 꼴
     def b_tls(self, name, extra, **kw):
         r, code, _ = self.run_(name, dict(ORIG_JAVA, **extra), dict(FIXED_JAVA, **extra), **kw)
         return {c["id"]: c["status"] for c in r["checks"]}, r
@@ -447,7 +442,7 @@ class FalsePass(unittest.TestCase):
 
     def test_openssl_version_gate(self):
         if sys.platform == "darwin" and os.path.isfile("/usr/bin/openssl"):
-            self.assertFalse(prove.openssl_35("/usr/bin/openssl"))  # 맥 LibreSSL 3.3
+            self.assertFalse(prove.openssl_35("/usr/bin/openssl"))  # macOS /usr/bin/openssl is LibreSSL
         self.assertFalse(prove.openssl_35(None))
         brew = "/opt/homebrew/opt/openssl@3.5/bin/openssl"
         if os.path.isfile(brew):

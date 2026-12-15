@@ -1,16 +1,9 @@
 #!/bin/bash
-# kpqc_targets.sh: KpqC 참조 구현 고정 판을 내려받아(파일을 주면 그것) SHA-256 을 맞춘 뒤 NIST API 공유 라이브러리로 빌드한다.
-# 선택 CI(.github/workflows/kpqc-e2e.yml)와 개발용이다. PQ-Proof 런타임은 이것을 쓰지 않고, 검사 대상 코드를 빌드하거나 실행하지 않는다.
-#   bash tests/kpqc_targets.sh <새 출력 폴더> [내려받은 zip 또는 tar.gz ...]
-# 판: GitHub 에 있는 것만(tools/make_kat_manifest.py SOURCES 와 같은 URL·SHA-256). SMAUG-T 1.2.0·1.1.1, HAETAE 1.1.2, NTRU+ 2026-01,
-#   AIMer 3.0. HAETAE 1.2.0 은 공식 쪽 Google Drive 에만 있어 넣지 않았다. 파일을 주면 SHA-256 으로 어느 판인지 가린다(이름은 상관없다).
-# 라이브러리: <출력>/lib/<판>/lib<알고리즘>-<파라미터>.<so|dylib>. KAT 용 rng.c(NIST AES-256-CTR DRBG)를 넣어 randombytes_init 을
-#   내보낸다(문제지의 derand 문항). 내보내는 심볼은 NIST API 와 DRBG 뿐이다(맥 -exported_symbols_list, 리눅스 --version-script).
-#   wrong/libsmaugt-mode3: SMAUG-T 1.2.0 mode3 에서 decaps 결과 첫 바이트를 감싸개가 바꾼 것(일부러 틀린 빌드, 실패해야 한다).
-# PQCgenKAT: SMAUG-T 1.2.0 mode3 의 참조 KAT 프로그램을 빈 폴더에서 돌려 <출력>/rsp/PQCkemKAT_smaugt_mode3.rsp 를 만든다.
-# PQClean ML-KEM-768 clean(pq-verify 감사 대상, i-nist): 고정 커밋 소스 묶음을 SHA-256 으로 맞춰 <출력>/pqclean/ 에 빌드한다.
-# 끝에 KPQC_LIBS=·KPQC_RSP=·KPQC_PQCLEAN_LIB= 세 줄을 찍는다(GITHUB_ENV 에 붙인다). 받은 압축 파일은 남이 만든 데이터라
-# 판마다 빈 새 폴더에 두고 python zipfile·tar 로 푼다(절대 경로·'..' 는 zipfile 이 막는다). 빌드는 한 번에 하나씩(-j 없음).
+# Only for the optional CI job (.github/workflows/kpqc-e2e.yml) and development: PQ-Proof itself never builds or runs the code it checks.
+# Only versions published on GitHub are used:
+# HAETAE 1.2.0 is only on the official Google Drive, so it is left out.
+# rng.c (NIST AES-256-CTR DRBG) is linked in so the libraries export randombytes_init for the derand questions.
+# Downloaded archives are untrusted: each is unpacked into a new empty folder with python zipfile or tar (zipfile drops absolute paths and '..').
 set -euo pipefail
 OUT=${1:?usage: bash tests/kpqc_targets.sh <new out dir> [downloaded archives ...]}
 shift
@@ -42,7 +35,7 @@ sha256_of() { shasum -a 256 "$1" | awk '{print $1}'; }
 
 mkdir "$OUT"
 mkdir "$OUT/dl" "$OUT/src" "$OUT/lib" "$OUT/rsp" "$OUT/pqclean"
-for f in "$@"; do  # 준 파일: SHA-256 으로 판을 가린다
+for f in "$@"; do
   h=$(sha256_of "$f") hit=
   for n in $NAMES; do [ "$h" = "$(sha "$n")" ] && hit=$n; done
   [ -n "$hit" ] || { echo "kpqc_targets.sh: $f is none of the pinned archives (sha256 $h)" >&2; exit 2; }
@@ -71,7 +64,7 @@ else
   ext=so
   CRYPTO=(-lcrypto)
 fi
-# exports <파일> <심볼...>: 내보낼 심볼 목록(맥은 밑줄 붙인 목록, 리눅스는 버전 스크립트)
+# exports <file> <symbol...>: macOS -exported_symbols_list wants _names, GNU ld a version script
 exports() {
   local f=$1; shift
   if [ "$ext" = dylib ]; then printf '_%s\n' "$@" > "$f"; else { printf '{ global: '; printf '%s; ' "$@"; printf 'local: *; };\n'; } > "$f"; fi
@@ -81,7 +74,6 @@ SIG_SYMS=(crypto_sign_keypair crypto_sign_signature crypto_sign crypto_sign_veri
 exports "$OUT/kem.exp" "${KEM_SYMS[@]}"
 exports "$OUT/sign.exp" "${SIG_SYMS[@]}"
 exports "$OUT/haetae.exp" "${SIG_SYMS[@]}" crypto_sign_keypair_internal crypto_sign_signature_internal crypto_sign_verify_internal
-# shlib <출력 .so|.dylib> <심볼 목록> <cc 인자...>
 shlib() {
   local out=$1 exp=$2; shift 2
   if [ "$ext" = dylib ]; then
@@ -92,7 +84,7 @@ shlib() {
   echo "kpqc_targets.sh: $out" >&2
 }
 
-for v in 1.2.0 1.1.1; do  # SMAUG-T: rng.c 가 OpenSSL libcrypto 의 AES 를 쓴다
+for v in 1.2.0 1.1.1; do
   R=$OUT/src/smaug-t-$v/SMAUG-T-$v/reference_implementation
   mkdir "$OUT/lib/smaug-t-$v"
   for m in mode1 mode3 mode5 modet; do
@@ -107,14 +99,14 @@ mkdir "$OUT/lib/wrong"
 shlib "$OUT/lib/wrong/libsmaugt-mode3.$ext" "$OUT/kem.exp" -DSMAUGT_CONFIG_MODE=SMAUGT_MODE3 -DWRAP_PREFIX=cryptolab_smaugt_mode3_ \
   -DWRAP_PLANT_DEFECT -I"$R/include" -I"$R/kat" "$R"/src/{cbd,ciphertext,dg,hash,hwt,indcpa,kem,key,pack,packring,poly,toomcook,verify,fips202}.c \
   "$R/kat/rng.c" "$WRAP/nist_kem_wrap.c" "${CRYPTO[@]}"
-# PQCgenKAT(SMAUG-T 1.2.0 mode3): 참조 KAT 프로그램을 빌드해 빈 폴더에서 돌린다(.req 와 .rsp 를 그 폴더에 쓴다)
+# The reference KAT program writes its .req and .rsp into the cwd, so run it in its own empty folder.
 mkdir "$OUT/rsp/genkat"
 "$CC" -O2 -std=gnu11 -DSMAUGT_CONFIG_MODE=SMAUGT_MODE3 -I"$R/include" -I"$R/kat" -o "$OUT/rsp/genkat/PQCgenKAT_smaugt_mode3" \
   "$R"/src/{cbd,ciphertext,dg,hash,hwt,indcpa,kem,key,pack,packring,poly,toomcook,verify,fips202}.c "$R"/kat/{kat_kem,PQCgenKAT_kem,rng}.c "${CRYPTO[@]}"
 (cd "$OUT/rsp/genkat" && ./PQCgenKAT_smaugt_mode3 > run.log 2>&1)
 cp "$OUT/rsp/genkat/PQCkemKAT_smaugt_mode3.rsp" "$OUT/rsp/PQCkemKAT_smaugt_mode3.rsp"
 
-R=$OUT/src/haetae-1.1.2/HAETAE-1.1.2/reference_implementation  # HAETAE 1.1.2: rng.c 가 libcrypto 를 쓴다
+R=$OUT/src/haetae-1.1.2/HAETAE-1.1.2/reference_implementation
 mkdir "$OUT/lib/haetae-1.1.2"
 for m in mode2 mode3 mode5; do
   M=$(echo "$m" | tr '[:lower:]' '[:upper:]')
@@ -124,21 +116,21 @@ for m in mode2 mode3 mode5; do
     "$R/kat/rng.c" "$WRAP/nist_sign_wrap.c" "${CRYPTO[@]}"
 done
 
-mkdir "$OUT/lib/ntruplus-2026-01"  # NTRU+: 함수 이름이 원래 crypto_kem_* 이고 자체 aes.c 를 쓴다(감싸개·OpenSSL 없음)
+mkdir "$OUT/lib/ntruplus-2026-01"
 for n in 768 864 1152; do
   R=$OUT/src/ntruplus-2026-01/NTRU+$n
   shlib "$OUT/lib/ntruplus-2026-01/libntruplus-$n.$ext" "$OUT/kem.exp" -I"$R" \
     "$R"/{kem,poly,ntt,symmetric}.c "$R/fips202/fips202.c" "$R/kat/aes.c" "$R/kat/rng.c"
 done
 
-R=$OUT/src/aimer-3.0/Reference_Implementation  # AIMer 3.0: 자체 aes.c, 리틀엔디언 전용
+R=$OUT/src/aimer-3.0/Reference_Implementation  # AIMer 3.0: own aes.c; the reference code is little-endian only
 mkdir "$OUT/lib/aimer-3.0"
 for p in 128f 128s 192f 192s 256f 256s; do
   shlib "$OUT/lib/aimer-3.0/libaimer-$p.$ext" "$OUT/sign.exp" -I"$R" -DPARAMS="$p" -DWRAP_STYLE_AIMER -DWRAP_PREFIX="samsungsds_aimer_${p}_ref_" \
     "$R"/{aim3,field_common,hash,sign,tree}.c "$R/field${p%[fs]}.c" "$R"/common/{aes,fips202,rng}.c "$WRAP/nist_sign_wrap.c"
 done
 
-# PQClean ML-KEM-768 clean: pq-verify AUDITS.md 와 같은 방법(필요한 심볼만 고르지 않는다: pq-verify 가 이름으로 찾는다)
+# PQClean ML-KEM-768 clean, built as pq-verify AUDITS.md does: no export list, pq-verify finds symbols by name
 P=$OUT/src/pqclean
 "$CC" -O2 -fPIC -shared -I"$P/common" -o "$OUT/pqclean/libpqclean_mlkem768.$ext" \
   "$P"/crypto_kem/ml-kem-768/clean/*.c "$P/common/fips202.c" "$P/common/randombytes.c"

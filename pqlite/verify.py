@@ -1,5 +1,4 @@
-# from g1mn/pq-proof 7b7803f (MIT)
-# 이 위에 Java·Spring·JDK 규칙과 검토 등급(review)을 더했다(변경 이력은 CHANGELOG.md).
+# From g1mn/pq-proof 7b7803f (MIT).
 """TLS 약화 수정 검사(PQ-Proof verify.py에 Java·Spring을 보탬).
 
 바뀐 파일마다 수정 전후를 그 파일의 파서처럼 읽어(주석 제거, 문자열 처리) 규칙별 개수를 비교한다.
@@ -54,10 +53,8 @@ settings in files the patch does not touch).
 import re
 
 GO, GOMOD, NGINX, PY, JS, ANY = "go", "go.mod", "nginx", "python", "js", "any"
-JAVA = "java"  # 오프라인판 추가: Java·Kotlin·Groovy·Scala
+JAVA = "java"
 
-# ---------------------------------------------------------------------------------------------
-# Reading each kind of file the way its parser does.
 GO_TOKENS = re.compile(r"//[^\n]*|/\*.*?(?:\*/|\Z)|\"(?:\\.|[^\"\\\n])*(?:\"|$)|'(?:\\.|[^'\\\n])*(?:'|$)|`[^`]*(?:`|\Z)",
                        re.S | re.M)
 GOMOD_TOKENS = re.compile(r"//[^\n]*|\"(?:\\.|[^\"\\\n])*(?:\"|$)|`[^`]*(?:`|\Z)", re.S | re.M)  # go.mod has no /* */
@@ -65,7 +62,6 @@ JS_TOKENS = re.compile(r"//[^\n]*|/\*.*?(?:\*/|\Z)|\"(?:\\.|[^\"\\\n])*(?:\"|$)|
                        re.S | re.M)
 PY_TOKENS = re.compile(r"#[^\n]*|\"\"\"(?:\\.|[^\\])*?(?:\"\"\"|\Z)|'''(?:\\.|[^\\])*?(?:'''|\Z)|"
                        r"\"(?:\\.|[^\"\\\n])*(?:\"|$)|'(?:\\.|[^'\\\n])*(?:'|$)", re.S | re.M)
-# Java: 텍스트 블록("""...""")을 일반 문자열보다 먼저 읽는다. 문자 리터럴('a')도 문자열처럼 비운다.
 JAVA_TOKENS = re.compile(r"//[^\n]*|/\*.*?(?:\*/|\Z)|\"\"\"(?:\\.|[^\\])*?(?:\"\"\"|\Z)|\"(?:\\.|[^\"\\\n])*(?:\"|$)|"
                          r"'(?:\\.|[^'\\\n])*(?:'|$)", re.S | re.M)
 LINE_COMMENT = re.compile(r"^[ \t]*#[^\n]*", re.M)
@@ -209,12 +205,10 @@ def strip_comments(text, kind):
     return views(text, kind)[0]
 
 
-# ---------------------------------------------------------------------------------------------
-# Values the rules read.
 GO_VERSIONS = {"VersionSSL30": 0x0300, "VersionTLS10": 0x0301, "VersionTLS11": 0x0302, "VersionTLS12": 0x0303,
                "VersionTLS13": 0x0304}
 TLS12 = 0x0303
-TLS13 = 0x0304  # X25519MLKEM768 은 TLS 1.3 에서만 협상된다: 상한을 1.3 아래로 두면 하이브리드 키 교환이 막힌다(교차 리뷰 X18)
+TLS13 = 0x0304  # X25519MLKEM768 is TLS 1.3 only: a max version below 1.3 blocks the hybrid
 # GODEBUG settings that bring back what newer Go turned off: TLS 1.0/1.1 servers, RSA key exchange,
 # 3DES, the unsafe EKM, SHA-1 signatures in TLS 1.2 and in certificates.
 LEGACY_GODEBUG = r"\b(?:tls10server|tlsrsakex|tls3des|tlsunsafeekm|tlssha1|x509sha1)\s*=\s*1\b"
@@ -364,8 +358,6 @@ def _nginx(pattern):
     return re.compile("^" + pattern + "$", re.M)
 
 
-# ---------------------------------------------------------------------------------------------
-# 오프라인판 추가: Java·Spring·JDK 설정을 읽는 함수들.
 OLD_JAVA_PROTOCOLS = {"sslv2", "sslv2hello", "sslv3", "tlsv1", "tlsv1.1"}
 J_CALL_ARGS = re.compile(r"\bset(?:Enabled)?Protocols\s*\(([^;]*)")
 J_STRING = re.compile(r"\"((?:\\.|[^\"\\\n])*)\"")
@@ -484,7 +476,6 @@ RULES = [
     ("TLS version set to a value the check cannot read (an expression, a variable)", GO, "added", _go_unread_versions),
     ("MinVersion lowered", GO, "lowered", _go_min_versions),
     ("MinVersion removed", GO, "removed", rf"\bMinVersion{GO_SET}"),
-    # 교차 리뷰 X18: 코드에서 TLS 1.3 을 끄는 설정(상한 1.2 이하). X25519MLKEM768 은 TLS 1.3 그룹이라 하이브리드 키 교환이 막힌다
     ("MaxVersion below TLS 1.3 (turns off the X25519MLKEM768 key exchange)", GO, "added", _go_capped),
     ("weak cipher suite (3DES, RC4, NULL, EXPORT or RSA key exchange)", GO, "added",
      r"\bTLS_\w*(?:_3DES_|_RC4_|_NULL_|_DES_|EXPORT)\w*|\bTLS_RSA_WITH_\w+|\bInsecureCipherSuites\b"),
@@ -525,7 +516,6 @@ RULES = [
     ("CERT_NONE", ANY, "added", r"\bCERT_NONE\b"),
     ("unverified SSL context", PY, "added", r"\b_create_unverified_context\b"),
     ("curl --insecure or -k", ANY, "added", r"\bcurl\b[^\n]*\s(?:--insecure|-k)(?=\s|$)|(?:^|\s)--insecure(?=\s|$)"),
-    # 오프라인판 추가: Java·Kotlin(JSSE, Apache HttpClient, OkHttp, Netty) 코드 규칙. 개수 비교라 원본에 있던 것은 안 걸린다.
     ("TrustManager that trusts every certificate (X509TrustManager, trustAll)", JAVA, "added",
      r"\bX509(?:Extended)?TrustManager\b|\bTrustAllCerts?\b|\btrustAll\w*|\bInsecureTrustManagerFactory\b"),
     ("checkServerTrusted/checkClientTrusted with an empty body", JAVA, "added", _java_empty_trust),
@@ -539,10 +529,9 @@ RULES = [
      r"\bSSLContext\s*\.\s*getInstance\s*\(\s*\"(?:SSL|SSLv2|SSLv3|TLSv1|TLSv1\.1)\""),
     ("TLS 1.0/1.1 or SSLv3 in setEnabledProtocols/setProtocols", JAVA, "added", _java_old_protocols),
     ("TLS 1.3 left out of setEnabledProtocols/setProtocols or SSLContext TLSv1.2", JAVA, "added", _java_no_tls13),
-    # 오프라인판 추가: 설정(Spring application.properties·yml, java.security, -D 옵션, JAVA_TOOL_OPTIONS, setProperty).
     ("jdk.tls/certpath disabledAlgorithms set or changed (can re-enable weak algorithms)", ANY, "changed",
      _prop_values(JDK_DISABLED)),
-    # -Djdk.internal... 처럼 앞에 글자가 붙어도 잡는다(행동 시험에서 찾은 N1: 앞의 \b 때문에 JVM 옵션 꼴을 놓쳤다)
+    # Lookbehind, not a leading \b: \b misses the -Djdk.internal... JVM option form.
     ("JDK HTTP client hostname verification turned off", ANY, "added",
      r"(?<![\w.])(?:-D)?jdk\.internal\.httpclient\.disableHostnameVerification\b"),
     ("server.ssl.enabled=false (Spring Boot TLS turned off)", ANY, "added",
@@ -626,9 +615,7 @@ def weakening(changed):
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# 오프라인판 추가: review 등급(실패 아님, 사람이 줄마다 사유를 단다). 암호 검증을 건너뛰고 성공만 돌려주는 변경을
-# 잡으려는 규칙이다. 리팩터링으로도 생기므로 deny가 아니다.
+# Review tier, not deny: these catch changes that skip verification and just return success, but refactoring makes the same change, so a person gives a reason per line.
 VERIFY_CALLS = {
     JAVA: r"\binitVerify\s*\(|\.verify\s*\(|\bverifySignature\s*\(",
     GO: r"\b(?:Verify|VerifyASN1|VerifyPKCS1v15|VerifyPSS|VerifySignature)\s*\(|\.Verify\w*\s*\(",

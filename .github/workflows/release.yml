@@ -1,17 +1,7 @@
-# 릴리스: 태그 vX.Y.Z 를 밀면
-#   (0) CI 전체(ci.yml: ubuntu·macOS x Python 3.9~3.15, LibreSSL, 스캐너 셀프 시험, 패키지 설치, Windows 재검증, 린트, 버전 정책)를
-#       workflow_call 로 그대로 돈다. 릴리스만 좁은 시험으로 나가는 일이 없다
-#   (1) 태그와 버전(src/pqproof/__init__.py 한 곳)·CHANGELOG 항목을 맞추고, 태그 커밋이 main 에 있는지, 버전 정책을 앞 태그와 대조한다
-#       (판정이 바뀌면 PATCH 금지, tests/version_policy.py)
-#   (2) tls_probe 4종(darwin-arm64·amd64, linux-amd64·arm64)과 SHA256SUMS·BUILDINFO 를 만든다
-#   (3) 휠·sdist 를 깨끗한 체크아웃에서 해시로 고정한 빌드 도구(.github/requirements/build.txt, 격리 없이)로 만든다
-#   (4) 그 휠만 깐 환경으로 CycloneDX SBOM 을 만들고 파일 해시·tls_probe·바깥 실행 의존(bash, openssl, keytool)을 더해 검사한다
-#   (5) 모든 릴리스 자산에 GitHub 출처 증명(BUILDINFO 포함), 휠에 SBOM 증명을 붙이고 GitHub 릴리스로 올린다
-#   (6) PyPI 에 Trusted Publishing(OIDC)으로 낸다. 토큰·비밀번호를 저장하지 않는다. PyPI 쪽 출처 증명(PEP 740)은 이 액션이 붙인다
-# 처음 한 번(사용자 몫, 승인 뒤): PyPI 계정 > Publishing > pending publisher 추가
-#   PyPI project: pqproof · Owner: g1mn · Repository: pqproof · Workflow: release.yml · Environment: pypi
-# 그리고 저장소 Settings > Environments 에 pypi 환경을 만든다(보호 규칙으로 사람 승인을 걸 수 있다).
-# 액션은 모두 커밋 SHA 로 고정한다(주석은 태그). 파이썬 도구는 .github/requirements/*.txt 에 하위 의존까지 해시로 고정한다.
+# The full CI (ci.yml) runs first, so a release never ships on a narrower test set.
+# PyPI uses Trusted Publishing (OIDC): no token or password is stored, and the publish action adds the PEP 740 attestations.
+# One-time setup: add a PyPI pending publisher (project pqproof, owner g1mn, repository pqproof, workflow release.yml, environment pypi) and create the pypi environment under the repository Settings > Environments.
+# Pin every action to a commit SHA (tag in the comment); Python tools are hash-pinned with all dependencies in .github/requirements/*.txt.
 name: Release
 
 on:
@@ -42,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0  # 버전 정책이 앞 릴리스 태그와, 태그 확인이 main 과 비교한다
+          fetch-depth: 0  # version policy needs the previous tag; the tag check needs main
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
@@ -119,7 +109,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/build-env"
           "$RUNNER_TEMP/build-env/bin/pip" install --quiet --require-hashes -r .github/requirements/build.txt
-          "$RUNNER_TEMP/build-env/bin/python" -m build --no-isolation
+          "$RUNNER_TEMP/build-env/bin/python" -m build --no-isolation  # build with the hash-pinned tools above, not an unpinned isolated env
           python3 - <<'EOF'
           import pathlib, zipfile
           whl = next(pathlib.Path("dist").glob("pqproof-*.whl"))
@@ -199,9 +189,9 @@ jobs:
     needs: [probe, dist, sbom]
     runs-on: ubuntu-latest
     permissions:
-      contents: write      # 릴리스 만들기
-      id-token: write      # 출처 증명 서명(OIDC)
-      attestations: write  # 출처 증명 저장
+      contents: write
+      id-token: write  # sign provenance (OIDC)
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -258,7 +248,7 @@ jobs:
       name: pypi
       url: https://pypi.org/p/pqproof
     permissions:
-      id-token: write  # Trusted Publishing(OIDC). API 토큰을 쓰지 않는다
+      id-token: write  # Trusted Publishing (OIDC); no API token
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:

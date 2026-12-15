@@ -1,11 +1,8 @@
-# Weekly code mutants (tests/code_mutants.py): one small change per copy in the rule code and the --verify evidence check; any survivor
-# fails the job. Rule mutants skip the verdict golden file and the hash-pinned tests, which fail on any rule file change.
-# Actions are pinned by commit SHA.
 name: Code mutants
 
 on:
   schedule:
-    - cron: "17 3 * * 1"  # 월요일 03:17 UTC
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:

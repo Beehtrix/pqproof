@@ -61,7 +61,6 @@ class Mappings(unittest.TestCase):
                     self.check_item(it)
 
     def test_print_mapping_table(self):
-        # tools/print_mapping.py는 Markdown 머리글 아래에 항목마다 한 줄을 출력한다.
         p = MAPS[0]
         proc = subprocess.run(
             [sys.executable, "-I", str(PROOF / "tools" / "print_mapping.py"), str(p)],

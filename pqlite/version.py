@@ -1,16 +1,6 @@
-# version.py: 버전 세 가지를 한곳에서 읽는다(표준 라이브러리만).
-#   도구 버전(tool_version)   : src/pqproof/__init__.py 의 __version__ 한 곳(pyproject 는 동적으로 읽고, prove.sh --version 도 여기서 읽는다)
-#   규칙 묶음(ruleset)        : 판정을 정하는 규칙 파일(RULESET_FILES)의 해시 묶음. 버전 이름과 해시·파일 목록의 짝은 scan/ruleset.json 에 적는다.
-#                              묶음마다 파일 목록이 다를 수 있다(scan/ruleset.json). scan/kat 은 폴더라 그 안 *.json 의 해시 묶음을 쓴다(path_sha256)
-#                              --verify 는 증적에 적힌 묶음 이름의 파일 목록으로 해시를 다시 계산한다
-#   증적 형식(format_version) : receipt.json 의 꼴. 이 칸이 없는 옛 증적은 형식 1로 읽는다(pqlite/receipt.py 가 계속 읽는다)
-# 규칙 파일을 고치면 해시가 바뀐다. 그때는 scan/ruleset.json 에 새 버전 이름과 기록(sha256·since·verdict_impact·files)을 더하고
-# current 를 옮기며, CHANGELOG 의 '판정 영향' 칸에 적는다(tests/test_versioning.py 와 tests/version_policy.py 가 짝이 안 맞으면 실패한다).
-# ruleset.json 의 옛 꼴({이름: sha256})도 읽는다.
-#   python3 -I -B pqlite/version.py                 → "pqproof <판> (ruleset <묶음>, evidence format <형식>)"
-#   python3 -I -B pqlite/version.py --ruleset       → 지금 규칙 파일로 계산한 ruleset_sha256
-#   python3 -I -B pqlite/version.py --ruleset-json  → 지금 규칙 파일의 sha256·files·comment_free(ruleset.json 새 기록의 바탕, since·verdict_impact 는 사람이 적는다)
-#   python3 -I -B pqlite/version.py --alias         → 주석만 고쳤으면 지금 해시를 현재 묶음의 별칭으로 적는다(아니면 종료 1)
+# Editing a rule file (RULESET_FILES) changes the ruleset hash: follow CONTRIBUTING.md 'Changing a rule'.
+# python3 -I -B pqlite/version.py --ruleset-json  prints sha256, files and comment_free for a new scan/ruleset.json record
+# python3 -I -B pqlite/version.py --alias         comment-only change: records the current hash as an alias (else exit 1)
 """Tool version, ruleset version and hash, and evidence format version for PQ-Proof."""
 import hashlib
 import json
@@ -18,10 +8,10 @@ import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 저장소 루트, 또는 설치본의 pqproof/_tool
-FORMAT_VERSION = 5   # 이 도구가 쓰는 증적 형식(5: SYSTEMS 칸 systems·params.systems 와 TLS 함께 제시 tls.targets[].both. 4: 구현 검증 params.mode impl)
-FORMAT_READS = (1, 2, 3, 4, 5)  # 이 도구가 --verify 로 읽는 형식(1 = format_version 칸이 없는 0.1.0 이전 공개본 증적)
-# 규칙 파일 경로 → receipt.json tools[] 의 name. 옛 규칙 묶음에만 든 파일도 지우지 않는다(옛 증적의 묶음 해시를 다시 계산한다)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root, or pqproof/_tool when installed
+FORMAT_VERSION = 5
+FORMAT_READS = (1, 2, 3, 4, 5)
+# Keep files used only by old rulesets: --verify recomputes old receipts' ruleset hashes.
 TOOL_NAMES = {
     "scan/cbom-scan.sh": "cbom-scan.sh",
     "scan/residue.sh": "residue",
@@ -38,9 +28,6 @@ TOOL_NAMES = {
     "scan/kat-kpqc.json": "kat-kpqc",
     "scan/kat": "kat-excerpts",
 }
-# 지금 규칙 묶음에 드는 파일: (저장소 경로, receipt.json tools[] 의 name). 탐지 패턴, 시험 경로, 허용 규칙, TLS 약화 규칙,
-# 판정 상수와 검사 판정식(pqlite/rules.py), TLS 대상 판정(pqlite/tlsprobe.py), 건너뛰는 폴더 목록과 걷기(scan/skip-dirs,
-# pqlite/skipdirs.py), 구현 검증의 대조 규칙과 KpqC 참조판 KAT 목록·발췌(pqlite/impl.py, scan/kat-kpqc.json, scan/kat)가 이 안에 있다
 RULESET_FILES = tuple((p, TOOL_NAMES[p]) for p in (
     "scan/cbom-scan.sh", "scan/residue.sh", "scan/test-paths.ere", "pqlite/scan.py", "pqlite/verify.py", "pqlite/allowlist.py",
     "pqlite/rules.py", "pqlite/tlsprobe.py", "pqlite/skipdirs.py", "scan/skip-dirs", "scan/profiles.json", "pqlite/impl.py",
@@ -77,10 +64,8 @@ def path_sha256(path):
     return h.hexdigest()
 
 
-# 주석을 뺀 해시(규칙 묶음 5부터). 주석만 고친 판은 그 묶음 기록의 aliases 에 새 해시를 더해 이름을 그대로 둔다(--alias).
-# 파이썬은 주석 토큰을 모두, 셸은 맨 위 수준(따옴표·heredoc 밖)의 주석 줄과 빈 줄만 뺀다. 셸 줄 끝 주석은 해시에 남는다.
-# test-paths.ere·skip-dirs 는 읽는 쪽이 건너뛰는 '#' 줄과 빈 줄을 뺀다. JSON 과 scan/kat 은 바이트 그대로다.
-# 셸에서 뺀 줄이 정말 맨 위 수준 주석인지는 tests/test_versioning.py 가 bash -n 으로 확인한다.
+# Comment-free hash: a comment-only edit keeps the ruleset name and adds the new hash to its aliases (--alias).
+# Python drops every comment token. Shell drops only top-level comment lines and blank lines (outside quotes and heredocs), so trailing shell comments stay in the hash. test-paths.ere and skip-dirs drop the '#' and blank lines their readers skip. JSON and scan/kat are hashed byte for byte.
 _HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
 
 
@@ -92,7 +77,7 @@ def _python_without_comments(text):
         if tok.type == tokenize.COMMENT:
             cut[tok.start[0]] = tok.start[1]
         elif tok.end[0] > tok.start[0] and tok.type not in (tokenize.NEWLINE, tokenize.NL):
-            inside.update(range(tok.start[0] + 1, tok.end[0] + 1))  # 여러 줄 문자열의 둘째 줄부터(빈 줄도 문자열의 일부)
+            inside.update(range(tok.start[0] + 1, tok.end[0] + 1))  # lines 2+ of a multi-line string, blank ones included, are string content
     out = []
     for row, raw in enumerate(text.split("\n"), 1):
         line = raw[:cut[row]].rstrip() if row in cut else raw
@@ -118,7 +103,7 @@ def _shell_scan(line, quote, heredocs):
         elif c == "\\":
             j += 1
         elif c == "#" and (j == 0 or line[j - 1] in " \t;|&()"):
-            break  # 줄 끝 주석: 그 안의 따옴표는 세지 않는다
+            break  # a trailing comment: quotes inside it do not count
         elif c in "'\"":
             quote = c
         elif c == "$" and line[j + 1:j + 2] == "'":

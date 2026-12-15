@@ -1,5 +1,3 @@
-# ClusterFuzzLite: fuzz the parsers that read files from other people (tests/fuzz/, built by .clusterfuzzlite/).
-# Pull requests that touch them get a short run on the changed code; a weekly batch run fuzzes longer.
 name: ClusterFuzzLite
 on:
   pull_request:

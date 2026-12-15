@@ -1,7 +1,3 @@
-# deps.py: PQ-Proof 가 실행 중에 부르는 바깥 도구를 미리 점검해 알기 쉬운 오류로 바꾼다. 표준 라이브러리만 쓴다.
-# 꼭 있어야 하는 것: bash, grep·awk·sed·find 같은 기본 명령, openssl(3.5 이상 권장).
-# 있으면 쓰는 것: JDK keytool(키스토어 .jks·.p12 읽기), tls_probe(TLS_TARGETS 실측), go 1.27+(tls_probe 빌드),
-#   pq-verify(pqproof impl judge --pq-verify 의 NIST PQC 구현 감사. PQ_VERIFY 또는 PATH, 사용자가 따로 설치한다).
 """Check the external programs PQ-Proof calls at run time and turn a missing one into a clear message."""
 import os
 import platform
@@ -16,7 +12,6 @@ OPENSSL_CANDIDATES = ("/opt/homebrew/opt/openssl@3.5/bin/openssl", "/opt/homebre
                       "/usr/local/opt/openssl@3/bin/openssl", "/usr/local/bin/openssl")
 
 
-# OpenSSL 3.5 미만·LibreSSL 의 실제 영향(교차 리뷰 X68: 예전 문구는 ML-DSA 인증서를 못 읽는다고 했지만 cbom-scan.sh 는 OID 표로 읽는다)
 OLD_OPENSSL_EFFECT = ("the scan still runs and names ML-KEM and ML-DSA keys and certificates from their OIDs. Two things are lost: the "
                       "OpenSSL TLS cross-check (recorded as not possible) and some key details in the CBOM notes. Set OPENSSL to "
                       "3.5 or later only if you need those.")
@@ -66,7 +61,7 @@ def find_openssl(env):
     return best if best else (None, None, "")
 
 
-# pqlite/tlsprobe.py PROBE_VERSION 과 같아야 한다(tests/test_pqproof_pkg.py). 이 패키지는 pqlite 를 들여오지 않는다
+# A copy: this package does not import pqlite.
 PROBE_VERSION = "0.8.0"
 
 
@@ -86,7 +81,6 @@ def probe_binary(bin_dir):
 
 
 PQV_NAME = "pq-verify"
-# pq-verify 를 부를 때 뺄 환경 변수
 PQV_ENV_DROP_PREFIX = ("PQV_", "LD_", "DYLD_")
 PQV_ENV_DROP = ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT")
 
@@ -101,7 +95,6 @@ def find_pqverify(env, run_version=True):
         path = shutil.which(PQV_NAME, path=env.get("PATH"))
     if not path or not run_version:
         return path or None, ""
-    # prove.py 가 감사 때 넘기는 환경과 같은 규칙으로 뺀다(pqlite/impl.py pqverify_env): PQV_*·LD_*·DYLD_*·PYTHONPATH 등
     clean = {k: v for k, v in env.items() if not k.startswith(PQV_ENV_DROP_PREFIX) and k not in PQV_ENV_DROP}
     try:
         r = subprocess.run([path, "--version"], capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL,
@@ -141,7 +134,7 @@ def check(env=None, inputs=(), bin_dir=None, need_tls=None, need_pqverify=None):
     True 면 --pq-verify 를 준 실행이라 없을 때 경고한다(판정은 i-nist 미판정으로 남고 실행은 막지 않는다)."""
     env = os.environ if env is None else env
     rep = Report()
-    if os.name == "nt":  # Git Bash·Cygwin 의 bash 가 PATH 에 있어도 경로·OpenSSL 이 달라 엉뚱하게 실패한다
+    if os.name == "nt":  # Git Bash or Cygwin bash on PATH still fails: paths and OpenSSL differ
         rep.errors.append("Windows: judge inside WSL (Ubuntu) or a Linux container. pqproof --verify and pqproof sarif work "
                           "here with Python alone.")
         return rep
@@ -173,7 +166,7 @@ def check(env=None, inputs=(), bin_dir=None, need_tls=None, need_pqverify=None):
     probe = probe_binary(bin_dir) if bin_dir else None
     got = probe_version(probe) if probe else None
     if probe and got != PROBE_VERSION:
-        # 캐시·PROBE_BIN_DIR 의 바이너리는 도구를 올려도 남는다. 0.5.0 은 CA 없는 대상(시스템 신뢰 저장소)을 사용법 오류로 끝낸다
+        # Cached or PROBE_BIN_DIR binaries survive a tool upgrade, so an old probe may still be on disk.
         msg = (f"tls_probe at {probe} is version {got or 'unknown'}, but this PQ-Proof needs {PROBE_VERSION}. Rebuild it with "
                "`pqproof build-probe` (from a clone: bash build-probe.sh), or replace the binaries in PROBE_BIN_DIR with the "
                "release assets of this version.")

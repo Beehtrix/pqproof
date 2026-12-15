@@ -90,11 +90,11 @@ class Mapping(unittest.TestCase):
     def test_classical(self):
         r = alg_props(comp(self.doc, "RSA-3072"))
         self.assertEqual((r["primitive"], r["parameterSetIdentifier"], r["nistQuantumSecurityLevel"]), ("signature", "3072", 0))
-        self.assertEqual(alg_props(comp(self.doc, "RSA"))["primitive"], "unknown")  # 서명·암호화 is ambiguous
+        self.assertEqual(alg_props(comp(self.doc, "RSA"))["primitive"], "unknown")  # bare RSA may be a signature or encryption
         ec = comp(self.doc, "EC-secp256r1", "algorithm")
         self.assertEqual((alg_props(ec)["ellipticCurve"], len(ec["evidence"]["occurrences"])), ("secg/secp256r1", 2))
         self.assertEqual(sum(1 for p in ec["properties"] if p["name"] == "pqproof:alg_raw"), 2)
-        for name in ("KCDSA", "EC-KCDSA", "ECKCDSA", "SHA256withKCDSA", "HAS160withKCDSA"):  # 규칙 묶음 9: 용도 칸이 비어도 서명으로 분류
+        for name in ("KCDSA", "EC-KCDSA", "ECKCDSA", "SHA256withKCDSA", "HAS160withKCDSA"):
             self.assertEqual(cdx.classify(name, "")[1], {"primitive": "signature"}, name)
 
     def test_spec_1_7(self):
@@ -103,7 +103,7 @@ class Mapping(unittest.TestCase):
         aps = [c["cryptoProperties"]["algorithmProperties"] for c in self.doc["components"]
                if "algorithmProperties" in c.get("cryptoProperties", {})]
         self.assertFalse([a for a in aps if "curve" in a], "curve is deprecated in 1.7")
-        # 1.7.2 cryptography-defs.schema.json ellipticCurvesEnum 에 있는 이름(Schema 시험이 공식 스키마로 다시 본다)
+        # Names from CycloneDX 1.7.2 cryptography-defs.schema.json ellipticCurvesEnum.
         for bits in ("256", "384", "521"):
             self.assertEqual(cdx.classify(f"secp{bits}r1", "")[1].get("ellipticCurve"), f"secg/secp{bits}r1")
         self.assertEqual(cdx.classify("prime256v1", "")[1].get("ellipticCurve"), "secg/secp256r1")
@@ -121,7 +121,7 @@ class Mapping(unittest.TestCase):
         self.assertEqual(comp(self.doc, "cryptography 48")["type"], "library")
         self.assertNotIn("cryptoProperties", comp(self.doc, "cryptography 48"))
         self.assertEqual(comp(self.doc, "RSA-2048 / 서명 sha256WithRSAEncryption")["cryptoProperties"]["assetType"], "certificate")
-        key = comp(self.doc, "EC-secp256r1", "related-crypto-material")  # same name as the algorithm, separate asset
+        key = comp(self.doc, "EC-secp256r1", "related-crypto-material")
         self.assertEqual(key["cryptoProperties"]["relatedCryptoMaterialProperties"], {"type": "private-key"})
         self.assertEqual(comp(self.doc, "TLSv1.2")["cryptoProperties"]["assetType"], "protocol")
 
@@ -129,7 +129,7 @@ class Mapping(unittest.TestCase):
         occ = {o["location"]: o for c in self.doc["components"] for o in c["evidence"]["occurrences"]}
         self.assertEqual(occ["src/a.py"]["line"], 1)
         self.assertNotIn("line", occ["gen/test/ks.p12"])
-        self.assertNotIn("line", occ["host.example:443"])  # a TLS target is host:port, not file:line
+        self.assertNotIn("line", occ["host.example:443"])
 
     def test_one_occurrence_per_row(self):
         self.assertEqual(sum(len(c["evidence"]["occurrences"]) for c in self.doc["components"]), len(ALL_KINDS))
@@ -186,7 +186,7 @@ class Run(unittest.TestCase):
         self.assertIn("tables/cbom-orig.cdx.json", paths)
         self.assertIn("tables/cbom-fixed.cdx.json", paths)
         self.assertEqual([w for ok, w in rc.verify(out) if not ok], [])
-        self.assertEqual(r["ruleset_version"], ver.ruleset_history()[0])  # no rule file changed for the export
+        self.assertEqual(r["ruleset_version"], ver.ruleset_history()[0])
 
 
 def _schema_dir():

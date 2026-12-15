@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-# code_mutants.py: one small change per copy in the rule code or the --verify evidence check, then the tests that should catch it.
-# A survivor means no test guards that code. The weekly workflow .github/workflows/code-mutants.yml runs it.
-#   python3 -I tests/code_mutants.py                 모든 변이(동시에 -j 개)
-#   python3 -I tests/code_mutants.py --only m03,m06 --json out.json --keep
-# 변이 표(MUTANTS)는 (번호, 파일, 찾을 글, 바꿀 글, 설명). 찾을 글이 파일에 꼭 한 번 있어야 한다. 아니면 표가 낡은 것이라 종료 2.
-# Rule mutants skip the hash-pinned tests and the verdict golden file: any rule file change fails them, which would hide whether a
-# behaviour test caught it. A row with a sixth field names its own tests (the --verify rows).
-# 작업은 임시 폴더의 사본에서만 하고 저장소는 읽기만 한다. 표준 라이브러리만 쓴다.
-# 종료: 0 모두 잡힘 · 1 살아남은 변이 있음 · 2 표·사용법 오류
+# Rule mutants skip the hash-pinned tests and the verdict golden file: any rule file change fails them, which would hide whether a behaviour test caught it. A row with a sixth field names its own tests (the --verify rows).
 """Plant small code mutations in the rule code and the --verify evidence check, and count the ones the tests miss."""
 import argparse
 import concurrent.futures
@@ -21,7 +13,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COPY = ("prove.sh", "prove.py", "pqlite", "scan", "src", "tests", "tools", "examples", "CHANGELOG.md")
-TESTS = ("test_rules", "test_rule_sync", "test_testpaths")  # 모듈 이름(run_unit.py 에는 "이름.*" 로 넘긴다)
+TESTS = ("test_rules", "test_rule_sync", "test_testpaths")
 RECEIPT_TESTS = ("test_receipt", "test_evidence_strict", "test_golden")
 MUTANTS = [
     ("m01", "scan/residue.sh", "|[Bb][Rr][Aa][Ii][Nn][Pp][Oo][Oo][Ll]|", "|", "G-CURVE 에서 brainpool 대안 삭제"),
@@ -49,7 +41,6 @@ MUTANTS = [
     ("m20", "src/pqproof/deps.py", '"/usr/local/opt/openssl@3/bin/openssl", ', "", "doctor 의 OpenSSL 후보에서 한 곳 삭제"),
     ("m21", "pqlite/verify.py", r'r"\bX509(?:Extended)?TrustManager\b|', r'r"\bX509ExtendedTrustManager\b|', "trust-all 규칙이 X509TrustManager 를 놓치게"),
     ("m22", "scan/residue.sh", "if (ISTEST) { add(r, \"TEST\", FNR, s); continue }", "", "시험 경로 줄을 TEST 로 따로 세지 않게"),
-    # 규칙 묶음 2(교차 리뷰 X01·X02·X03·X04·X06·X07·X09)
     ("m23", "pqlite/rules.py", "ALLOWLINE.search(code_part(text))", "ALLOWLINE.search(text)", "이름 규칙이 주석의 legacy 도 세게(X01)"),
     ("m24", "scan/residue.sh", "&& CODE !~ ALLOWWR)", ")", "residue 이름 규칙이 모든 언어 쓰기 연산을 안 보게(X01)"),
     ("m25", "scan/skip-dirs", "main /src/main/\n", "", "운영 소스 표시를 지워 src/main 아래 산출물 이름 폴더도 건너뛰게(X02·X03)"),
@@ -60,7 +51,6 @@ MUTANTS = [
     ("m29", "pqlite/rules.py", "                again += 1\n", "                continue\n", "residue 가 허용한 쓰기 경로 줄을 다시 세지 않게(X01)"),
     ("m30", "pqlite/skipdirs.py", "        if not parent_rel or beside_build:\n            return \"output\"",
      "        if True:\n            return \"output\"", "산출물 이름 폴더를 어디서나 건너뛰게(X02·X03·X09)"),
-    # 규칙 묶음 2, 나머지(교차 리뷰 X11·X18·X19·X22·X23·X24·X26·X27·X30)
     ("m31", "pqlite/rules.py", '    if c and c[1] != "44":\n        return COMPOSITE_REASON', "", "복합 서명을 다른 허용 규칙으로 넘기게(X26)"),
     ("m32", "scan/residue.sh", "    if (index(substr(t, 4), d) == 0) INDOC = d\n", "", "여러 줄 독스트링을 첫 줄만 주석으로(X22)"),
     ("m33", "scan/test-paths.ere", "|/tests?[.]py$", "", "시험 경로에서 Django tests.py 삭제(X24)"),
@@ -75,7 +65,6 @@ MUTANTS = [
      "열지 못한 키 자료를 다시 '확인'으로(X27)"),
     ("m40", "scan/residue.sh", "|(^|[^A-Za-z0-9])(ed25519|ed448|eddsa|curve25519|ED25519|ED448)@@", "@@",
      "G-EDDSA 가 소문자 ed25519 를 놓치게(X19)"),
-    # 0.2.0 공개 전 리뷰(main 아래 의존성 이름 폴더, 시험 경로 키 짝, 한 트리 점검 링크)
     ("m41", "pqlite/skipdirs.py", '                return "output" if beside_build else None', '                return "any"',
      "main 아래 venv 같은 이름 폴더를 늘 건너뛰게"),
     ("m42", "pqlite/skipdirs.py", '            return "any" if not parent_rel or beside_build else "output"', '            return "any"',
@@ -84,7 +73,6 @@ MUTANTS = [
      "인증서 짝 비고를 시험 표시 앞에 붙이게"),
     ("m44", "pqlite/rules.py", 'elif in_st in ("pass", "review", "na"):', 'elif in_st in ("pass", "review"):',
      "한 트리 점검에서 트리 밖 코드 링크를 미판정으로 안 올리게"),
-    # --verify evidence check: each row names the tests that catch it
     ('m45', 'pqlite/receipt.py', '    if "undecided" in statuses:\n        return "undecided"\n',
      '', '판정 합성이 undecided 를 pass 로', RECEIPT_TESTS),
     ('m46', 'pqlite/receipt.py', 'ok = digest == item["sha256"] and len(data) == item["bytes"]',
@@ -223,7 +211,7 @@ def main(argv=None):
     if a.keep:
         print(f"kept: {work}")
     else:
-        shutil.rmtree(work, ignore_errors=True)  # 이 실행이 mkdtemp 로 만든 자기 폴더만 지운다
+        shutil.rmtree(work, ignore_errors=True)
     return 2 if count["STALE"] else (1 if count["SURVIVED"] or count["TIMEOUT"] else 0)
 
 

@@ -17,7 +17,7 @@ _spec = importlib.util.spec_from_file_location("run_mutations", PROOF / "tests" 
 M = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(M)
 GOLD = json.loads((PROOF / "tests" / "golden" / "verdicts.json").read_text(encoding="utf-8"))["runs"]
-RS = next(iter({v["ruleset_version"] for v in GOLD.values()}))  # golden 이 쓰인 규칙 묶음 이름
+RS = next(iter({v["ruleset_version"] for v in GOLD.values()}))
 MOD = f"{RS}+modified"
 
 
@@ -38,7 +38,6 @@ class GoldenCompare(unittest.TestCase):
         self.assertIn(f"ruleset {RS} in the golden file, {MOD} now", lines[0])
         self.assertEqual(lines[1], f"golden: 0 of {len(GOLD)} cases moved")
         self.assertEqual(len(lines), 2)
-        # 실행기가 사례마다 붙이는 FAIL 줄도 같은 규칙(묶음 이름은 빼고 비교)
         for cid in GOLD:
             self.assertEqual(M.golden_diff(M.split_ruleset(GOLD[cid])[1], M.split_ruleset(now[cid])[1]), [])
 
@@ -76,7 +75,7 @@ class WriteGolden(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="pqproof-wgold-")
 
     def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)  # setUp 이 만든 자기 폴더만
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_summary_comes_before_the_write(self):
         path = os.path.join(self.tmp, "verdicts.json")
@@ -102,7 +101,6 @@ class WriteGolden(unittest.TestCase):
         self.assertEqual((data["format"], data["runs"]), ("pqproof golden verdicts 1", GOLD))
 
     def test_written_file_keeps_its_form(self):
-        # 다시 쓴 파일이 지금 저장소의 고정 기록과 글자 하나까지 같아야 한다(about·정렬·들여쓰기)
         path = os.path.join(self.tmp, "same.json")
         with contextlib.redirect_stdout(io.StringIO()):
             M.write_golden(path, GOLD)

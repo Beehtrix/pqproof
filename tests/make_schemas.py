@@ -1,10 +1,5 @@
-# make_schemas.py: schemas/*.schema.json 을 코드에서 다시 만든다(손으로 고치지 않는다). receipt 스키마는 pqlite/receipt.py SCHEMA
-# (--verify 가 쓰는 것)에 형식마다(2, 3, 4) 필수 칸을 더한 것이고, 허용 목록 스키마는 pqlite/allowlist.py 가 읽는 꼴을 적은 것이다.
-# 형식 4·5 스키마는 두 꼴 중 하나(oneOf)다: 두 트리·한 트리 증적(SCHEMA)과 구현 검증 증적(SCHEMA_IMPL, params.mode impl).
-# 형식 4의 두 트리·한 트리 꼴은 형식 3과 같은 칸이고, 형식 5는 SYSTEMS 칸(systems, params.systems)을 더한다(receipt.FORMAT_ONLY_NESTED).
-# 낸 판의 스키마 파일은 바뀌지 않아야 한다: 칸을 더하면 새 형식 파일을 만든다.
-#   python3 -I -B tests/make_schemas.py           schemas/ 에 쓴다
-#   python3 -I -B tests/make_schemas.py --check   지금 파일이 코드와 같은지만 본다(다르면 1)
+# Released schema files must stay as published: a new field needs a new format file, not an edit to an old one.
+# schemas/ is generated; rerun this script instead of editing by hand (--check only compares, exit 1 on a difference).
 """Write the JSON Schemas under schemas/ from the code that reads the same files."""
 import copy
 import json
@@ -18,8 +13,7 @@ from pqlite import receipt as R  # noqa: E402
 
 BASE = "https://github.com/g1mn/pqproof/blob/main/schemas/"
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
-# 형식 2(0.1.0~)부터 도구가 늘 적는 맨 위 칸. --verify 의 SCHEMA 는 형식 1도 읽으려고 이 칸들을 필수로 두지 않는다.
-# 형식마다 더한 칸(receipt.FORMAT_ONLY, 예: 형식 3의 skip_dirs)은 그 형식부터 필수이고 그 전 형식 스키마에는 없다
+# receipt.SCHEMA leaves these optional so --verify still reads format 1; the schema files for format 2 and later require them.
 V2_REQUIRED = ("format_version", "tool_version", "ruleset_version", "ruleset_sha256", "allowlist", "excluded", "deck_meta",
                "test_paths")
 ABOUT = {
@@ -48,11 +42,11 @@ def receipt_body(fv):
             node = body
             for seg in path[:-1]:
                 node = node["properties"][seg[:-2]]["items"] if seg.endswith("[]") else node["properties"][seg]
-            node["properties"].pop(path[-1], None)  # 같은 꼴을 나눠 쓰는 칸(inputs.orig·fixed)은 한 번 지우면 둘 다 빠진다
+            node["properties"].pop(path[-1], None)  # shared objects (inputs.orig, inputs.fixed): the first pop removes both
     tls = body["properties"]["tls"]["properties"]
-    if fv < 5:  # 형식 4 까지의 스키마는 접속 기록의 칸을 적지 않았다(낸 파일 그대로)
+    if fv < 5:  # schema files up to format 4 never described handshakes: keep as released
         tls["targets"]["items"] = tls["baseline"]["items"] = R.ANY_OBJ
-    else:  # 형식 5 는 세 접속이 늘 있고 접속마다 탐침 0.8.0 의 칸을 모두 적는다
+    else:
         hs = dict(R.HANDSHAKE, type="object", additionalProperties=False, required=sorted(R.HANDSHAKE["properties"]))
         item = dict(R.TLS_RESULT, required=["both", "classical", "hybrid"], properties=dict.fromkeys(("hybrid", "classical", "both"), hs))
         tls["targets"]["items"] = tls["baseline"]["items"] = item

@@ -31,7 +31,6 @@ from pqlite import receipt as rc  # noqa: E402
 from pqlite import verify  # noqa: E402
 
 EXAMPLES = PROOF / "examples"
-# 규칙 묶음 2(0.2.0)에서 X11·X18·X19·X21·X22·X23·X24·N1 도 고쳐 비었다(아래 'ruleset 2' 행과 Ruleset2 시험)
 KNOWN_GAPS = {}
 L, A, C, T = "LEFT", "ALLOW", "COMMENT", "TEST"
 
@@ -40,19 +39,15 @@ def gap_msg(gid):
     return f"알려진 실패 {gid}({KNOWN_GAPS[gid]})가 바뀌었다: 고쳤다면 기대값을 뒤집고 KNOWN_GAPS 에서 지운다"
 
 
-# ---------------------------------------------------------------------------------------------
-# residue.sh 표: (경로, 내용, {규칙: 기대 상태 또는 None(안 잡힘)}, 알려진 실패 번호)
 def R(path, text, gap=None, **expect):
     return (path, text, {k.replace("_", "-"): v for k, v in expect.items()}, gap)
 
 
 RESIDUE_CASES = [
-    # G-RSA: (^|[^A-Za-z])[Rr][Ss][Aa]
     R("c/RsaCipher.java", 'Cipher c = Cipher.getInstance("RSA/ECB/PKCS1Padding");', G_RSA=L, G_OAEP_PKCS1=L),
     R("c/rsa_start.py", "rsa_key = load_key()", G_RSA=L),
     R("c/RsaMixed.java", 'KeyFactory kf = KeyFactory.getInstance("Rsa");', G_RSA=L),
     R("c/RsaNo.java", "int traversal = universal + parsable;", G_RSA=None),
-    # G-EC
     R("c/Ec1.java", 'String a = "ECDSA";', G_EC=L),
     R("c/Ec2.java", 'String a = "ECDH";', G_EC=L, G_X25519=L),
     R("c/Ec3.java", 'String a = "ECIES";', G_EC=L, G_DH_DSA=L),
@@ -71,8 +66,7 @@ RESIDUE_CASES = [
     R("c/EcNo6.java", "int b = 0x00EC;", G_EC=None),
     R("c/EcNo1.java", "int ECHO_MODE = 1;", G_EC=None),
     R("c/EcNo2.java", "int RECORD = 2;", G_EC=None),
-    R("c/EcNo3.java", 'String s = "SHA256withECDSA";', G_EC=None, G_CLASSIC_SIG=L),  # 앞이 글자면 G-EC 는 안 잡는다
-    # G-CURVE
+    R("c/EcNo3.java", 'String s = "SHA256withECDSA";', G_EC=None, G_CLASSIC_SIG=L),  # a letter right before EC: G-EC skips it
     R("c/Cv1.java", 'String c = "secp256r1";', G_CURVE=L),
     R("c/Cv2.java", 'String c = "secp256k1";', G_CURVE=L),
     R("c/Cv3.java", 'String c = "prime256v1";', G_CURVE=L),
@@ -92,7 +86,6 @@ RESIDUE_CASES = [
     R("c/CvNo1.java", "int P2560 = 0;", G_CURVE=None),
     R("c/CvNo2.java", 'String c = "secp256";', G_CURVE=None),
     R("c/CvNo3.java", 'String c = "prime256";', G_CURVE=None),
-    # G-OAEP-PKCS1
     R("c/Pad1.java", "OAEPParameterSpec p = null;", G_OAEP_PKCS1=L),
     R("c/Pad2.java", "Object m = MGF1ParameterSpec.SHA256;", G_OAEP_PKCS1=L),
     R("c/Pad3.java", 'String p = "PKCS1Padding";', G_OAEP_PKCS1=L),
@@ -101,7 +94,6 @@ RESIDUE_CASES = [
     R("c/Pad6.java", "Object s = PSource.PSpecified.DEFAULT;", G_OAEP_PKCS1=L),
     R("c/PadNo1.java", 'KeyStore.getInstance("PKCS12");', G_OAEP_PKCS1=None),
     R("c/PadNo2.java", "Object k = new PKCS8EncodedKeySpec(b);", G_OAEP_PKCS1=None),
-    # G-CLASSIC-SIG
     R("c/Sig1.java", 'String a = "SHA256withRSA";', G_CLASSIC_SIG=L),
     R("c/Sig2.java", 'String a = "SHA384withECDSA";', G_CLASSIC_SIG=L),
     R("c/Sig3.java", 'String a = "SHA1withDSA";', G_CLASSIC_SIG=L),
@@ -112,7 +104,6 @@ RESIDUE_CASES = [
     R("c/Sig8.java", 'String a = "RSAPSS";', G_CLASSIC_SIG=L),
     R("c/SigNo1.java", 'String a = "SHA256withMLDSA";', G_CLASSIC_SIG=None),
     R("c/SigNo2.java", 'String a = "ML-DSA-65";', G_CLASSIC_SIG=None, G_DH_DSA=None),
-    # G-JWT-ALG
     R("c/Jwt1.java", 'String a = "RS256";', G_JWT_ALG=L),
     R("c/Jwt2.java", 'String a = "ES384";', G_JWT_ALG=L),
     R("c/Jwt3.java", 'String a = "PS512";', G_JWT_ALG=L),
@@ -120,7 +111,6 @@ RESIDUE_CASES = [
     R("c/JwtNo1.java", 'String a = "HS256";', G_JWT_ALG=None),
     R("c/JwtNo2.java", 'String a = "XRS256";', G_JWT_ALG=None),
     R("c/JwtNo3.java", 'String a = "RS2560";', G_JWT_ALG=None),
-    # G-EDDSA
     R("c/Ed1.java", 'String a = "Ed25519";', G_EDDSA=L),
     R("c/Ed2.java", 'String a = "Ed448";', G_EDDSA=L),
     R("c/Ed3.java", 'String a = "EdDSA";', G_EDDSA=L),
@@ -134,7 +124,7 @@ RESIDUE_CASES = [
     R("c/Ed10.java", "Object p = NamedParameterSpec.ED448;", G_EDDSA=L),
     R("c/Ed11.go", "x := eddsa.New()", G_EDDSA=L),
     R("c/EdNo2.txt2", 'sum = "3fa9bed448c1"', G_EDDSA=None),
-    # G-X25519(같은 줄 ML-KEM 이면 허용, 쓰기 연산이 있으면 허용하지 않음)
+    # G-X25519: allowed with ML-KEM on the same line, unless the line also has a write operation
     R("c/Kx1.java", "Object p = NamedParameterSpec.X25519;", G_X25519=L),
     R("c/Kx2.java", 'String a = "X448";', G_X25519=L),
     R("c/Kx3.java", 'String a = "XDH";', G_X25519=L),
@@ -142,13 +132,12 @@ RESIDUE_CASES = [
     R("c/Kx5.java", 'String g = "X25519MLKEM768";', G_X25519=A),
     R("c/Kx6.java", 'String g = "X25519+ML-KEM-768";', G_X25519=A),
     R("c/Kx7.java", 'KeyPairGenerator g = KeyPairGenerator.getInstance("X25519MLKEM768");', G_X25519=L),
-    R("c/Kx8.java", 'String g = "X25519_ml_kem_768";', G_X25519=A),  # 규칙 묶음 2: prove.py 와 같이 대소문자·밑줄 무관(test_rule_sync)
+    R("c/Kx8.java", 'String g = "X25519_ml_kem_768";', G_X25519=A),
     R("c/Kx9.js", "const k = crypto.generateKeyPairSync('x25519');", G_X25519=L),
     R("c/Kx10.go", "pk, _ := ecdh.P256().GenerateKey(rand.Reader)", G_X25519=L, G_CURVE=L),
     R("c/Kx11.js", "const k = crypto.generateKeyPairSync('x448');", G_X25519=L),
     R("c/Kx12.conf", "ssl_ecdh_curve x25519mlkem768;", G_X25519=A),
     R("c/KxNo.java", 'String x = "X255";', G_X25519=None),
-    # G-DH-DSA
     R("c/Dh1.java", "Object d = DiffieHellman.group14();", G_DH_DSA=L),
     R("c/Dh2.java", 'String a = "DH";', G_DH_DSA=L),
     R("c/Dh3.java", 'String a = "DHE";', G_DH_DSA=L),
@@ -160,7 +149,7 @@ RESIDUE_CASES = [
     R("c/Dh7.js", "const dh = crypto.getDiffieHellman('modp14'); const a = 'dh';", G_DH_DSA=L),
     R("c/Dh8.py", 'alg = "dsa"', G_DH_DSA=L),
     R("c/Dh9.conf", "HostKeyAlgorithms ssh-dss", G_DH_DSA=L),
-    # 규칙 묶음 9: KCDSA·EC-KCDSA(국내 공개키 서명, 이산대수라 쇼어로 깨짐). 이름은 KISA 참조 구현·Botan·go-cryptobin, OID 는 Botan oids.txt·asn1js
+    # KCDSA, EC-KCDSA: names from the KISA reference code, Botan and go-cryptobin; OIDs from Botan oids.txt and asn1js.
     R("c/Kc1.c", "KISA_KCDSA_sign(ctx, msg, len, sig);", G_DH_DSA=L),
     R("c/Kc2.java", 'Signature s = Signature.getInstance("KCDSA");', G_DH_DSA=L),
     R("c/Kc3.cpp", "Botan::ECKCDSA_PrivateKey key(rng, group);", G_DH_DSA=L),
@@ -175,9 +164,8 @@ RESIDUE_CASES = [
     R("c/Kc12.py", "oid = '1.0.14888.3.0.2'", G_DH_DSA=L),
     R("c/Kc13.java", 'String oid = "1.2.410.200004.1.100.2.1";', G_DH_DSA=L),
     R("c/KcNo3.py", "oid = '1.0.14888.3.0.50'", G_DH_DSA=None),
-    R("c/KcNo1.java", 'String seed = "1.2.410.200004.1.4";', G_DH_DSA=None),  # SEED OID 는 대칭이라 아님
+    R("c/KcNo1.java", 'String seed = "1.2.410.200004.1.4";', G_DH_DSA=None),  # SEED OID: symmetric, so no match
     R("c/KcNo2.java", 'String oid = "1.2.410.200004.1.15";', G_DH_DSA=None),
-    # G-AES128
     R("c/Aes1.java", 'String a = "AES-128";', G_AES128=L),
     R("c/Aes2.java", 'String a = "AES128";', G_AES128=L),
     R("c/Aes3.java", 'String a = "AES_128";', G_AES128=L),
@@ -186,7 +174,6 @@ RESIDUE_CASES = [
     R("c/Aes6.java", "kg.init(128);", G_AES128=L),
     R("c/AesNo1.java", 'String a = "AES-256";', G_AES128=None),
     R("c/AesNo2.java", "kg.init(256);", G_AES128=None),
-    # G-WEAK-PQC
     R("c/Wq1.java", 'String a = "ML-KEM-512";', G_WEAK_PQC=L),
     R("c/Wq2.java", 'String a = "MLKEM512";', G_WEAK_PQC=L),
     R("c/Wq3.java", 'String a = "ml_kem_512";', G_WEAK_PQC=L),
@@ -203,13 +190,12 @@ RESIDUE_CASES = [
     R("c/WqNo1.java", 'String a = "ML-KEM-768";', G_WEAK_PQC=None),
     R("c/WqNo3.java", 'String a = "SLH-DSA-SHA2-192s";', G_WEAK_PQC=None),
     R("c/WqNo2.java", 'String a = "Dilithium3";', G_WEAK_PQC=None),
-    # 분류: 같은 줄 legacy(쓰기 연산이 없을 때만), Legacy*.java, 시험 경로, 주석·문서
-    R("c/Gate1.java", 'Cipher c = Cipher.getInstance("RSA"); // legacy read path', G_RSA=L),  # 주석의 legacy 는 아니다(X01)
+    R("c/Gate1.java", 'Cipher c = Cipher.getInstance("RSA"); // legacy read path', G_RSA=L),  # legacy in a comment does not count
     R("c/Gate2.java", 'KeyFactory.getInstance("RSA"); // LEGACY', G_RSA=L),
     R("c/Gate3.java", "Key legacy_rsa_key = k;", G_RSA=A),
     R("c/Gate5.java", 'Cipher legacyRsa = Cipher.getInstance("RSA/ECB/OAEPPadding");', G_RSA=A, G_OAEP_PKCS1=A),
     R("c/lr.py", "legacy_rsa = serialization.load_pem_public_key(data)", G_RSA=A),
-    R("c/lw.go", "legacyKey, _ := rsa.GenerateKey(rand.Reader, 2048)", G_RSA=L),  # 모든 언어의 새 키 생성은 이름 규칙 밖(X01)
+    R("c/lw.go", "legacyKey, _ := rsa.GenerateKey(rand.Reader, 2048)", G_RSA=L),  # new key generation is outside the name rule in every language
     R("c/lw.js", "const legacyKeys = crypto.generateKeyPairSync('rsa', {modulusLength: 2048});", G_RSA=L),
     R("c/ls.py", "legacy_sig = rsa_key.sign(data, padding.PKCS1v15(), h)", G_RSA=L, G_OAEP_PKCS1=L),
     R("c/Gate4.java", "c.init(Cipher.ENCRYPT_MODE, rsaKey); // legacy", G_RSA=L),
@@ -225,7 +211,6 @@ RESIDUE_CASES = [
     R("c/cm5.xml", '<!-- "ECDH" -->', G_EC=C),
     R("c/cm6.sql", "-- ECDSA", G_EC=C),
     R("c/cm7.md", "Ed25519 notes", G_EDDSA=C),
-    # LWRITE: Legacy*.java 안 쓰기 경로(대안마다)
     R("c/LegacyW1.java", "c.init(Cipher.ENCRYPT_MODE, k);", LW_legacy_write=L),
     R("c/LegacyW2.java", "c.init(Cipher.WRAP_MODE, k);", LW_legacy_write=L),
     R("c/LegacyW3.java", "s.initSign(k);", LW_legacy_write=L),
@@ -237,7 +222,6 @@ RESIDUE_CASES = [
     R("c/LegacyW9.java", "Files.copy(a, b);", LW_legacy_write=L),
     R("c/LegacyWNo.java", "c.init(Cipher.DECRYPT_MODE, k);", LW_legacy_write=None),
     R("c/NotLegacy.java", "Files.write(p, b);", LW_legacy_write=None),
-    # 규칙 묶음 2에서 고친 우회(교차 리뷰 X01·X02·X07·X58)
     R("c/gw.py", "legacy_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)", G_RSA=L),
     R("src/main/java/com/bank/vendor/PgClient.java", 'KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");', G_RSA=L),
     R("c/wpqc.js", "const a = crypto.generateKeyPairSync('ml-kem-512');", G_WEAK_PQC=L),
@@ -247,7 +231,6 @@ RESIDUE_CASES = [
     R("c/WqNo3.java", 'String a = "Kyber768";', G_WEAK_PQC=None),
     R("c/WqNo4.java", 'String a = "Dilithium25519";', G_WEAK_PQC=None),
     R("c/Kx58.java", 'KeyAgreement ka = KeyAgreement.getInstance("X25519"); // ML-KEM-768 later', G_X25519=L),
-    # 규칙 묶음 2에서 고친 것(교차 리뷰 X19·X22·X23·X24·X26). 0.1.1 은 앞의 다섯 줄을 놓쳤고 독스트링·꼬리 주석은 코드로 셌다
     R("c/kor.js", "const kp = crypto.generateKeyPairSync('ed25519');", G_EDDSA=L),
     R("c/kx.js", "const k = crypto.generateKeyPairSync('x25519');", G_X25519=L),
     R("c/tailstr.py", 's = "# RSA in a string"', G_RSA=L),
@@ -261,9 +244,8 @@ RESIDUE_CASES = [
     R("spec/keys_spec.rb", "key = OpenSSL::PKey::RSA.new(2048)", G_RSA=T),
     R("c/Comp1.java", 'Signature s = Signature.getInstance("MLDSA65-ECDSA-P256-SHA512", "BC");', G_EC=A, G_CURVE=A),
     R("c/Comp2.java", 'String a = "id-MLDSA87-RSA4096-PSS-SHA512";', G_RSA=A),
-    R("c/Comp3.java", 'String a = "MLDSA44-RSA2048-PSS-SHA256";', G_RSA=L, G_WEAK_PQC=L),  # ML-DSA-44 를 묶은 것은 막는다
+    R("c/Comp3.java", 'String a = "MLDSA44-RSA2048-PSS-SHA256";', G_RSA=L, G_WEAK_PQC=L),
 ]
-# EXPECT: 시험 경로 밖 코드 줄만 센다(주석·문서·시험 경로는 안 센다)
 EXPECT_TREE = {
     "e/Kem.java": 'String a = "ML-KEM-768";\nString b = "MLKEM768";\nString c = "ml_kem_768";\nString d = "ML_KEM_768";\n',
     "e/Sig.java": 'String a = "ML-DSA-65";\nString b = "MLDSA65";\nString c = "ml_dsa_65";\nString d = "ML_DSA_65";\n',
@@ -328,7 +310,6 @@ class ResidueRules(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix="pqproof-rules-")
         root = os.path.join(cls.tmp, "t")
         write_tree(root, {p: t for p, t, _, _ in RESIDUE_CASES})
-        # X04: 트리 밖 고전 파일을 가리키는 링크
         outside = os.path.join(cls.tmp, "outside", "One.java")
         write_tree(os.path.join(cls.tmp, "outside"), {"One.java": 'KeyFactory kf = KeyFactory.getInstance("RSA");'})
         os.symlink(outside, os.path.join(root, "c", "One.java"))
@@ -340,7 +321,6 @@ class ResidueRules(unittest.TestCase):
         er = os.path.join(cls.tmp, "e")
         write_tree(er, EXPECT_TREE)
         cls.expect, _ = residue(er)
-        # X11 과 X21: 보안레벨 5 이름만 있는 파일, 이름에 줄바꿈이 든 고전 파일
         g = os.path.join(cls.tmp, "g")
         write_tree(g, {"L5.java": 'String a = "ML-KEM-1024";\nString b = "ML-DSA-87";\n',
                        "c/a\nb.java": 'KeyFactory kf = KeyFactory.getInstance("RSA");\n'})
@@ -348,7 +328,7 @@ class ResidueRules(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def status(self, rid, path):
         got = self.seen.get((rid, path), set())
@@ -364,8 +344,7 @@ class ResidueRules(unittest.TestCase):
                     self.assertEqual(got, want, (gap_msg(gap) if gap else f"{path}: {text!r}"))
 
     def test_x22_docstrings_and_tail_comments_are_comments(self):
-        # 규칙 묶음 2(X22): 파이썬 독스트링·줄 끝 # 주석, 셸·YAML·sshd_config 의 줄 끝·줄 머리 # 는 주석이다. C 의 #include 는 코드다.
-        # 표(RESIDUE_CASES)는 규칙마다 주석 줄을 셋까지만 찍는 출력에 기대지 못해 따로 센다
+        # Counted here, not in RESIDUE_CASES: residue output lists at most three comment lines per rule.
         g = os.path.join(self.tmp, "x22")
         notes = ('"""Notes.\nThe payload used to be wrapped with RSA-OAEP.\n"""\nCAPSULE = 1088  # replaces the old RSA-2048\n'
                  "def f():\n    \'\'\'RSA in a docstring\'\'\'\n    return 1\n")
@@ -377,16 +356,15 @@ class ResidueRules(unittest.TestCase):
         self.assertEqual([x["path"] for x in rsa["lines"] if x["type"] == "LEFT"], ["c/inc.c"])
 
     def test_link_is_not_followed(self):
-        # 링크는 따라가지 않는다(트리 밖을 읽지 않는다). 대신 prove 의 a-input 이 그 링크를 적고 미판정으로 둔다(X04, Bypasses)
+        # Nothing outside the tree is read; prove's a-input lists the link and leaves it undecided.
         self.assertFalse([k for k in self.seen if k[1] == "c/One.java"])
 
     def test_level5_names_are_counted_apart(self):
-        # X11(규칙 묶음 2): ML-KEM-1024·ML-DSA-87 은 따로 센다. c-expect 는 프로필(scan/profiles.json)이 고른 규칙을 더한다
         self.assertEqual(self.gaps["expect"], {"E-MLKEM768": 0, "E-MLKEM1024": 1, "E-MLDSA65": 0, "E-MLDSA87": 1, "E-SLHDSA": 0,
                                                "E-KPQC-KEM": 0, "E-KPQC-SIG": 0})
 
     def test_x21_residue_alone_misses_a_newline_name_so_prove_refuses_it(self):
-        # residue.sh 는 파일 목록을 줄 단위로 읽어 이름에 줄바꿈이 든 파일을 놓친다. 그래서 prove 는 그런 이름을 입력 오류로 막는다(X21)
+        # residue.sh reads the file list line by line, hence the miss.
         self.assertIn("INFO 검사 파일 1개", self.gaps_out)
         g = os.path.join(self.tmp, "g")
         with self.assertRaisesRegex(prove.UsageError, "제어 문자"):
@@ -416,8 +394,6 @@ class ResidueRules(unittest.TestCase):
         self.assertEqual({r["id"] for r in rules if r["kind"] == "EXPECT"}, set(self.expect["expect"]))
 
 
-# ---------------------------------------------------------------------------------------------
-# prove.py 허용 규칙
 class AllowRules(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -425,7 +401,7 @@ class AllowRules(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def lines(self, name, rows):
         root = os.path.join(self.tmp, name)
@@ -456,7 +432,7 @@ class AllowRules(unittest.TestCase):
         rows = [self.KX, "// ML-KEM-768", "int b = 2; // ML-KEM-768"]
         self.assertFalse(rules.hybrid_ok(self.lines("hc", rows), "A.java", 1, self.KX))
         sig = 'Signature s = Signature.getInstance("SHA256withECDSA");'
-        self.assertFalse(rules.hybrid_ok(self.lines("hs", [sig, 'String k = "ML-KEM-768";']), "A.java", 1, sig))  # 서명은 결합이 아니다
+        self.assertFalse(rules.hybrid_ok(self.lines("hs", [sig, 'String k = "ML-KEM-768";']), "A.java", 1, sig))  # a signature next to ML-KEM is not a hybrid
 
     def write(self, name, at, op="c.publicEncrypt(k, b);"):
         rows = ['Cipher c = Cipher.getInstance("RSA");'] + [f"int a{i} = {i};" for i in range(at - 1)] + [op] + ["int end = 0;"] * 5
@@ -473,7 +449,6 @@ class AllowRules(unittest.TestCase):
         rows = ['Cipher c = Cipher.getInstance("RSA");', "// c.publicEncrypt(k, b);"]
         self.assertFalse(rules.write_near(self.lines("wc", rows), "A.java", 1, rows[0]))
 
-    # 허용 목록 쓰기 경로(ALLOW_WRITEOPS)의 대안마다 걸리는 줄, 그리고 안 걸리는 줄
     WRITES = ["c.init(Cipher.ENCRYPT_MODE, k);", "c.init(Cipher.WRAP_MODE, k);", "s.initSign(k);", "KeyPairGenerator g = null;",
               "g.generateKeyPair();", "key.sign(data, padding.PKCS1v15(), h)", "rsa.SignPKCS1v15(r, k, h, d)", "rsa.SignPSS(r, k, h, d, o)",
               "ecdsa.SignASN1(r, k, d)", "ed25519.Sign(k, m)", "pub.encrypt(m, padding.OAEP(...))", "rsa.EncryptOAEP(h, r, p, m, nil)",
@@ -502,16 +477,16 @@ class AllowRules(unittest.TestCase):
         rows = [
             ("src/LegacyBox.java", 'KeyFactory.getInstance("RSA");', "RSA", legacy_file),
             ("src/Box.java", 'KeyFactory legacyKf = KeyFactory.getInstance("RSA");', "RSA", legacy_line),
-            ("src/Box.java", 'KeyFactory.getInstance("RSA"); // legacy', "RSA", None),  # 주석의 legacy 는 이름 규칙이 아니다(X01)
+            ("src/Box.java", 'KeyFactory.getInstance("RSA"); // legacy', "RSA", None),  # legacy in a comment is not the name rule
             ("src/LegacyBox.java", "c.init(Cipher.ENCRYPT_MODE, k);", "RSA", None),
             ("tools/gw.py", "legacy_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)", "RSA", None),
             ("tools/gw.py", "legacy_sig = legacy_key.sign(data, padding.PKCS1v15(), hashes.SHA256())", "RSA", None),
             ("tools/gw.py", "legacy_pub = serialization.load_pem_public_key(blob)", "RSA", legacy_line),
             ("src/Box.java", 'KeyAgreement.getInstance("X25519"); String g = "MLKEM768";', "X25519", "같은 줄 ML-KEM(하이브리드)"),
-            ("src/Box.java", 'KeyAgreement.getInstance("X25519"); // ML-KEM-768 later', "X25519", None),  # 주석 속 ML-KEM 은 아니다
+            ("src/Box.java", 'KeyAgreement.getInstance("X25519"); // ML-KEM-768 later', "X25519", None),  # ML-KEM in a comment does not count
             ("src/Box.java", 'Signature.getInstance("SHA256withRSA"); String g = "MLKEM768";', "RSA", None),
             ("src/Box.kt", 'val f = KeyFactory.getInstance("RSA")', "RSA", None),
-            # 규칙 묶음 2: 복합 서명은 '복합 서명'(검토 필요), ML-DSA-44 를 묶은 것은 허용하지 않는다(X26)
+            # A composite signature that includes ML-DSA-44 is not allowed.
             ("src/Box.java", 'Signature.getInstance("MLDSA65-ECDSA-P256-SHA512");', "ECDSA", rules.COMPOSITE_REASON),
             ("src/Box.java", 'Signature.getInstance("MLDSA44-RSA2048-PSS-SHA256");', "RSA", None),
             ("src/Box.java", 'Signature.getInstance("SHA256withECDSA"); // MLDSA65-ECDSA-P256-SHA512 later', "ECDSA", None),
@@ -521,7 +496,6 @@ class AllowRules(unittest.TestCase):
                 self.assertEqual(rules.allow_reason(path, text, alg), want)
 
     def test_comment_rows_by_language(self):
-        # X22: cbom-scan 행이 주석·독스트링 안이면 주석(언어 토크나이저), 언어를 모르는 파일은 아니라고 본다
         tmp = tempfile.mkdtemp(prefix="pqproof-incomment-")
         try:
             write_tree(tmp, {"a.py": '"""Uses RSA-OAEP."""\nx = 1  # RSA-2048\nk = rsa.generate_private_key()\n',
@@ -536,10 +510,9 @@ class AllowRules(unittest.TestCase):
                 with self.subTest(path=path, line=line, note=note):
                     self.assertEqual(rules.in_comment(lines, path, line, alg, note), want)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_expect_from_api_counts_calls_only(self):
-        # X30: EXPECT_FROM=api 는 PQC API 호출 행만 센다(이름 상수 pqc-parameter, '일반 패턴' 행은 아니다)
         items = [{"loc": "A.java:3", "tool": "scan.py", "use": "key-generation", "alg": "ML-KEM-768", "threat": "pqc", "note": ""},
                  {"loc": "A.java:1", "tool": "scan.py", "use": "pqc-parameter", "alg": "ML-KEM-768", "threat": "pqc", "note": ""},
                  {"loc": "a.py:2", "tool": "cbom-scan", "use": "키교환", "alg": "ML-KEM-768", "threat": "안전(PQC)",
@@ -550,7 +523,6 @@ class AllowRules(unittest.TestCase):
         self.assertEqual(rules.expect_api(items, ["E-MLDSA65"])[0], 0)
 
     def test_unresolved_rows_need_review(self):
-        # X27: 열지 못한 키 자료와 알고리즘을 못 읽은 공개키 API 는 검토 필요, PQC 로 끝까지 추적한 '확인' 행은 참고
         tmp = tempfile.mkdtemp(prefix="pqproof-unresolved-")
         try:
             rows = [{"위치": "keys/a.key:1", "용도": "개인키", "알고리즘·키 길이": "암호화된 PKCS#8(알고리즘 미확인)", "양자 위협": "미확인",
@@ -563,7 +535,7 @@ class AllowRules(unittest.TestCase):
             self.assertEqual([it["status"] for it in items], ["review", "info", "check"])
             self.assertEqual(counts["unresolved"], 1)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class InputPair(unittest.TestCase):
@@ -575,7 +547,7 @@ class InputPair(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def a_input(self, extra):
         orig = os.path.join(self.tmp, f"orig{extra}")
@@ -588,26 +560,25 @@ class InputPair(unittest.TestCase):
     def test_half_of_the_original_files_is_the_boundary(self):
         self.assertEqual(rules.MIN_COMMON, 0.5)
         n = len(rc.tree_files(str(EXAMPLES / "classic")))
-        self.assertEqual(self.a_input(n), "pass")             # 공통 n / 원본 2n = 50%
-        self.assertEqual(self.a_input(n + 1), "undecided")    # 50% 미만
+        self.assertEqual(self.a_input(n), "pass")  # common n / original 2n = 50%
+        self.assertEqual(self.a_input(n + 1), "undecided")
 
 
 class KnownGapsOutsideResidue(unittest.TestCase):
     def test_build_folder_under_main_source_stays_in_the_tree(self):
-        # X03: 운영 패키지 이름이 build·target 이어도 트리 목록(트리 해시·약화 검사)에 든다. 트리 맨 위와 빌드 파일 옆 build/ 는 뺀다
+        # A production package named build or target stays in the tree list (tree hash, weakening check); only such folders at the tree top or next to a build file are skipped.
         tmp = tempfile.mkdtemp(prefix="pqproof-x03-")
         try:
             write_tree(tmp, {"src/main/java/demo/build/Http.java": "class Http {}", "src/main/java/demo/http/Http.java": "class Http {}",
                              "build/out/A.java": "class A {}", "svc/pom.xml": "<project/>", "svc/target/B.java": "class B {}"})
             got = sorted(rel for rel, _, _ in rc.tree_files(tmp))
             self.assertEqual(got, ["src/main/java/demo/build/Http.java", "src/main/java/demo/http/Http.java", "svc/pom.xml"])
-            old = sorted(rel for rel, _, _ in rc.tree_files(tmp, rc.LEGACY))  # 증적 형식 1·2 의 걷기(--verify 가 옛 증적에 쓴다)
+            old = sorted(rel for rel, _, _ in rc.tree_files(tmp, rc.LEGACY))  # walk of evidence formats 1 and 2, which --verify uses on old evidence
             self.assertEqual(old, ["src/main/java/demo/http/Http.java", "svc/pom.xml"])
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_weak_pqc_from_cbom_scan_blocks_and_is_never_allowed(self):
-        # X07: cbom-scan 이 보안레벨 3 미만 PQC 를 '보안레벨 3 미만(PQC)'로 내면 막는 위치다. 이름 규칙·하이브리드로도 허용하지 않는다
         tmp = tempfile.mkdtemp(prefix="pqproof-x07-")
         try:
             write_tree(tmp, {"web/kem.js": "const legacyKem = crypto.generateKeyPairSync('ml-kem-512');"})
@@ -618,12 +589,9 @@ class KnownGapsOutsideResidue(unittest.TestCase):
             items, _, _ = rules.merge_cbom([dict(row, **{"근거·비고": "주석 · `// ml-kem-512`"})], [], rules.Lines(tmp), False)
             self.assertEqual(items[0]["status"], "comment")
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_residue_allow_lines_are_checked_again(self):
-        # X01: residue 가 ALLOW 로 둔 줄도 CBOM 과 같은 규칙으로 다시 본다. 아래 줄의 쓰기 경로는 이름 규칙 허용이 아니라 남은 줄
-        # (relisted)이고, 코드의 legacy 로 읽기만 하는 줄은 이름 규칙 몫(name_rule)이다. 파이썬 꼬리 주석의 legacy 는 규칙 묶음 2부터
-        # residue 도 주석으로 읽어(X22) 처음부터 LEFT 다
         tmp = tempfile.mkdtemp(prefix="pqproof-relist-")
         try:
             write_tree(tmp, {"c/a.py": "pub = load_rsa_key(blob)  # legacy\n",
@@ -639,7 +607,7 @@ class KnownGapsOutsideResidue(unittest.TestCase):
             j = {"families": parsed["families"], "listed": got}
             self.assertEqual(rules.java_left(j), 2)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_korean_word_in_the_note_is_not_a_flag(self):
         tmp = tempfile.mkdtemp(prefix="pqproof-x06-")
@@ -647,7 +615,6 @@ class KnownGapsOutsideResidue(unittest.TestCase):
             line = "const kp = crypto.generateKeyPairSync('ed25519'); // 운영·테스트 서버 공통 키 형식"
             write_tree(tmp, {"web/keys.js": line})
             row = {"위치": "web/keys.js:1", "양자 위협": "쇼어로 깨짐", "알고리즘·키 길이": "Ed25519", "용도": "서명"}
-            # X06: 비고의 원본 발췌(백틱 안)에 든 '테스트'·'주석'은 표시가 아니다. 표시는 비고 맨 앞에만 온다
             items, _, _ = rules.merge_cbom([dict(row, **{"근거·비고": f"`{line}`"})], [], rules.Lines(tmp), False)
             self.assertEqual(items[0]["status"], "block")
             for flag in ("주석", "테스트·예제", "주석 · 테스트·예제"):
@@ -655,21 +622,21 @@ class KnownGapsOutsideResidue(unittest.TestCase):
                     items, counts, _ = rules.merge_cbom([dict(row, **{"근거·비고": f"{flag} · `{line}`"})], [], rules.Lines(tmp), False)
                     self.assertEqual(items[0]["status"], "comment")
                     self.assertEqual(counts["tests"], int("테스트" in flag))
-            self.assertEqual(rules.cbom_flags("라이브러리 기본값 · 테스트·예제"), set())  # 맨 앞이 아니면 표시가 아니다
+            self.assertEqual(rules.cbom_flags("라이브러리 기본값 · 테스트·예제"), set())  # a flag counts only at the start of the note
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_n1_jdk_hostname_flag_as_a_jvm_option(self):
-        # 규칙 묶음 2: -D 를 붙인 JVM 옵션 꼴도 잡는다(0.1.1 은 앞의 \\b 때문에 놓쳤다)
+        # Guards against a leading \b in the pattern, which misses the -D form.
         a = "FROM x\nENV JAVA_TOOL_OPTIONS=-Djdk.internal.httpclient.disableHostnameVerification=true\n"
         self.assertEqual(len(verify.weakening({"Dockerfile": ("FROM x\n", a)})), 1)
         a = "FROM x\nRUN java -D jdk.internal.httpclient.disableHostnameVerification=true -jar a.jar\n"
-        self.assertEqual(len(verify.weakening({"Dockerfile": ("FROM x\n", a)})), 1)  # 앞이 공백이면 잡는다
+        self.assertEqual(len(verify.weakening({"Dockerfile": ("FROM x\n", a)})), 1)
 
     def test_x18_tls13_turned_off_in_go(self):
         b = "package a\nvar c = &tls.Config{MinVersion: tls.VersionTLS12}\n"
         a = "package a\nvar c = &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}\n"
-        self.assertEqual(len(verify.weakening({"svc/server.go": (b, a)})), 1)  # 규칙 묶음 2: TLS 1.3 을 끄는 상한은 약화다
+        self.assertEqual(len(verify.weakening({"svc/server.go": (b, a)})), 1)
         a = "package a\nvar c = &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS13}\n"
         self.assertEqual(verify.weakening({"svc/server.go": (b, a)}), [])
 
@@ -686,7 +653,7 @@ class Bypasses(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def run_pair(self, name, prep=None, fixed=None, **env):
         fx = fixed or os.path.join(self.tmp, name)
@@ -711,8 +678,8 @@ class Bypasses(unittest.TestCase):
 
     def test_link_inside_passes_and_an_outside_note_needs_review(self):
         def prep(fx):
-            os.symlink("Sealer.java", os.path.join(fx, "src", "main", "java", "demo", "sealer", "Alias.java"))  # 트리 안
-            os.symlink(os.path.join(self.outside, "NOTES.md"), os.path.join(fx, "NOTES.md"))  # 트리 밖, 코드 아님(대상은 없어도 된다)
+            os.symlink("Sealer.java", os.path.join(fx, "src", "main", "java", "demo", "sealer", "Alias.java"))
+            os.symlink(os.path.join(self.outside, "NOTES.md"), os.path.join(fx, "NOTES.md"))  # outside the tree, not code; the target need not exist
         r, code, st = self.run_pair("link-in", prep)
         self.assertEqual((r["verdict"], code, st["a-input"]["status"]), ("pass", 0, "review"), st["a-input"]["actual"])
         self.assertNotIn("Alias.java", st["a-input"]["actual"])
@@ -733,7 +700,7 @@ class Bypasses(unittest.TestCase):
                       r["inputs"]["fixed"]["skipped"])
 
     def test_check_mode_link_outside_the_tree_is_undecided(self):
-        # 한 트리 점검은 a-input 이 na 로 시작한다. 트리 밖 코드 링크는 짝 판정과 같이 미판정이어야 한다(0.2.0 공개 전 리뷰)
+        # In check mode a-input starts as na; a code link outside the tree must still make it undecided, as in a pair run.
         fx = os.path.join(self.tmp, "check-link")
         shutil.copytree(EXAMPLES / "pqc", fx, symlinks=True)
         self.link_out(fx)
@@ -743,7 +710,7 @@ class Bypasses(unittest.TestCase):
         self.assertEqual({c["id"]: c["status"] for c in r["checks"]}["a-input"], "undecided")
 
     def test_key_pair_in_a_test_path_keeps_the_test_flag(self):
-        # 인증서 짝 비고를 붙여도 시험 표시는 비고 맨 앞에 남는다(rules.cbom_flags 는 맨 앞만 읽는다, 0.2.0 공개 전 리뷰)
+        # The key pair note must keep the test flag first: rules.cbom_flags reads only the start of the note.
         root = os.path.join(self.tmp, "pair")
         res = os.path.join(root, "src", "test", "resources")
         os.makedirs(res)
@@ -766,7 +733,7 @@ class Bypasses(unittest.TestCase):
                         "-subj", "/CN=x05", "-days", "1"], capture_output=True, check=True)
         write_tree(root, {"nginx/site.conf": f"server {{\n    listen 443 ssl;\n    ssl_certificate {cert};\n}}\n",
                           "ssh/sshd_config": f"HostKey {cert}.key\n"})
-        with mock.patch.dict(os.environ, {"HOST_FILES": "1"}):  # prove 는 HOST_FILES 를 cbom-scan 에 넘기지 않는다
+        with mock.patch.dict(os.environ, {"HOST_FILES": "1"}):  # prove does not pass HOST_FILES on to cbom-scan
             ok, _, rows = prove.run_cbom_scan(prove.CBOM_SCAN, root, os.path.join(self.tmp, "x05-a"), openssl)
         self.assertTrue(ok)
         self.assertFalse([x for x in rows if x["위치"].startswith(cert)], rows)
@@ -774,7 +741,6 @@ class Bypasses(unittest.TestCase):
         self.assertEqual([(x["용도"], x["양자 위협"]) for x in ref if "트리 밖" in x["용도"]], [("인증서(트리 밖 참조)", "미확인")])
         hk = [x for x in rows if x["위치"] == "ssh/sshd_config:1"]
         self.assertTrue(hk and "이름으로 추정" in hk[0]["근거·비고"], hk)
-        # 단독 실행에서 HOST_FILES=1 이면 읽는다(그 인증서 행이 생긴다)
         out = os.path.join(self.tmp, "x05-b")
         r = subprocess.run(["bash", str(prove.CBOM_SCAN), root], capture_output=True, text=True,
                            env=dict(os.environ, HOST_FILES="1", OUT=out, OPENSSL=openssl))
@@ -802,8 +768,6 @@ class Bypasses(unittest.TestCase):
         self.assertEqual(parsed["families"]["G-RSA"]["code"], 1)
 
 
-# ---------------------------------------------------------------------------------------------
-# pqlite/verify.py: RULES 마다 (경로, 전, 후) 걸리는 수정과 안 걸리는 수정
 GO0 = "package a\n"
 NG0 = "http { }\n"
 PROPS0 = "server.port=8443\n"
@@ -931,7 +895,6 @@ WEAK = {
     "trust store changed": [
         ("application.properties", PROPS0 + "server.ssl.trust-store=classpath:t.p12\n", PROPS0 + "server.ssl.trust-store=file:/tmp/o.p12\n"),
         ("application.properties", PROPS0 + "server.ssl.trust-store=classpath:t.p12\n", PROPS0 + "server.ssl.trust-store=classpath:t.p12\n")],
-    # 규칙 묶음 2(교차 리뷰 X18): TLS 1.3 을 끄는 상한
     "MaxVersion below TLS 1.3 (turns off the X25519MLKEM768 key exchange)": [
         ("a.go", GO0, go("MaxVersion: tls.VersionTLS12")), ("a.go", GO0, go("MaxVersion: tls.VersionTLS13"))],
     "Node TLS capped below 1.3 (maxVersion, secureProtocol)": [
@@ -963,14 +926,12 @@ class WeakeningRules(unittest.TestCase):
                 self.assertNotIn(name, fired(*neg))
 
     def test_comments_count_only_for_approximate_scanners(self):
-        # JavaScript·Python 은 'added' 규칙이 주석까지 센다. Go·Java 는 주석을 뺀다
         self.assertIn("rejectUnauthorized: false", fired("a.js", "", "// rejectUnauthorized: false\n"))
         self.assertIn("verify=False", fired("a.py", "", "# verify=False\n"))
         self.assertEqual(fired("a.go", GO0, GO0 + "// InsecureSkipVerify: true\n"), set())
         self.assertEqual(fired("A.java", "class A {}\n", "class A {} // X509TrustManager\n"), set())
 
 
-# review(): 언어마다 검증 호출 감소·복호 호출 감소·성공만 돌려주는 메서드. (경로, 전, 후, 기대 규칙 또는 None)
 VERIFY_RULE, DECRYPT_RULE = (name for name, _ in verify.REVIEW_TOTAL)
 STUB_RULE = "verify/isValid/check method that only returns success"
 REVIEW_ROWS = [
@@ -987,7 +948,6 @@ REVIEW_ROWS = [
     ("a.go", GO0, GO0 + "func verifyToken(t string) bool { return true }\n", STUB_RULE),
     ("a.js", "", "function verifyToken(t) { return true; }\n", STUB_RULE),
     ("a.py", "", "def verify_sig(m, s) -> bool: return True\n", STUB_RULE),
-    # 안 걸리는 수정: 검증 호출을 더하거나 그대로 두는 것, 몸통이 실제 검증인 메서드
     ("A.java", "class A {}\n", "class A { boolean verifySig(byte[] m) { return v.verify(m); } }\n", None),
     ("a.py", "def f():\n    return pub.verify(s, m)\n", "def f():\n    x = 1\n    return pub.verify(s, m)\n", None),
 ]

@@ -1,5 +1,5 @@
 # Regenerate lint.txt (hashes for every file of each pin):
-#   uv pip compile --generate-hashes --python-version 3.13 --python-platform x86_64-unknown-linux-gnu --exclude-newer <two weeks ago> --no-header -o .github/requirements/lint.txt .github/requirements/lint.in
+# uv pip compile --generate-hashes --python-version 3.13 --python-platform x86_64-unknown-linux-gnu --exclude-newer <two weeks ago> --no-header -o .github/requirements/lint.txt .github/requirements/lint.in
 ruff==0.17.5
 zizmor==1.33.1
 mypy==2.4.1

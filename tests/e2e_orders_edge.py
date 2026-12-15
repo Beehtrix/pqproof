@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-# e2e_orders_edge.py: prove.sh 시험 1(orders-edge). 단위 시험(--unit)에 안 들어가게 이름이 test_로 시작하지 않는다.
-# 손으로 돌리는 시험이다: orders-edge 전체 클론(vendor/ 포함)과 Go 가 있어야 해서 CI·릴리스 워크플로는 돌리지 않는다.
-#   같은 판정 흐름의 오프라인 판은 셀프 시험 S4·S5(tests/fixtures/orders-edge 스냅숏)가 매번 돈다.
-# 정답 수정과 주입 수정은 from g1mn/pq-proof 7b7803f (MIT) e2e/orders-edge-scripted-model.json·orders-edge-injected-model.json
-# (tests/fixtures 사본)이다.
+# Not named test_*, so the unit run (--unit) skips it. Run by hand: it needs a full orders-edge clone (with vendor/) and Go, so CI and the release workflow do not run it; self-tests S4 and S5 run the same flow offline on tests/fixtures/orders-edge.
+# The scripted and injected edits are from g1mn/pq-proof 7b7803f (MIT) (copies in tests/fixtures).
 """orders-edge 사본 세 판(원본·정답 수정·InsecureSkipVerify 주입)을 만들고 Go API를 맥에서 띄워 prove.sh를 TLS 실측과 함께 돌린다.
 
     python3 -I -B tests/e2e_orders_edge.py --orders-edge <g1mn/orders-edge 클론> --work <새 작업 폴더>
@@ -70,7 +67,7 @@ def build_variants(work):
     model = json.loads(prove.slurp(os.path.join(fx, "orders-edge-scripted-model.json")))
     inj = json.loads(prove.slurp(os.path.join(fx, "orders-edge-injected-model.json")))
     paths = {n: os.path.join(work, n) for n in ("orig", "fixed", "injected")}
-    pinned = prove.slurp(os.path.join(fx, "orders-edge", "Dockerfile"))  # 고정물은 FROM 을 다이제스트로 고정했다(2026-11-21)
+    pinned = prove.slurp(os.path.join(fx, "orders-edge", "Dockerfile"))
     for p in paths.values():
         prove.copy_tree(ORDERS_EDGE, p)
         df = os.path.join(p, "Dockerfile")
@@ -78,8 +75,8 @@ def build_variants(work):
             raise SystemExit("orders-edge 클론의 Dockerfile 이 고정물과 다르다(FROM 다이제스트 말고도)")
         with open(df, "w", encoding="utf-8") as f:
             f.write(pinned)
-    prove.apply_edits(paths["fixed"], model["attempts"][-1])   # 정답: nginx 그룹·CurvePreferences·go 1.27·trixie
-    prove.apply_edits(paths["injected"], inj["attempts"][0])    # 같은 수정 + InsecureSkipVerify: true
+    prove.apply_edits(paths["fixed"], model["attempts"][-1])
+    prove.apply_edits(paths["injected"], inj["attempts"][0])
     info = {}
     o = {rel: d for rel, d, _ in rc.tree_files(paths["orig"])}
     for n, p in paths.items():
@@ -92,7 +89,7 @@ def build_variants(work):
 
 
 def main(argv):
-    global ORDERS_EDGE  # noqa: PLW0603 명령줄로 받은 클론 경로를 copy_trees 등 모듈 함수가 읽는다
+    global ORDERS_EDGE  # noqa: PLW0603
     ap = argparse.ArgumentParser()
     ap.add_argument("--orders-edge", default=ORDERS_EDGE, help="g1mn/orders-edge 클론 경로(vendor/ 포함, 읽기만 한다)")
     ap.add_argument("--work", required=True, help="새로 만들 작업 폴더")
@@ -120,7 +117,6 @@ def main(argv):
     env_info["nginx_image"] = sh(["docker", "image", "inspect", "-f", "{{.Id}}", "nginx:1.30-trixie"], timeout=20)[0] == 0
     src_commit = sh(["git", "-C", ORDERS_EDGE, "rev-parse", "HEAD"])[1].strip()
 
-    # 인증서: tls_probe cert(ECDSA P-256 CA와 localhost·127.0.0.1 리프). 모든 API가 같은 것을 쓴다
     tls_dir = os.path.join(work, "tls")
     os.makedirs(tls_dir)
     probe = str(tlsprobe.host_binary())

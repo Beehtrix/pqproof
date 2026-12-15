@@ -19,9 +19,9 @@ from unittest import mock
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
 try:
-    import pqproof  # noqa: F401  설치본
+    import pqproof  # noqa: F401
 except ImportError:
-    sys.path.insert(0, str(PROOF / "src"))  # 저장소 체크아웃
+    sys.path.insert(0, str(PROOF / "src"))
 import prove  # noqa: E402
 from pqlite import rules  # noqa: E402
 import rulesrc  # noqa: E402
@@ -30,8 +30,6 @@ from pqlite import scan as scanmod  # noqa: E402
 from pqlite import skipdirs  # noqa: E402
 from pqproof import deps, sarif  # noqa: E402
 
-# 알려진 실패: 지금 동작 그대로 고정했다. 고친 판에서는 그 시험이 실패하니 기대값을 뒤집고 여기서 지운다(tests/run_unit.py 가 센다).
-# 규칙 묶음 2에서 X09(건너뛰는 폴더 목록 넷)를 고쳐 비었다
 KNOWN_GAPS = {}
 
 
@@ -39,19 +37,16 @@ def ids(kind):
     return [r["id"] for r in rulesrc.residue_rules() if r["kind"] == kind]
 
 
-# 실패 메시지: 같은 규칙이 여러 파일에 사본으로 있다(셸·파이썬·SARIF). 주석 대신 이 시험이 무엇을 함께 고칠지 알려 준다
 def sync(what, where):
     return f"{what} must match in {where}; change them in the same commit and follow CONTRIBUTING.md, Changing a rule"
 
 
 class ResidueAndProve(unittest.TestCase):
     def test_families_are_the_first_nine_gen_rules(self):
-        # residue.sh 머리 주석: 앞의 아홉 줄(G-RSA ~ G-DH-DSA)이 prove.sh 가 세는 '공개키 9계열'이다
         self.assertEqual(ids("GEN")[:9], rules.FAMILIES, sync("the nine public-key families", "the first nine GEN rules of scan/residue.sh and pqlite/rules.py FAMILIES"))
 
     def test_expect_rule_ids(self):
         self.assertEqual(ids("EXPECT"), list(rules.EXPECT_IDS), sync("EXPECT rule names", "scan/residue.sh and pqlite/rules.py EXPECT_IDS (and scan/profiles.json)"))
-        # 프로필(scan/profiles.json)이 고르는 규칙은 모두 residue.sh 에 있고, kem·sig 묶음(자산 칸)이 맞다
         group = {r["id"]: r for r in rulesrc.residue_rules() if r["kind"] == "EXPECT"}
         for name, prof in rules.PROFILES.items():
             for kind in ("kem", "sig"):
@@ -64,7 +59,6 @@ class ResidueAndProve(unittest.TestCase):
                          (["E-MLKEM1024"], ["E-MLDSA87"], "SecP384r1MLKEM1024"))
         self.assertEqual(rules.PROFILES["nist-cat3"]["kem"], ["E-MLKEM768", "E-MLKEM1024"])
         self.assertTrue(set(rules.PROFILES["kpqc"]["kem"]) >= {"E-MLKEM768", "E-KPQC-KEM"})
-        # EXPECT_FROM=api 의 파이썬 정규식이 residue.sh EXPECT 규칙과 같은 이름을 잡는다
         res = {r["id"]: r["re"] for r in rulesrc.residue_rules() if r["kind"] == "EXPECT"}
         samples = ["ML-KEM-768", "mlkem768", "ML_KEM_1024", "ml-dsa-65", "MLDSA87", "SMAUG-T3", "NTRU+576", "ntruplus", "HAETAE3",
                    "AIMer128f", "disclaimer", "ML-KEM-512", "MLDSA44", "SLH-DSA-SHA2-192s", "slh_dsa_shake_256f",
@@ -81,7 +75,6 @@ class ResidueAndProve(unittest.TestCase):
                                      sync(f"what {rid} matches", "scan/residue.sh and pqlite/rules.py EXPECT_RE"))
 
     def test_composite_names(self):
-        # 복합 서명 이름표: residue.sh RES_COMPOSITE(ML-DSA-65·87 만), pqlite/scan.py COMPOSITE_NAME, cbom-scan.sh COMPRE 가 같은 이름을 잡는다
         ere = rulesrc.residue_export("RES_COMPOSITE")
         text = (PROOF / "scan" / "cbom-scan.sh").read_text(encoding="utf-8")
         cbom = re.search(r"^COMPRE='([^']+)'$", text, re.M)[1]
@@ -93,15 +86,14 @@ class ResidueAndProve(unittest.TestCase):
                 where = "scan/residue.sh RES_COMPOSITE, scan/cbom-scan.sh COMPRE and pqlite/scan.py COMPOSITE_NAME"
                 self.assertEqual(bool(re.search(ere, row)), want, sync("composite signature names", where))
                 self.assertEqual(bool(re.search(cbom, row.lower())), want, sync("composite signature names", where))
-        self.assertTrue(scanmod.COMPOSITE_NAME.search("MLDSA44-RSA2048-PSS-SHA256"))  # 44 는 scan.py 가 잡아 보안레벨 3 미만으로 막는다
-        self.assertFalse(re.search(ere, "MLDSA44-RSA2048-PSS-SHA256"))  # residue 는 44 를 허용하지 않는다
+        self.assertTrue(scanmod.COMPOSITE_NAME.search("MLDSA44-RSA2048-PSS-SHA256"))  # scan.py still matches 44 so it can block it as below security level 3
+        self.assertFalse(re.search(ere, "MLDSA44-RSA2048-PSS-SHA256"))
 
     def test_weak_pqc_rule_is_the_one_prove_counts(self):
         self.assertIn("G-WEAK-PQC", ids("GEN"))
         self.assertIn('rules.get("G-WEAK-PQC"', (PROOF / "pqlite" / "rules.py").read_text(encoding="utf-8"))
 
     def test_name_rule_write_operations(self):
-        # residue.sh 이름 규칙의 쓰기 연산(ERE)과 pqlite/rules.py ALLOW_WRITEOPS 가 같은 줄을 잡는다(교차 리뷰 X01)
         ere = rulesrc.residue_export("RES_ALLOW_WRITEOPS")
         self.assertTrue(ere and ere.startswith(rulesrc.residue_export("RES_WRITEOPS") + "|"))
         as_py = re.compile(ere.replace("[[:space:]]", r"\s"))
@@ -135,8 +127,6 @@ class ResidueAndProve(unittest.TestCase):
         self.assertEqual(rules.LEGACY_FILE.pattern, "(?:^|/)" + awk[1:], sync("the Legacy*.java file rule", "scan/residue.sh and pqlite/rules.py LEGACY_FILE"))
 
     def test_same_line_ml_kem_forms_agree(self):
-        # 같은 줄 ML-KEM 인정 꼴: 규칙 묶음 2부터 residue.sh(G-X25519·G-CURVE)와 pqlite/rules.py 가 같다(대소문자·밑줄 무관).
-        # 0.1.1 의 residue.sh 는 대소문자를 가리고 밑줄을 안 받아 ml_kem_768 X25519 줄이 LEFT 였다
         allow = {r["id"]: r["allow"] for r in rulesrc.residue_rules()}
         self.assertEqual(allow["G-X25519"], allow["G-CURVE"])
         self.assertEqual((rules.HYBRID_LINE.pattern, bool(rules.HYBRID_LINE.flags & re.I)), ("ML[-_]?KEM", True))
@@ -146,17 +136,44 @@ class ResidueAndProve(unittest.TestCase):
                 self.assertEqual(bool(re.search(allow["G-X25519"], row)), bool(rules.HYBRID_LINE.search(row)))
 
 
+class CbomScanTexts(unittest.TestCase):
+    """pqlite/rules.py recognises cbom-scan.sh rows by the exact texts the shell writes into the CSV."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = (PROOF / "scan" / "cbom-scan.sh").read_text(encoding="utf-8")
+
+    def body(self, name):
+        start = self.text.index(f"\n{name}() {{")
+        return self.text[start:self.text.index("\n}\n", start)]
+
+    def test_composite_threat(self):
+        m = re.search(r'^COMPTH="([^"]*)"', self.text, re.M)
+        self.assertTrue(m and "TH=$COMPTH;" in self.body("verdict"),
+                        "scan/cbom-scan.sh verdict() no longer writes COMPTH as the composite threat: update this test to read the new text")
+        self.assertEqual(m[1], rules.CBOM_COMPOSITE, sync("the composite signature threat", "pqlite/rules.py CBOM_COMPOSITE and scan/cbom-scan.sh COMPTH"))
+
+    def test_note_marks(self):
+        body = self.body("flag_of")
+        marks = set(re.findall(r'\bFL="([^"$]+)"', body)) | set(re.findall(r'\bnote "\$FL" "([^"]+)"', body))
+        self.assertEqual(marks, set(rules.CBOM_FLAGS), sync("the note marks", "pqlite/rules.py CBOM_FLAGS and the marks scan/cbom-scan.sh flag_of writes"))
+
+    def test_weak_pqc_threat(self):
+        m = re.search(r'\[\[ \$a =~ \$WEAKPQ \]\]; then TH="([^"]*)"', self.body("verdict"))
+        self.assertIsNotNone(m, "scan/cbom-scan.sh verdict() no longer sets TH=\"...\" for $WEAKPQ: update this test to read the new text")
+        self.assertEqual(m[1], rules.CBOM_WEAK_PQC, sync("the below-level-3 PQC threat", "pqlite/rules.py CBOM_WEAK_PQC and scan/cbom-scan.sh verdict()"))
+
+
 class RulesInOnePlace(unittest.TestCase):
     """판정 규칙은 pqlite/rules.py 한 곳에 두고 그 파일이 규칙 묶음 해시에 든다(교차 리뷰 X10)."""
 
-    # prove.py 에 남아도 되는 정규식: 입력 꼴 검사(TLS 대상, zip 이름)뿐. 판정에 쓰는 정규식이 생기면 pqlite/rules.py 로 옮긴다
     PROVE_PATTERNS = {"TARGET", "ZIP_CONTROL"}
 
     def test_rules_file_is_in_the_ruleset(self):
         from pqlite import version as V
         paths = [p for p, _ in V.RULESET_FILES]
         self.assertIn("pqlite/rules.py", paths)
-        self.assertIn("pqlite/tlsprobe.py", paths)  # TLS 대상 판정(target_verdict)과 대조 서버 판정
+        self.assertIn("pqlite/tlsprobe.py", paths)
 
     def test_prove_has_no_rule_patterns(self):
         got = {k for k, v in vars(prove).items() if isinstance(v, re.Pattern) and getattr(rules, k, None) is not v}
@@ -171,7 +188,7 @@ class RulesInOnePlace(unittest.TestCase):
 
 class SarifRules(unittest.TestCase):
     def test_counted_gen_rules(self):
-        # c-classic 이 세는 GEN 규칙: 공개키 9계열과 보안레벨 3 미만 PQC. G-AES128 은 표에만 나온다
+        # G-AES128 is listed in the table but not counted by c-classic
         where = "src/pqproof/sarif.py COUNTED_GEN, pqlite/rules.py FAMILIES and the GEN rules of scan/residue.sh"
         self.assertEqual(sarif.COUNTED_GEN, set(rules.FAMILIES) | {"G-WEAK-PQC"}, sync("the rules SARIF counts", where))
         self.assertEqual(sarif.COUNTED_GEN, set(ids("GEN")) - {"G-AES128"}, sync("the rules SARIF counts", where))
@@ -202,7 +219,7 @@ class OpenSSLChoice(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_same_candidates(self):
         self.assertEqual(prove.OPENSSL_CANDIDATES, deps.OPENSSL_CANDIDATES,
@@ -220,11 +237,11 @@ class OpenSSLChoice(unittest.TestCase):
     def test_same_choice(self):
         f = self.fake
         cases = [
-            ((f["o30"], f["o35"]), None, None, f["o35"]),          # 3.5 이상을 먼저
-            ((f["libre"], f["o30"]), None, None, f["libre"]),      # 3.5 이상이 없으면 처음 찾은 것
-            ((f["o35"],), f["o30"], None, f["o30"]),               # OPENSSL 을 주면 3.5 미만이어도 그것
-            ((f["o30"],), None, self.path_dir, os.path.join(self.path_dir, "openssl")),  # PATH 의 3.5
-            ((), None, None, None),                                # 아무것도 없음
+            ((f["o30"], f["o35"]), None, None, f["o35"]),
+            ((f["libre"], f["o30"]), None, None, f["libre"]),
+            ((f["o35"],), f["o30"], None, f["o30"]),
+            ((f["o30"],), None, self.path_dir, os.path.join(self.path_dir, "openssl")),
+            ((), None, None, None),
         ]
         for cands, given, path, want in cases:
             with self.subTest(candidates=[os.path.basename(c) for c in cands], given=given and os.path.basename(given)):
@@ -234,9 +251,6 @@ class OpenSSLChoice(unittest.TestCase):
 class SkipDirs(unittest.TestCase):
     """건너뛰는 폴더(scan/skip-dirs): 트리 목록(pqlite/skipdirs.py)과 두 셸 스캐너가 같은 트리에서 같은 파일을 본다(교차 리뷰 X02·X03·X09)."""
 
-    # 폴더마다 고전 키 한 줄짜리 K.java. 빌드 파일: 트리 맨 위 go.mod, svc-a/pom.xml, web/package.json, src/main/webapp/package.json
-    # main 표시 아래 any 이름(venv·node_modules·.idea)은 빌드 파일 옆이 아니면 운영 소스로 읽는다. 그 이름이 있으면 셸 스캐너는 이름으로
-    # 잘라 내지 않고 skip_dirs 목록으로 거른다(맨 위 node_modules/z·web/node_modules/y 는 그래도 빠져야 한다)
     DIRS = ["", "src/main/java/com/bank/vendor", "src/main/java/demo/build", "src/main/java/demo/target", "vendor/x", "build/gen",
             "dist", "svc-a/target/gen", "svc-a/src/main/java/a", "svc-b/target", "web/dist", "web/node_modules/y", "lib/vendor",
             "node_modules/z", ".venv/lib", "pkg/.terraform", "src/main/java/demo/vendor/build", "tools/out", ".svn/pristine",
@@ -256,12 +270,12 @@ class SkipDirs(unittest.TestCase):
             p = os.path.join(cls.root, *d.split("/")) if d else cls.root
             os.makedirs(p, exist_ok=True)
             pathlib.Path(p, "K.java").write_text('KeyFactory kf = KeyFactory.getInstance("RSA");\n', encoding="utf-8")
-        for f in ("go.mod", "svc-a/pom.xml", "web/package.json", "src/main/webapp/package.json"):  # webapp/dist 는 운영 소스 아래라 본다
+        for f in ("go.mod", "svc-a/pom.xml", "web/package.json", "src/main/webapp/package.json"):
             pathlib.Path(cls.root, *f.split("/")).write_text("x\n", encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_tree_list(self):
         got = sorted(r for r, _, _ in rc.tree_files(self.root) if r.endswith("K.java"))
@@ -273,7 +287,6 @@ class SkipDirs(unittest.TestCase):
                                    ("web/node_modules", "any")])
 
     def test_misplaced_dependency_folders_are_counted(self):
-        # 제자리(트리 맨 위·빌드 파일 옆)가 아닌 any 폴더는 산출물 폴더처럼 세고, 코드가 있으면 a-input 검토 필요로 간다
         out = tempfile.mkdtemp(prefix="prep-", dir=self.tmp)
         info, _, _, extra = prove.prepare_input(self.root, out, "fixed")
         got = {x["path"]: x["code"] for x in extra["skipped_output"]}
@@ -301,7 +314,6 @@ class SkipDirs(unittest.TestCase):
         self.assertEqual(got, self.WANT, "the skipped-folder rule is written three times: pqlite/skipdirs.py and the skip_dirs functions of scan/residue.sh and scan/cbom-scan.sh; change all three together")
 
     def test_one_list_left(self):
-        # 옛 목록이 남아 있지 않다: 넷 모두 scan/skip-dirs 를 읽는다(형식 1·2 를 다시 재는 receipt.LEGACY_TREE_SKIP_DIRS 만 남는다)
         for name in ("residue.sh", "cbom-scan.sh"):
             text = (PROOF / "scan" / name).read_text(encoding="utf-8")
             self.assertIn("skip-dirs", text)
@@ -311,13 +323,11 @@ class SkipDirs(unittest.TestCase):
         self.assertFalse(hasattr(rc, "TREE_SKIP_DIRS"))
         self.assertEqual(rc.LEGACY_TREE_SKIP_DIRS, {".git", "node_modules", "target", "build", "__pycache__", ".gradle", ".idea",
                                                     "__MACOSX", ".venv", "venv"})
-        # 두 셸 스캐너의 가림(MASKFN)도 같은 글이다
-        mask = re.compile(r"(?s)# --- 가림\(mask\) 시작.*?# --- 가림 끝")
+        mask = re.compile(r"(?s)# --- mask start.*?# --- mask end")
         blocks = [mask.search((PROOF / "scan" / n).read_text(encoding="utf-8")) for n in ("residue.sh", "cbom-scan.sh")]
         self.assertTrue(all(blocks))
         self.assertEqual(blocks[0][0], blocks[1][0], "the MASKFN block of scan/residue.sh and scan/cbom-scan.sh differs: change both")
-        # 두 셸 스캐너의 skip_dirs 함수는 같은 글이다
-        part = re.compile(r"(?s)# --- 건너뛰는 폴더\(scan/skip-dirs\).*?# --- 건너뛰는 폴더 끝")
+        part = re.compile(r"(?s)# --- skip-dirs \(scan/skip-dirs\) start.*?# --- skip-dirs end")
         texts = [part.search((PROOF / "scan" / n).read_text(encoding="utf-8")) for n in ("residue.sh", "cbom-scan.sh")]
         self.assertTrue(all(texts))
         self.assertEqual(texts[0][0], texts[1][0])

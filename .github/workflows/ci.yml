@@ -1,20 +1,8 @@
-# CI: 단위·셀프·변이 시험을 ubuntu·macOS × Python 3.9~3.14 에서 돌린다. tls_probe 는 Go 로 빌드해서 TLS 시험까지 돈다.
-# 건너뛴 시험은 통과로 세지 않는다: 단위·셀프 시험은 STRICT=1 로 돌려 건너뛴 것이 하나라도 있으면 실패한다
-# (CI 는 tls_probe·openssl·jsonschema·SARIF 스키마, 그리고 i-nist 실측용 pq-verify 와 ML-KEM 라이브러리 둘을 모두 넣는다).
-# OpenSSL 3.5 미만: ubuntu-latest 의 OpenSSL 3.0 이 그 경우다(TLS 교차 확인은 '교차 확인 불가'로 적힌다). macOS 는 Homebrew
-# OpenSSL 3.5 이상으로 돌고, 따로 LibreSSL(맥 기본 /usr/bin/openssl)로 단위 시험을 한 번 더 돈다.
-# 판정 고정 기록: 변이 시험의 트리 항목(예제 대조군 포함)은 tests/golden/verdicts.json 과 판정·검사 칸·숫자가 같아야 한다.
-# 버전 정책: 판정이 바뀌는 변경은 PATCH 로 낼 수 없다. version-policy 작업이 tests/version_policy.py 로 ruleset.json·CHANGELOG 와
-# 마지막 릴리스 태그를 대조한다(버전이 그대로면 다음 릴리스가 MINOR 여야 하는지 알림만).
-# 린트: ruff·mypy(고르는 규칙과 그 까닭은 pyproject.toml), shellcheck(셸 파일 여섯, 규칙 파일과 시험용 라이브러리 빌드 스크립트 둘 포함),
-# zizmor(워크플로·액션 보안 점검). 파이썬 도구는 .github/requirements/lint.txt 에 해시로 고정한다. lint-go 작업은 probe/ 를
-# staticcheck·govulncheck 로 본다(go install 판 고정, 내려받은 모듈은 Go 체크섬 DB(sum.golang.org)로 맞춘다). Windows 칸은 bash 없이 증적 재검증만 돈다.
-# 커버리지: 최신 Python 의 ubuntu 칸 하나에서 단위 시험을 coverage.py 로 한 번 더 돌려 요약만 작업 요약에 적는다. 기준선·실패 조건은 없다.
-# 릴리스 워크플로(release.yml)가 이 파일을 workflow_call 로 그대로 부른다: 릴리스도 이 칸 전부를 통과해야 나간다.
-# 액션은 모두 커밋 SHA 로 고정한다(주석은 그 SHA 의 태그). Dependabot 이 갱신 PR 을 연다(.github/dependabot.yml).
+# release.yml calls this workflow through workflow_call, so a release must pass every job here.
 name: CI
 
-# 사이트(docs/)와 Pages 워크플로만 바뀐 push 는 CI 를 돌리지 않는다(코드가 같아 결과가 같고, 연달아 올리면 앞 실행이 취소돼 배지가 실패로 보인다)
+# Pushes that only touch docs/ or the Pages workflow skip CI: the code is the same, and back-to-back pushes
+# cancel the earlier run and show a failed badge.
 on:
   push:
     branches: [main]
@@ -34,14 +22,12 @@ concurrency:
 
 defaults:
   run:
-    shell: bash  # bash --noprofile --norc -eo pipefail
+    shell: bash  # explicit bash runs with -eo pipefail, so '| tee' steps still fail
 
 env:
-  PYTHONDONTWRITEBYTECODE: "1"  # 작업 폴더에 __pycache__ 가 생겨 휠에 섞이지 않게
-  # OASIS SARIF 2.1.0 errata01 OS 스키마. 내려받은 뒤 SHA-256 을 맞춰야 쓴다
+  PYTHONDONTWRITEBYTECODE: "1"  # no __pycache__ in the work folder, so none ends up in the wheel
   SARIF_SCHEMA_URL: https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json
   SARIF_SCHEMA_SHA256: c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e
-  # CycloneDX 1.7.2 스키마 셋(tests/test_cdx.py 의 CBOM 내보내기 검증). 내려받은 뒤 SHA-256 을 맞춰야 쓴다
   CDX_SCHEMA_BASE: https://raw.githubusercontent.com/CycloneDX/specification/1.7.2/schema
   CDX_BOM_SHA256: 73308edec3ab2d38bfffd993e96a042b594314143b6971a6e9ed98bbb6bd76ce
   CDX_DEFS_SHA256: 027b059a729a06d591bac79a584ef04f83fc32d91a826fdba6ad3c98a10e5b44
@@ -57,7 +43,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
-        # ubuntu-latest(26.04)에는 setup-python 의 3.9 빌드가 없어 3.9 만 24.04 에서 돈다
+        # setup-python has no 3.9 build for ubuntu-latest (26.04), so 3.9 runs on ubuntu-24.04
         exclude:
           - os: ubuntu-latest
             python: "3.9"
@@ -129,7 +115,7 @@ jobs:
           echo "CDX_SCHEMA_DIR=$RUNNER_TEMP/cdx-1.7" >> "$GITHUB_ENV"
 
       - name: pq-verify (hash-pinned, no extras) and two ML-KEM-768 libraries for the live i-nist test
-        # tests/test_pqverify.py Live 가 쓴다(PQ-Proof 런타임 의존이 아니다). 라이브러리는 mlkem-native 고정 커밋을 SHA-256 으로 맞춰 빌드한다
+        # Only tests/test_pqverify.py Live uses pq-verify; PQ-Proof does not need it at run time.
         run: |
           python3 -m venv "$RUNNER_TEMP/pqv"
           "$RUNNER_TEMP/pqv/bin/python" -m pip install --quiet --no-deps --only-binary=:all: --require-hashes -r .github/requirements/pq-verify.txt
@@ -142,7 +128,7 @@ jobs:
 
       - name: Coverage of the unit tests (measured only, no threshold)
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
-        continue-on-error: true  # 측정만 한다: 이 칸의 합격은 위 단위 시험이 정한다
+        continue-on-error: true
         env:
           COVERAGE_FILE: ${{ runner.temp }}/.coverage
         run: |
@@ -164,8 +150,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/selftest"
           STRICT=1 SELFTEST_DIR="$RUNNER_TEMP/selftest" bash prove.sh --selftest 2>&1 | tee selftest.log
-          # S6a 의 OpenSSL 교차 확인은 3.5 이상에서만 돈다. 안 돈 것이 통과로 섞이지 않게 증적에서 확인한다:
-          # macOS(Homebrew 3.5 이상)는 교차 확인이 돌아 일치해야 하고, 3.5 미만(ubuntu-latest 3.0)은 '교차 확인 불가'로 적혀야 한다
+          # S6a's OpenSSL cross-check needs OpenSSL 3.5+. Read the receipt so a cross-check that did not run is never
+          # counted as a pass.
           python3 - "$RUNNER_TEMP/selftest/s6a/receipt.json" "$RUNNER_OS" <<'EOF'
           import json, sys
           t = json.load(open(sys.argv[1], encoding="utf-8"))["tls"]["targets"][0]
@@ -176,7 +162,8 @@ jobs:
           else:
               assert agrees is True or (agrees is None and note.startswith("교차 확인 불가")), t
           EOF
-          # S6f: CA·#tofu 없는 대상은 system 신뢰로 재고, macOS 의 OpenSSL 교차 확인도 같은 시험 CA 를 기본 경로에서 못 찾아 검증 실패여야 한다
+          # S6f: with no CA and no #tofu the target uses system trust, and the test CA is not in the default store,
+          # so the macOS OpenSSL cross-check must fail verification.
           python3 - "$RUNNER_TEMP/selftest/s6f/receipt.json" "$RUNNER_OS" <<'EOF'
           import json, sys
           t = json.load(open(sys.argv[1], encoding="utf-8"))["tls"]["targets"][0]
@@ -237,10 +224,8 @@ jobs:
           cp -R . "$RUNNER_TEMP/scan-copy"
           if [ "$RUNNER_OS" = macOS ]; then OPENSSL="$(brew --prefix openssl@3)/bin/openssl"; export OPENSSL; fi
           (cd "$RUNNER_TEMP/scan-copy" && bash scan/cbom-scan.sh --selftest) 2>&1 | tee scanner.log
-          # cbom-scan.sh --selftest 는 도구가 없어 못 돈 단언을 SKIP 으로 세고 전체 단언 수와 함께 찍는다('PASS n · FAIL m · SKIP k of t').
-          # 건너뛴 단언은 통과로 세지 않는다. 허용하는 건너뜀은 OpenSSL 3.5 미만(ubuntu-latest 3.0)의 ML-KEM·ML-DSA 4개뿐이다
-          # (ML-DSA-65 인증서·ML-KEM-768 키 2, ML-KEM TLS 서버 2). macOS 는 Homebrew OpenSSL 3.5 이상이라 0개여야 한다.
-          # ssh-keygen·keytool·Ed25519 가 없어 빠진 단언(7개)은 러너에 있어야 하는 도구라 실패로 본다
+          # Only the 4 ML-KEM/ML-DSA assertions may skip, and only without ML-KEM (OpenSSL below 3.5): ML-DSA-65
+          # certificate and ML-KEM-768 key (2), ML-KEM TLS server (2).
           python3 - scanner.log "$RUNNER_OS" <<'EOF'
           import re, sys
           text = open(sys.argv[1], encoding="utf-8").read()
@@ -296,7 +281,8 @@ jobs:
         run: |
           shellcheck --version | head -2
           shellcheck prove.sh build-probe.sh tests/pqverify_targets.sh tests/kpqc_targets.sh
-          # 두 스캐너는 규칙 묶음 파일이라 고치면 판정 해시가 바뀐다. style·info 정리는 다음 규칙 묶음 변경과 함께 한다(CONTRIBUTING.md, Changing a rule)
+          # The two scanners are part of the rule bundle, so any edit changes the verdict hash. Fix style and info
+          # findings with the next rule change (CONTRIBUTING.md, Changing a rule).
           shellcheck -S warning scan/residue.sh scan/cbom-scan.sh
 
       - name: zizmor (workflows, the action and the example workflows)
@@ -370,7 +356,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0  # 마지막 릴리스 태그와 비교한다
+          fetch-depth: 0  # full history: the job compares with the latest release tag
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:

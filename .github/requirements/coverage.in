@@ -1,4 +1,4 @@
 # coverage.py for the CI coverage report only (ci.yml, one test cell). PQ-Proof does not depend on it at run time.
 # Regenerate coverage.txt (hashes for every file of each pin):
-#   uv pip compile --generate-hashes --python-version 3.15 --python-platform x86_64-unknown-linux-gnu --exclude-newer <two weeks ago> --no-header -o .github/requirements/coverage.txt .github/requirements/coverage.in
+# uv pip compile --generate-hashes --python-version 3.15 --python-platform x86_64-unknown-linux-gnu --exclude-newer <two weeks ago> --no-header -o .github/requirements/coverage.txt .github/requirements/coverage.in
 coverage==7.17.5

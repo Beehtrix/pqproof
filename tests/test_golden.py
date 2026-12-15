@@ -37,12 +37,12 @@ class LegacyEvidence(unittest.TestCase):
     def test_each_generation_is_covered(self):
         notes = {json.loads((GOLD / fx["name"] / "receipt.json").read_text(encoding="utf-8"))["note"]
                  for fx in MANIFEST["fixtures"]}
-        self.assertIn(R.NOTE_PUBLIC1, notes)  # 첫 공개본
-        self.assertIn(R.NOTE_V2, notes)       # 사람 확인 칸 이후(형식 2 와 그 전 둘째 공개본의 NOTE)
+        self.assertIn(R.NOTE_PUBLIC1, notes)
+        self.assertIn(R.NOTE_V2, notes)
         self.assertIn(2, {fx["format_version"] for fx in MANIFEST["fixtures"]}, "no format 2 fixture yet")
         modes = {(fx["format_version"], json.loads((GOLD / fx["name"] / "receipt.json").read_text(encoding="utf-8"))["params"].get("mode"))
                  for fx in MANIFEST["fixtures"]}
-        self.assertLessEqual({(3, "pair"), (3, "check"), (4, "impl")}, modes)  # 형식을 올리기 전 판과 지금 판의 새 꼴
+        self.assertLessEqual({(3, "pair"), (3, "check"), (4, "impl")}, modes)
 
     def test_old_page_keeps_its_words(self):
         fx = next(x for x in MANIFEST["fixtures"] if x["name"] == "f1-public-a")
@@ -64,7 +64,7 @@ class LegacyEvidence(unittest.TestCase):
                     bad = "\n".join(w for ok, w in R.verify(d) if not ok)
                     self.assertIn("tables/summary.csv", bad)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # 이 시험이 만든 자기 폴더만
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

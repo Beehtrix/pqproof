@@ -1,5 +1,3 @@
-# rulesrc.py: 시험이 규칙 파일 원문에서 값을 읽는 도우미(test_rules.py·test_rule_sync.py 가 쓴다). 읽기만 한다.
-# residue.sh 의 규칙 표(RES_RULES), export 한 정규식, Legacy*.java 이름 규칙, 건너뛰는 폴더를 원문 그대로 꺼낸다.
 """Read rule values from the source text of scan/residue.sh for the behaviour and sync tests."""
 import pathlib
 import re

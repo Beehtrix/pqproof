@@ -1,11 +1,5 @@
-# make_kat_manifest.py: KpqC 참조판 KAT 목록(scan/kat-kpqc.json)과 발췌(scan/kat/)를 고정 판 원본에서 다시 만든다(개발용, 표준 라이브러리만).
-#   python3 -I tools/make_kat_manifest.py <내려받은 파일> ...          scan/kat-kpqc.json, scan/kat/ 를 쓴다
-#   python3 -I tools/make_kat_manifest.py --check <내려받은 파일> ...  다시 만든 결과가 저장소 파일과 바이트까지 같은지만 본다(다르면 종료 1)
-# 내려받은 파일: 아래 SOURCES 의 zip 일곱 개와 BouncyCastle 시험 데이터의 AIMer .rsp 여섯 개(url 칸에서 받는다). 파일 이름은 상관없고
-#   SHA-256 으로 어느 원본인지 가린다. 표에 없는 파일이나 빠진 원본이 있으면 멈춘다(종료 2). 같은 입력이면 출력이 바이트까지 같다
-#   (시각·입력 경로를 적지 않고, 표의 순서대로 쓴다).
-# 받은 zip 은 남이 만든 데이터다. 풀지 않고 zipfile 로 필요한 멤버(.rsp, LICENSE, rng.c)만 글자로 읽는다. 무엇도 실행하지 않는다.
-# 판이 바뀌면 SOURCES·VARIANTS 를 고치고 이 도구를 다시 돌린 뒤, 규칙 묶음을 올린다(scan/ruleset.json, CHANGELOG '판정 영향').
+# Downloaded archives are untrusted data: never extract or run them; zipfile reads only the needed members as text.
+# Same input must give byte-identical output (--check relies on it): write no time and no input path.
 """Rebuild scan/kat-kpqc.json and scan/kat/ (KpqC reference KAT list and excerpts) from pinned source archives."""
 import argparse
 import hashlib
@@ -17,15 +11,14 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from pqlite import impl  # noqa: E402  (저장소 루트를 경로에 넣은 뒤 가져온다)
+from pqlite import impl  # noqa: E402
 
 MANIFEST = "scan/kat-kpqc.json"
 KAT_DIR = "scan/kat"
-CHECKED = "2026-11-19"  # 출처·해시를 직접 대조한 날
-EXCERPT_LIMIT = 3_000_000  # 발췌 전체가 이 바이트를 넘으면 레코드 수를 줄인다
+CHECKED = "2026-11-19"  # date the sources and hashes were last checked by hand
+EXCERPT_LIMIT = 3_000_000
 EXCERPT_TRY = (10, 5)
 
-# 고정 판 원본. official: 공식 사이트에 적힌 SHA-256(없으면 None 과 이유). license: zip 안 라이선스 파일
 SOURCES = {
     "smaug-t-1.1.1": {
         "title": "SMAUG-T reference implementation 1.1.1",
@@ -113,7 +106,6 @@ SOURCES = {
         "official": None,
         "license": None,
         "license_note": "The bc-test-data repository has no license file, so these KAT records are not redistributed: only digests are listed.",
-        # zip 이 아니라 .rsp 파일을 따로 받는다: zip 안 경로 대신 저장소 경로 → (sha256, 바이트)
         "files": {
             "pqc/crypto/aimer/aimer128f/PQCsignKAT_48.rsp": ("bd2bf0e826d7f80a3110ea436437b425be521ef0724322e53543566f32a58291", 1876770),
             "pqc/crypto/aimer/aimer128s/PQCsignKAT_48.rsp": ("8959b24dfa59a84f21e822db37bc89012319814478ab30be0471ef1b7924bfef", 1531170),
@@ -125,7 +117,7 @@ SOURCES = {
     },
 }
 
-# 같은 .rsp 바이트가 다른 곳에도 올라 있다(git blob SHA-1 로 대조, 2026-11-19 gh api). 판 구별의 보조 근거이고, 출처는 위 SOURCES 다
+# Mirrors with the same .rsp bytes (matched by git blob SHA-1): supporting evidence only, SOURCES stays the provenance.
 ALSO_AT = (
     {"where": "https://github.com/KpqC/kpqc-test-vectors", "commit": "d75490bf824faa4b148cd0b901a2eb13198fe0da",
      "note": "unofficial mirror", "blobs": {
@@ -161,7 +153,6 @@ KEM_FIELDS = ["count", "seed", "pk", "sk", "ct", "ss"]
 HAETAE_FIELDS = ["count", "seed", "mlen", "msg", "pk", "sk", "siglen", "sig"]
 AIMER_FIELDS = ["count", "seed", "mlen", "msg", "pk", "sk", "smlen", "sm"]
 
-# 알고리즘: 이름, 종류, .rsp 칸, 형식 메모(확인한 사실만)
 ALGORITHMS = {
     "smaug-t": {"name": "SMAUG-T", "kind": "kem", "fields": KEM_FIELDS, "notes": [
         "The official page asks for 1.2.0 and says 1.1.1 has implementation bugs. Every pk, sk, ct and ss differs between the two.",
@@ -187,7 +178,6 @@ ALGORITHMS = {
         "The KAT program signs with an empty context (ctx NULL, length 0). The reference implementation is little-endian only."]},
 }
 
-# 파라미터: 정규 id → 별칭(실제 쓰이는 표기와 쓰인 곳), .rsp 크기 기대값(바이트)
 _SEEN_REF = "reference implementation (CRYPTO_ALGNAME, .rsp header line)"
 PARAMS = {}
 
@@ -228,7 +218,6 @@ for _p, _pk, _sk in (("128f", 32, 48), ("128s", 32, 48), ("192f", 48, 72), ("192
         f"AIMer{_p}": "KpqClean_ver2 folder (crypto_sign/AIMer<set>)",
         f"samsungsds_aimer_{_p}_ref": "reference symbol prefix (samsungsds_aimer_<set>_ref_crypto_sign_keypair)"}, {"pk": _pk, "sk": _sk})
 
-# 판: 파라미터마다 (판 이름, 원본, zip 안 경로, 최신 여부, 역할). 역할 reference = 참조판, known-variant = 참조판이 아닌 알려진 변형
 VARIANTS = {}
 for _m in ("mode1", "mode3", "mode5", "modet"):
     VARIANTS[f"smaug-t/{_m}"] = [
@@ -253,7 +242,7 @@ def sha256(data):
 
 
 def git_blob(data):
-    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()  # git 의 blob id 와 맞추려고 쓴다
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 def fail(msg, code=2):
@@ -347,7 +336,7 @@ def build(found):
                         if s.get("license") else {"spdx": None, "note": s.get("license_note")})
         sources_out[sid] = o
 
-    parsed = {}  # (pid, version) → (레코드, 원문 바이트)
+    parsed = {}
     for pid, vs in VARIANTS.items():
         for version, sid, member, _latest, _role in vs:
             data = read_member(found, sid, member)
@@ -355,7 +344,6 @@ def build(found):
                 fail(f"{pid} {version}: .rsp 해시가 표와 다르다")
             parsed[(pid, version)] = (impl.parse_rsp(data), data)
 
-    # 발췌 레코드 수: 10건 전체가 한도를 넘으면 5건
     def excerpt_bytes(n):
         out = {}
         for pid, vs in VARIANTS.items():

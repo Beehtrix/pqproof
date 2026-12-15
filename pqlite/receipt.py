@@ -1,8 +1,4 @@
-# from g1mn/pq-proof 7b7803f (MIT)
-# 가져온 것과 새로 쓴 것(변경 이력은 CHANGELOG.md):
-#       RFC 8785 정규화(_number·_jcs·canonical)·compute_id·validate·obj·strict·iso·_Artifacts·_read_nofollow·
-#       _hash_refs·_listed_files·verify 뼈대·STYLE·SCRIPT(테마 토글)는 가져오고, microVM 증적용 build·_sandbox·_network·
-#       _proofs·_steps·POLICY·consistency·SCHEMA·render_html은 이 오프라인판용으로 새로 썼다. loop._open_nofollow도 옮겨 왔다.
+# Parts of this file come from g1mn/pq-proof 7b7803f (MIT).
 """한 번 돌린 prove.sh의 검증 증적: receipt.json, receipt.html, 그리고 그것이 이름 붙인 파일들.
 
     receipt.json     무엇을 어떤 도구(경로·sha256)로 쟀고 판정이 무엇인지
@@ -35,32 +31,27 @@ NOTE = ("검증 증적: receipt_id는 receipt_id 칸을 뺀 이 JSON의 RFC 8785
         "artifacts·tables의 모든 파일과 evidence-fragment.json이 SHA-256과 함께 적혀 있다. `pqproof --verify DIR`(또는 "
         "`bash prove.sh --verify DIR`)이 다시 계산한다. 해시는 파일이 이 증적이 말하는 그 파일임을 보일 뿐, 누가 만들었는지는 "
         "보이지 않는다. receipt_id를 믿을 수 있는 곳에서 받은 값과 비교할 것.")
-# 형식 2(0.1.x)와 형식 1 의 둘째 공개본이 쓰던 NOTE. --verify 는 이 글을 계속 받고 receipt.html 을 그 판의 낱말로 다시 그린다
+# NOTE_V2 and NOTE_PUBLIC1 are the exact texts in old receipts. Frozen: --verify still accepts them and picks that release's wording by them.
 NOTE_V2 = ("검증 증적: receipt_id는 receipt_id 칸을 뺀 이 JSON의 RFC 8785 정규형(키 정렬, 공백 없음, UTF-8) SHA-256이고, "
            "artifacts·tables의 모든 파일과 evidence-fragment.json이 SHA-256과 함께 적혀 있다. `bash prove.sh --verify DIR`이 다시 계산한다. "
            "해시는 파일이 이 증적이 말하는 그 파일임을 보일 뿐, 누가 만들었는지는 보이지 않는다. "
            "receipt_id를 믿을 수 있는 곳에서 받은 값과 비교할 것.")
-# 형식 1(format_version 칸 없음) 증적이 쓰던 NOTE. 첫 공개본(2026-11-17)은 '영수증'이라고 적었다.
-# --verify 는 이 글을 계속 받고, receipt.html 은 그 판의 낱말로 다시 그린다(LEGACY_WORDS)
 NOTE_PUBLIC1 = ("해시 영수증: receipt_id는 receipt_id 칸을 뺀 이 JSON의 RFC 8785 정규형(키 정렬, 공백 없음, UTF-8) SHA-256이고, "
                 "artifacts와 tables의 모든 파일이 SHA-256과 함께 적혀 있다. `bash prove.sh --verify DIR`이 다시 계산한다. "
                 "해시는 파일이 이 영수증이 말하는 그 파일임을 보일 뿐, 누가 만들었는지는 보이지 않는다. "
                 "receipt_id를 믿을 수 있는 곳에서 받은 값과 비교할 것.")
 LEGACY_NOTES = {NOTE_PUBLIC1: "public-1"}
 MAX_ARTIFACT = 64 << 20
-_SEGMENT = r"(?!\.\.?(?:/|$))[A-Za-z0-9_.-]{1,120}"  # . 이나 .. 은 안 된다: 경로가 증적 폴더 안에 머문다
+_SEGMENT = r"(?!\.\.?(?:/|$))[A-Za-z0-9_.-]{1,120}"  # . and .. are refused: paths stay inside the receipt folder
 ARTIFACT_PATH = re.compile(rf"(?:artifacts|tables)/{_SEGMENT}(?:/{_SEGMENT}){{0,4}}|evidence-fragment\.json")
 STATUS = ["pass", "fail", "undecided", "na", "review", "check"]
-# 증적 형식 1·2 의 트리 목록이 건너뛴 폴더(이름이 같으면 어느 깊이든). --verify 가 옛 증적의 in/ 트리를 이 목록으로 다시 잰다.
-# 형식 3부터는 scan/skip-dirs 규칙(pqlite/skipdirs.py, 증적의 skip_dirs 사본)으로 잰다(교차 리뷰 X03·X09)
+# Frozen list for re-walking format 1 and 2 in/ trees (names skipped at any depth); format 3+ uses scan/skip-dirs.
 LEGACY_TREE_SKIP_DIRS = frozenset({".git", "node_modules", "target", "build", "__pycache__", ".gradle", ".idea", "__MACOSX", ".venv",
                                    "venv"})
 TREE_SKIP_FILES = {".DS_Store"}
-LEGACY = "legacy"  # tree_files(root, LEGACY): 형식 1·2 의 걷기
+LEGACY = "legacy"
 
-# ---------------------------------------------------------------------------------------------
-# validate()가 아는 JSON Schema 부분집합: type, const, enum, pattern, minimum, required, properties,
-# additionalProperties, items, minItems.
+# validate() knows only these JSON Schema keywords and silently ignores any other: type, const, enum, pattern, minimum, required, properties, additionalProperties, items, minItems.
 SHA = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
 SHA_OR_NULL = {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}
 TIME = {"type": "string", "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$"}
@@ -88,9 +79,7 @@ INPUT = obj(["path", "kind", "zip_sha256", "root", "files", "tree_sha256", "skip
 TOOL = strict(name=STR, path=STR, sha256=SHA_OR_NULL, version=STR)
 CHECK = strict(id=STR, title=STR, status={"enum": STATUS}, expected=STR, actual=STR)
 _CBOM_REQ = ["rows", "locations", "blocking", "allowed", "comment_or_test", "check", "info", "cbom_scan_ok", "csv", "csv_sha256"]
-# out_of_scope(SCOPE=kex의 '범위 밖' 위치 수)와 params.scope는 나중에 보탰다. 그 전 증적도 읽히게 필수로 두지 않는다.
-# review(허용 목록의 쓰기 경로 줄 수)도 나중에 보탰다(필수 아님).
-# tests(주석·테스트 중 시험·예제 경로 위치 수)는 결함 D2 뒤에 보탰다(필수 아님).
+# Fields left out of a required list came in later releases; they stay optional so older receipts still validate.
 CBOM_SIDE = obj(_CBOM_REQ, rows=INT, locations=INT, blocking=INT, allowed=INT, comment_or_test=INT, check=INT, info=INT,
                 out_of_scope=INT, review=INT, tests=INT, unresolved=INT, cbom_scan_ok=BOOL, csv=PATH, csv_sha256=SHA)
 JAVA_SIDE = {"type": ["object", "null"], "additionalProperties": False,
@@ -103,12 +92,8 @@ JAVA_SIDE = {"type": ["object", "null"], "additionalProperties": False,
                             "listed": {"type": ["object", "null"]}, "tests": strict(count=INT, lines=STRS)}}
 HS = {"type": ["object", "null"]}
 ALLOW_STATUS = ["allowed", "review", "unused", "invalid", "excluded", "outside"]
-# reviewed_by·reviewed_at·reviewed_via(사람 확인 칸과 그 출처), digest(항목 글 해시), unreviewed(확인 전 허용 항목 수),
-# top_digest(목록 맨 위 칸이 덮는 항목들의 지금 해시)는 나중에 보탰다. 그 전 증적도 읽히게 필수로 두지 않는다.
 REVIEW_AT = {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}"}
 DIGEST16 = {"type": ["string", "null"], "pattern": "^[0-9a-f]{16}$"}
-# lines_fixed(고친 판에서 덮은 고전 줄 수), lines_orig·orig(같은 목록을 원본 트리로 풀었을 때 덮는 고전 줄), 목록의 unused(고친 판에서
-# 안 쓰인 항목 수)·unused_orig_lines(그 항목들이 원본에서 덮는 줄 수)·write_review(허용 범위 쓰기 경로 위치 수)는 결함 D1 뒤에 보탰다.
 ALLOW_ENTRY = obj(["n", "where", "what", "why", "kind", "targets", "status", "note", "allowed", "review"],
                   n=INT, where=STR, what=STR, why=STR, kind=STR, targets=STRS, status={"enum": ALLOW_STATUS}, note=STR,
                   allowed=STRS, review=STRS, reviewed_by=STR_OR_NULL, reviewed_at=REVIEW_AT,
@@ -122,14 +107,12 @@ EXCLUDED = strict(items={"type": "array", "items": strict(pattern=STR, **{"from"
                   recon_file=STR_OR_NULL, recon_digest=SHA_OR_NULL, count_orig=INT, count_fixed=INT, files_orig=STRS,
                   files_fixed=STRS)
 DECK_META = strict(receipt_file=STR, verify_cmd=STR, ev=STR)
-# tls.targets[]·baseline[] 의 접속 한 번(pqlite/tlsprobe.py Handshake.to_json). 옛 탐침은 칸이 적어 여기서는 꼴만 보고, 형식 5 스키마
-# 파일은 모든 칸을 필수로 한다(tests/make_schemas.py)
+# No required list: older probes wrote fewer fields. The format 5 schema file requires them all (tests/make_schemas.py).
 HANDSHAKE = {"type": ["object", "null"], "properties": dict(
     ok=BOOL, group=STR_OR_NULL, protocol=STR_OR_NULL, error=STR_OR_NULL, client=STR, cert_sig=STR_OR_NULL, cert_key=STR_OR_NULL,
     trust=STR_OR_NULL, cipher=STR_OR_NULL, cert_not_after=STR_OR_NULL, chain_sig=STR_OR_NULL, chain_key=STR_OR_NULL,
     verified_key=STR_OR_NULL, kind={"enum": ["hybrid", "classical", "failed"]})}
 TLS_RESULT = {"type": "object", "properties": {"hybrid": HANDSHAKE, "classical": HANDSHAKE, "both": HANDSHAKE}}
-# SYSTEMS=<파일>(KISA 가이드 초안 K3·K7·K15·K16): 시스템 정의 사본과 시스템별 집계. 안 주면 칸이 없다(pqlite/systems.py record)
 SYSTEMS = strict(source=STR, file=PATH, file_sha256=SHA,
                  systems={"type": "array", "items": strict(name=STR, paths=STRS, tls=STRS, owner=STR_OR_NULL, plan=STR_OR_NULL)},
                  summary={"type": "array", "items": strict(name=STR, blocking=INT, allowed=INT, owner=STR_OR_NULL, plan=STR_OR_NULL,
@@ -140,9 +123,7 @@ SYSTEMS = strict(source=STR, file=PATH, file_sha256=SHA,
                  unmatched={"type": "array", "items": strict(system=STR, kind={"enum": ["paths", "tls"]}, value=STR)})
 _TOP_REQ = ["format", "receipt_id", "note", "verdict", "started_at", "finished_at", "inputs", "tools", "params", "changed", "cbom",
             "java", "tls", "weakening", "checks", "timeline", "extra", "artifacts"]
-# allowlist·excluded·deck_meta·params.allow·exclude·recon·require_review는 나중에 보탰다. 그 전 증적도 읽히게 필수로 두지 않는다.
-# format_version·tool_version·ruleset_version·ruleset_sha256 은 증적 형식 2(0.1.0)에서 보탰다. 형식 2에서는 꼭 있어야 한다
-# (version_problems). 옛 NOTE 는 형식 1 증적에만 받는다.
+# tool_version, ruleset_version and ruleset_sha256 are required from format 2 on, by version_problems rather than here, because this one schema also reads format 1.
 SCHEMA = obj(_TOP_REQ,
     format={"const": FORMAT}, receipt_id=SHA, note={"enum": [NOTE, NOTE_V2, NOTE_PUBLIC1]},
     verdict={"enum": ["pass", "fail", "undecided"]},
@@ -175,7 +156,6 @@ SCHEMA = obj(_TOP_REQ,
     allowlist=ALLOWLIST, excluded=EXCLUDED, deck_meta=DECK_META, test_paths=strict(file=PATH, file_sha256=SHA),
     skip_dirs=strict(file=PATH, file_sha256=SHA), systems=SYSTEMS,
 )
-# 구현 검증 증적(형식 4부터, params.mode impl). 두 트리 증적과 칸이 달라 따로 읽는다(verify 가 params.mode 로 고른다)
 IMPL_STATUS = ["pass", "fail", "undecided", "review"]
 IMPL_VERSION = strict(version=STR, role={"enum": ["reference", "known-variant"]}, latest=BOOL, accepted=BOOL, checked=INT, ok=INT,
                       records=STR_OR_NULL, first_mismatch=STR_OR_NULL)
@@ -183,7 +163,6 @@ IMPL_RESULT = strict(param=STR, name=STR, status={"enum": IMPL_STATUS}, summary=
                      versions={"type": "array", "items": IMPL_VERSION})
 IMPL_PROMPT = dict(strict(file=PATH, file_sha256=SHA, prompt_sha256=SHA, items=INT), type=["object", "null"])
 BOOL_OR_NULL = {"type": ["boolean", "null"]}
-# pq-verify 보고서에서 판정에 쓰는 칸(pqlite/impl.py pqverify_summary, SUMMARY_KEYS)
 IMPL_PQV_SUMMARY = strict(audit=STR_OR_NULL, problem=STR_OR_NULL, exit_code=INT_OR_NULL, schema=STR_OR_NULL, schema_version=STR_OR_NULL,
                           tool_version=STR_OR_NULL, status=STR_OR_NULL, verified=BOOL_OR_NULL, bound=BOOL_OR_NULL,
                           artifact_sha256=STR_OR_NULL, library_sha256=SHA_OR_NULL, target=STR_OR_NULL, param_set=STR_OR_NULL,
@@ -212,7 +191,7 @@ SCHEMA_IMPL = obj(_IMPL_REQ,
     timeline={"type": "array", "items": strict(name=STR, started_at=TIME, ended_at=TIME)},
     artifacts={"type": "array", "minItems": 1, "items": strict(path=PATH, bytes=INT, sha256=SHA)}, deck_meta=DECK_META,
 )
-IMPL_SINCE = 4  # params.mode impl 이 생긴 형식
+IMPL_SINCE = 4
 
 
 def is_impl(r):
@@ -220,20 +199,17 @@ def is_impl(r):
     return isinstance(r, dict) and isinstance(r.get("params"), dict) and r["params"].get("mode") == "impl"
 
 
-# 형식마다 꼭 있어야 하는 칸과 있으면 안 되는 칸(스키마는 모든 형식을 한 번에 읽는다). skip_dirs 는 형식 3에서 보탰다(두 트리·한 트리 증적만)
+# Top-level field -> first format with it (two-tree and one-tree evidence only): required from then on, refused before. Checked in version_problems because one SCHEMA reads every format.
 FORMAT_ONLY = {"skip_dirs": 3}
-# 형식마다 보탠 선택 칸(값은 그 칸이 생긴 형식). 그 전 형식 스키마(schemas/receipt-v<n>.schema.json)에는 없고(tests/make_schemas.py 가
-# 뺀다), version_problems 가 그 전 형식 증적에서 거부한다
+# Optional field -> the format that added it. Older formats refuse it (version_problems) and their schema files omit it (tests/make_schemas.py).
 FORMAT_ONLY_NESTED = {("tls", "probe_build"): 3, ("params", "profile"): 3, ("params", "mode"): 3, ("params", "fail_on_review"): 3, ("params", "require_resolved"): 3,
                       ("params", "expect_from"): 3, ("params", "review_max_age_days"): 3, ("params", "max_file_bytes"): 3,
                       ("allowlist", "composite"): 3, ("allowlist", "expired"): 3, ("allowlist", "entries[]", "expires_at"): 3,
                       ("allowlist", "entries[]", "approval_ref"): 3, ("allowlist", "entries[]", "expired"): 3,
                       ("cbom", "orig", "unresolved"): 3, ("cbom", "fixed", "unresolved"): 3, ("inputs", "orig", "oversize"): 3,
                       ("inputs", "fixed", "oversize"): 3, ("params", "systems"): 5, ("systems",): 5}
-# tls.targets[]·baseline[] 안의 칸(형식 5: 함께 제시 접속). 형식 4 까지의 스키마 파일은 이 배열 항목의 칸을 적지 않아 따로 둔다.
-# version_problems 가 그 전 형식에서 거부한다
+# Separate from FORMAT_ONLY_NESTED: schema files up to format 4 do not describe the fields of these array items.
 TLS_TARGET_SINCE = {"both": 5}
-# 접속 기록(hybrid·classical·both) 안의 칸 가운데 형식 5(tls_probe 0.8.0 의 사슬 기록)에서 생긴 것. 형식 4 를 쓴 판의 Handshake 에는 없다
 HANDSHAKE_SINCE = {"chain_sig": 5, "chain_key": 5, "verified_key": 5}
 
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict,
@@ -282,8 +258,7 @@ def validate(value, schema, where="receipt"):
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-MAX_EXACT_INT = 1 << 53  # IEEE 754 double 이 정확히 나타내는 정수의 끝(I-JSON, RFC 7493 2.2)
+MAX_EXACT_INT = 1 << 53  # largest exact integer in an IEEE 754 double (I-JSON, RFC 7493 2.2)
 
 
 def _number(x):
@@ -325,7 +300,7 @@ def _jcs(value):
     if isinstance(value, list):
         return "[" + ",".join(_jcs(v) for v in value) + "]"
     if isinstance(value, dict):
-        keys = sorted(value, key=lambda k: k.encode("utf-16-be", "surrogatepass"))  # RFC 8785 3.2.3: UTF-16 코드 단위 순서
+        keys = sorted(value, key=lambda k: k.encode("utf-16-be", "surrogatepass"))  # RFC 8785 3.2.3: sort by UTF-16 code units
         return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _jcs(value[k]) for k in keys) + "}"
     raise TypeError(f"{type(value).__name__} has no JSON form")
 
@@ -471,7 +446,6 @@ class Artifacts:
         return [self.items[k] for k in sorted(self.items)]
 
 
-# ---------------------------------------------------------------------------------------------
 def tree_files(root, rules=None, skipped=None):
     """root 아래 파일 목록 [(상대 경로, sha256 또는 'symlink:<대상>', 바이트)]. 링크는 따라가지 않는다.
     rules: pqlite/skipdirs.Rules(증적 형식 3, 비우면 scan/skip-dirs). LEGACY 면 형식 1·2 의 걷기(LEGACY_TREE_SKIP_DIRS 이름은 어느
@@ -593,13 +567,13 @@ def consistency(r):
             out.append("a-cbom is review, but cbom.fixed.review is 0")
     if format_version(r) >= 2 and "r-review" in by and (by["r-review"] == "review") != bool(r["weakening"]["review"]):
         out.append(f"r-review is {by['r-review']}, but weakening.review has {len(r['weakening']['review'])} items")
-    single = r["params"].get("mode") == "check"  # 형식 3 한 트리 점검: 두 트리 대조 검사는 해당 없음
+    single = r["params"].get("mode") == "check"
     if single and (by.get("b-weakening"), by.get("r-review")) != ("na", "na"):
         out.append("params.mode is check, but b-weakening or r-review is not na")
     if not single and "b-weakening" in by and (by["b-weakening"] == "pass") != (not r["weakening"]["deny"]):
         out.append(f"b-weakening is {by['b-weakening']}, but weakening.deny has {len(r['weakening']['deny'])} items")
     if "b-tls" in by:
-        # review: 서버 신호 0인데 클라이언트 TLS 신호가 있다(prove.py, 반박 검증에서 찾음)
+        # review is allowed too: no server signal, but client TLS signals (prove.py)
         if not r["tls"]["applicable"] and by["b-tls"] not in ("na", "undecided", "review"):
             out.append(f"b-tls is {by['b-tls']}, but TLS is not applicable")
         if r["tls"]["targets"] and by["b-tls"] == "pass" and not all(t.get("ok") for t in r["tls"]["targets"]):
@@ -620,7 +594,7 @@ def consistency(r):
     a = r.get("allowlist") or {}
     if "unreviewed" not in a and "r-allow" in by:
         out.append("there is an r-allow check, but allowlist.unreviewed is not recorded")
-    if "unreviewed" in a:  # 사람 확인 칸이 있는 증적: 확인 전 수와 r-allow 가 항목 기록과 맞아야 한다
+    if "unreviewed" in a:
         for e in a["entries"]:
             if "reviewed_via" in e and bool(e["reviewed_via"]) != bool(e.get("reviewed_by") and e.get("reviewed_at")):
                 out.append(f"allowlist entry {e['n']}: reviewed_via is {e['reviewed_via']!r}, but reviewed_by and reviewed_at "
@@ -631,9 +605,9 @@ def consistency(r):
         if a["unreviewed"] != n:
             out.append(f"allowlist.unreviewed is {a['unreviewed']}, but {n} allowing entries have no reviewed_by and reviewed_at")
         unused = [e for e in a["entries"] if _counts_unused(e)]
-        u = len(unused) if "unused" in a else 0  # 안 쓰인 항목 칸이 없는 옛 증적은 예전 식 그대로
-        nm = len(a.get("legacy") or []) if format_version(r) >= 3 else 0  # 형식 3: 이름 규칙으로만 허용한 곳도 r-allow 가 본다
-        ex = [e for e in live if e.get("expired")] if format_version(r) >= 3 else []  # 형식 3: 만료된 허용 항목(교차 리뷰 X31)
+        u = len(unused) if "unused" in a else 0  # old receipts lack allowlist.unused: keep their count formula
+        nm = len(a.get("legacy") or []) if format_version(r) >= 3 else 0
+        ex = [e for e in live if e.get("expired")] if format_version(r) >= 3 else []
         if format_version(r) >= 3:
             day = r["started_at"][:10]
             for e in a["entries"]:
@@ -651,12 +625,11 @@ def consistency(r):
                        + (f" and {len(ex)} entries are expired" if ex else "")
                        + (" and require_review is on" if strict_ else ""))
         out += _coverage_problems(a, unused)
-    if a and _new_format(r):  # 새 형식인데 결함 D1 뒤 칸이 없다: 칸을 지워 옛 증적처럼 보이게 한 것으로 본다
+    if a and _new_format(r):  # newer receipt without these fields: stripped to look old
         missing = [k for k in NEW_ALLOW_KEYS if k not in a]
         if missing:
             out.append(f"this receipt has the newer fields (test_paths or lines_fixed), but allowlist.{', allowlist.'.join(missing)} "
                        "is missing")
-    # tools[] 의 residue 해시는 증적에 둔 residue 사본(java.script)의 해시와 같아야 한다. 사본 자체는 _hash_refs 가 맞춰 본다
     res = [t for t in r["tools"] if t.get("name") == "residue"]
     if r["java"]["script"] and res and res[0].get("sha256") != r["java"]["script_sha256"]:
         out.append(f"tools[] lists the residue script as {res[0].get('sha256')}, but java.script_sha256 is "
@@ -664,7 +637,6 @@ def consistency(r):
     return out
 
 
-# 결함 D1·D2 뒤 증적의 표시: test_paths 칸, 또는 허용 항목의 lines_fixed. 이런 증적에는 아래 목록 칸이 꼭 있어야 한다
 NEW_ALLOW_KEYS = ("unreviewed", "unused", "unused_orig_lines", "write_review")
 DEAD_STATUS = ("invalid", "excluded", "outside")
 
@@ -722,7 +694,7 @@ def _impl_consistency(r):
     if x["control"]["ok"] != (x["control"]["problem"] is None):
         out.append("impl.control.ok does not match impl.control.problem")
     row = im.check_row(x["results"], x["control"]["problem"], x["problem"], answered)
-    if r["checks"] and r["checks"][0]["status"] != row["status"]:  # 글은 판마다 다를 수 있다. 상태만 본다(글은 impl_record 가 같은 규칙일 때 맞춘다)
+    if r["checks"] and r["checks"][0]["status"] != row["status"]:  # status only: check text may differ between releases
         out.append(f"{im.CHECK_ID} is {r['checks'][0]['status']}, but the impl results, self-check and problem give {row['status']}")
     if x["results"] and [res["param"] for res in x["results"]] != r["params"]["params"]:
         out.append("impl.results do not list the parameters in params.params")
@@ -835,7 +807,7 @@ def _nist_record(root, r):
         return [(False, f"{n['log']} does not hold the one audit run impl.nist.argv names")]
     run = audits[0] if audits else None
     versions = [e for e in log if e.get("role") == "version"]
-    if n["executable"] is not None:  # tools[] 의 pq-verify 판은 실행 기록의 --version 출력에서 나와야 한다
+    if n["executable"] is not None:
         want = (im.pqverify_version(versions[0].get("stdout")) if len(versions) == 1
                 and versions[0].get("argv") == [n["executable"], "--version"] else None)
         got = [t.get("version") for t in r["tools"] if t.get("name") == im.PQV_NAME]
@@ -931,14 +903,14 @@ def _kpqc_record(root, r):
         parsed = im.parse_input(raw)
     else:
         raw, parsed = None, {"kind": None, "problem": im.oversize_problem(inp["bytes"])}
-    # impl.input 의 칸은 답안 사본에서 나와야 한다(receipt.json 만 고쳐 '어느 구현의 답안인가'를 바꾸지 못하게)
+    # impl.input must match the copied answer, so editing receipt.json alone cannot change which implementation it claims.
     bad = [k for k in ("kind", "implementation", "header") if inp.get(k) != parsed.get(k)]
     if raw is not None and (inp["bytes"], inp["sha256"]) != (len(raw), hashlib.sha256(raw).hexdigest()):
         bad.append("bytes and sha256")
     if bad:
         return out + [(False, f"impl.input {', '.join(bad)} differ from the copied answer {inp['file'] or '(none, over the size limit)'}")]
-    hint = r["params"]["params"][0] if parsed["kind"] in ("rsp", None) and r["params"]["params"] else None  # 판정 때 --param 을 썼다
-    # 답안 JSON 의 파라미터는 정답 묶음 안 이름으로, .rsp 머리 줄은 판정 때처럼 목록 전체 이름으로 본다(머리 줄이 다른 파라미터의 이름인지)
+    hint = r["params"]["params"][0] if parsed["kind"] in ("rsp", None) and r["params"]["params"] else None
+    # Answer JSON params resolve against the key bundle's names only; a .rsp header uses the full name list, as at verdict time, to catch a header naming another param.
     names = im.key_names(key) if parsed["kind"] == "response" else {**manifest["names"], **im.key_names(key)}
     pids, problem = im.input_params(parsed, names, hint)
     problem = parsed["problem"] or problem
@@ -1030,7 +1002,7 @@ def _systems_module():
     spec = importlib.util.spec_from_file_location("pqlite_systems", os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                                                  "systems.py"))
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod  # pqlite/systems.py _sibling 과 같은 이유(dataclass 가 sys.modules 에서 모듈을 찾는다)
+    sys.modules[spec.name] = mod  # @dataclass looks the module up in sys.modules (pqlite/systems.py _sibling)
     spec.loader.exec_module(mod)
     return mod
 
@@ -1098,10 +1070,10 @@ def version_problems(r):
         elif fv < since and key in r:
             out.append(f"{key} is a field of format {since}, but format_version is {fv}")
     out += _newer_fields(r, fv, impl)
-    got = v.ruleset_from_tools(r["tools"], r["ruleset_version"])  # 그 묶음의 파일 목록으로(묶음마다 다르다: scan/ruleset.json)
+    got = v.ruleset_from_tools(r["tools"], r["ruleset_version"])
     if r["ruleset_sha256"] != got:
         out.append(f"ruleset_sha256 is {r['ruleset_sha256']}, but the rule files listed in tools[] hash to {got}")
-    hashes = v.ruleset_hashes()  # 이름마다 기록 해시와 별칭(주석만 고친 판, 규칙 묶음 5부터)
+    hashes = v.ruleset_hashes()
     name = r["ruleset_version"]
     if name in hashes and r["ruleset_sha256"] not in hashes[name]:
         out.append(f"ruleset_version {name} is {' or '.join(sorted(hashes[name]))} in scan/ruleset.json, but the receipt says {r['ruleset_sha256']}")
@@ -1127,7 +1099,7 @@ def _newer_fields(r, fv, impl):
         shakes = [t.get(k) for t in items if isinstance(t, dict) for k in ("hybrid", "classical", "both")]
         out += [f"tls.{side}[] handshake field {key} is a field of format {since}, but format_version is {fv}"
                 for key, since in HANDSHAKE_SINCE.items() if fv < since and any(isinstance(h, dict) and key in h for h in shakes)]
-        if fv >= TLS_TARGET_SINCE["both"]:  # 생성 스키마(tests/make_schemas.py)와 같이 세 접속을 모두 객체로 요구한다
+        if fv >= TLS_TARGET_SINCE["both"]:
             out += [f"format_version {fv} needs tls.{side}[].{key} as an object" for key in ("hybrid", "classical", "both")
                     if any(not isinstance(t, dict) or not isinstance(t.get(key), dict) for t in items)]
     return out
@@ -1145,8 +1117,7 @@ def _has_path(r, path):
     return any(path[-1] in n for n in nodes if isinstance(n, dict))
 
 
-# tables/tls.csv 의 칸 가운데 receipt 의 접속 기록에서 그대로 옮긴 것(prove.py 가 쓰는 순서와 값). '제시 그룹'·'기대'는 코드의 상수라
-# 대조하지 않는다(다음 판이 상수를 바꾸면 이 판의 증적이 거짓 실패가 된다)
+# Only columns copied from the handshake records are compared. The offered-group and expected columns come from code constants; comparing them would fail older receipts once a release changes the constants.
 TLS_TABLE_FROM_RECORD = {"협상 그룹(또는 오류)": lambda h: h.get("group") or h.get("error") or "", "프로토콜": lambda h: h.get("protocol") or "",
                          "암호 스위트": lambda h: h.get("cipher") or "", "cert_sig": lambda h: h.get("cert_sig") or "",
                          "cert_key": lambda h: h.get("cert_key") or "", "인증서 만료(UTC)": lambda h: h.get("cert_not_after") or "",
@@ -1154,21 +1125,17 @@ TLS_TABLE_FROM_RECORD = {"협상 그룹(또는 오류)": lambda h: h.get("group"
                          "검증 사슬 공개키(앵커까지)": lambda h: h.get("verified_key") or ""}
 
 
-# Chrome 보안 블로그(CA_P256_URL, 2026-12-03 게시·2026-12-11 고침): "As of March 15, 2027, Chrome intends to stop trusting Certification
-# Authority (CA) keys using ECDSA P-256 (secp256r1) in certificate chains that lead to a root included in the Chrome Root Store.",
-# "Chrome will not block P-256 root or intermediate CAs in locally trusted private PKIs as a part of this change."
-# 사슬의 루트가 Chrome Root Store 에 있는지는 신뢰 방식(system·ca-file·tofu)으로 가릴 수 없다(CA 파일로 공개 루트를 고정하기도 한다).
-# 그래서 모든 대상에 표시하고 글을 조건으로 쓴다.
-# 루트와 중간을 가르지 않으므로 잎 다음의 모든 자리를 본다. 잎은 권고뿐이라 보지 않는다.
-# CA 자리는 위치로만 정한다: 서버가 사슬과 무관한 인증서를 덧붙여 보내도 tls_probe 는 받은 순서대로 적기 때문이다.
-# 판정 규칙이 아니라 사람이 볼 표시라서 규칙 묶음 밖(이 파일)에 두고, 형식 5 에 이미 있는 chain_key·verified_key 에서 다시 읽는다
-CA_P256_KEY = "ECDSA-P-256"  # tls_probe keyName(): "ECDSA-" + Go 곡선 이름
+# Source: Chrome security blog (CA_P256_URL, as edited 2026-12-11). From 2027-03-15 Chrome intends to stop trusting ECDSA P-256 CA keys in chains that lead to a Chrome Root Store root; locally trusted private PKIs are exempt.
+# The trust mode (system, ca-file, tofu) cannot tell whether the root is in the Chrome Root Store (a CA file can pin a public root), so every target is marked and the note is worded as a condition.
+# Roots and intermediates are not told apart: every position after the leaf counts. The leaf is skipped (only a recommendation there).
+# CA positions go by index only: tls_probe records certificates in the order received, even unrelated extras.
+# A note for people, not a verdict rule, so it lives outside the ruleset.
+CA_P256_KEY = "ECDSA-P-256"  # tls_probe keyName(): "ECDSA-" + Go curve name
 CA_P256_URL = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
-CA_P256_SINCE = (0, 14, 0)  # receipt.html 은 옛 증적을 바이트까지 다시 맞추므로 이 판부터 쓴 증적에만 그린다
-# 접속 이름은 receipt.html 머리 칸과 pqlite/console.py 의 영어 바꿈과 같은 낱말
+CA_P256_SINCE = (0, 14, 0)  # older receipts must redraw byte for byte, so only newer ones get the mark
 HANDSHAKE_NAME = {"hybrid": ("하이브리드 전용 제시", "hybrid-only offer"), "classical": ("옛 클라이언트", "old client"),
                   "both": ("함께 제시", "combined offer")}
-NOTE_WORD = ("참고", "note")  # 검사 상태(검토 필요)와 헷갈리지 않게 상태 배지 대신 쓰는 낱말
+NOTE_WORD = ("참고", "note")
 
 
 def ca_p256_applies(r):
@@ -1239,14 +1206,14 @@ def _cdx_system_problems(mod, defs, path, doc, orig=None):
     pqproof:system 속성이 그 occurrence 들의 시스템 모음과 같은가(pqlite/cdx.py build). orig 는 (location, line) → 그 짝이 나온
     CBOM 표의 위치들: 시스템은 표의 위치로 푼다(파일 이름 'k.pem:12'·별칭 'prod:007' 을 다시 벗기거나 바꾸지 않게)."""
     out, by_loc, by_key = [], {}, {}
-    # 짝마다 시스템을 한 번만 푼다(같은 짝의 행이 N 개일 때 N^2 번 풀면 glob_work 상한 밖이 된다)
+    # Resolve each location once: N rows of one pair would cost N^2 resolutions, past the glob_work bound.
     for k, locs in (orig or {}).items():
         names = set()
         for x in set(locs):
             if x not in by_loc:
                 by_loc[x] = mod.of_loc(defs, x)
             names.add(by_loc[x])
-        if len(names) > 1:  # 빈 위치와 파일 'unknown' 처럼 한 짝에 다른 시스템: occurrence 만으로는 어느 행인지 가를 수 없다
+        if len(names) > 1:
             out.append(f"{path}: the occurrences at {k[0]!r} line {k[1]} stand for CBOM rows in different systems {sorted(names)}")
         by_key[k] = sorted(names)[0]
     for c in doc["components"]:
@@ -1309,7 +1276,7 @@ def systems_record(root, r):
 
 
 SYSTEM_COL = "시스템"
-MAX_GLOB_WORK = 50_000_000  # --verify 가 글롭을 대 보는 수(glob_work)의 상한: 넘으면 다시 풀지 않고 실패로 둔다
+MAX_GLOB_WORK = 50_000_000
 
 
 def glob_work(defs, rows, fixed_rows, entry_targets):
@@ -1341,7 +1308,7 @@ def _cdx_names_systems(root, path, table=None, strings=True):
         stack = [(json.loads(_read_nofollow(root, path)), None)]
     except (OSError, ValueError, RecursionError):
         return True
-    tails = []  # 비고와 가를 표의 끝 칸: system= 을 처음 볼 때만 만든다
+    tails = []
 
     def get_tails():
         if not tails:
@@ -1392,7 +1359,7 @@ def _system_in_context(occ, ctx, get_tails):
         return True
     try:
         explained = tails.get((occ.get("location"), occ.get("line")), ())
-    except TypeError:  # 해시할 수 없는 위조 값
+    except TypeError:  # forged unhashable value
         explained = ()
     return not any(e and ctx.endswith(e) for e in explained)
 
@@ -1406,7 +1373,7 @@ def _systems_record(root, r):
         if path in listed:
             try:
                 tables[side] = (path, _csv_rows(root, path))
-            except (OSError, UnicodeDecodeError, csv.Error) as e:  # 옛 증적의 긴 칸(csv 칸 한도)도 SYSTEMS 와 무관하면 넘어간다
+            except (OSError, UnicodeDecodeError, csv.Error) as e:  # old receipts may exceed the csv field limit; fine unless SYSTEMS is used
                 if sy is not None:
                     return (False, f"systems: {path} cannot be read ({str(e)[:200]})")
                 unread.add(side)
@@ -1417,7 +1384,7 @@ def _systems_record(root, r):
         except (OSError, UnicodeDecodeError, csv.Error) as e:
             if sy is not None:
                 return (False, f"systems: tables/tls.csv cannot be read ({str(e)[:200]})")
-    # SYSTEMS 의 흔적(설정 칸·사본·표의 시스템 칸·CycloneDX 속성) 가운데 하나만 남기고 systems 칸을 지우면 집계 없이 통과하던 틈을 막는다
+    # Any SYSTEMS trace (setting, copy, table column, CycloneDX property) without the systems field fails; otherwise deleting that field would skip the totals check.
     marks = (["params.systems"] if "systems" in params else []) + (["artifacts/systems.json"] if "artifacts/systems.json" in listed else []) \
         + [f"the {SYSTEM_COL} column of {p}" for p, t in tables.values() if t and SYSTEM_COL in t[0]] \
         + (["the system column of tables/tls.csv"] if tls_csv and SYSTEM_COL in tls_csv[0] else []) \
@@ -1435,8 +1402,7 @@ def _systems_record(root, r):
         defs = mod.load(_read_nofollow(root, sy["file"]))
     except (OSError, ValueError) as e:
         return (False, f"systems: the copied definitions cannot be read ({e})")
-    # occurrence 는 CBOM 표의 행마다 하나다(pqlite/cdx.py build). 위치 모음이 같아야 아래 다시 풀기의 수가 glob_work 안에 든다.
-    # 표의 위치는 build 와 같은 split_loc 으로 (location, line) 으로 나눠 맞춘다(별칭 'prod:007' 은 line 7 이 된다)
+    # pqlite/cdx.py build writes one occurrence per CBOM row; equal location sets keep the re-resolution below within glob_work. Table locations are split with build's split_loc (alias 'prod:007' becomes line 7).
     cdx_docs = {}
     for path in sorted(x for x in listed if x.startswith("tables/cbom-") and x.endswith(".cdx.json")):
         doc = json.loads(_read_nofollow(root, path))
@@ -1460,8 +1426,7 @@ def _systems_record(root, r):
                      sum(len(e.get("targets") or []) for e in entries if isinstance(e, dict)))
     if work > MAX_GLOB_WORK:
         return (False, f"systems: the globs over the CBOM rows are {work:,} matches, more than --verify does ({MAX_GLOB_WORK:,})")
-    # systems.unmatched 의 글롭은 정의의 (시스템, 글롭) 순서를 지킨 부분수열이어야 한다(중복·순서 바꿈·없는 글롭을 막고, 아래 다시
-    # 대 보는 수를 글롭 수 이하로 묶는다)
+    # The listed globs must follow the definitions' (system, glob) order, each once: this blocks duplicates, reordering and unknown globs, and bounds the re-matching below by the glob count.
     order = iter((d["name"], p) for d in defs for p in d["paths"])
     listed_paths = [(x.get("system"), x.get("value")) for x in sy.get("unmatched", []) if x.get("kind") == "paths"]
     if not all(any(x == y for y in order) for x in listed_paths):
@@ -1518,7 +1483,7 @@ def _systems_record(root, r):
     for k in ("systems", "summary", "targets", "allow_entries"):
         if sy.get(k) != want[k]:
             bad.append(f"systems.{k} differs from what the copied definitions give")
-    # 맞는 파일이 없는 글롭은 트리 목록 없이 다시 풀 수 없다: 적힌 글롭이 정의에 있고 두 CBOM 표의 어느 위치에도 맞지 않는지만 본다
+    # Without the tree listing a glob that matched no file cannot be re-resolved; only check that it is in the definitions and matches no location in either CBOM table.
     locs = [row[t[0].index("위치")] for _, t in tables.values() if t and "위치" in t[0] for row in t[1:]]
     for name, glob in listed_paths:
         if any(mod.glob_matches(glob, mod.loc_path(loc)) for loc in locs):
@@ -1548,10 +1513,10 @@ def review_record(root, r):
         data = json.loads(_read_nofollow(root, a["file"]).decode("utf-8"))
     except (OSError, ValueError) as e:
         return (False, f"{a['file']}: cannot be read as JSON ({e})")
-    if format_version(r) >= 3:  # 형식 3: REVIEW_MAX_AGE_DAYS 는 실행한 날(started_at, UTC)을 기준으로 다시 본다
+    if format_version(r) >= 3:
         try:
             got = _allowlist_module().resolve_reviews(data, r["started_at"][:10], r["params"].get("review_max_age_days"))[0]
-        except ValueError as e:  # 스키마는 꼴만 본다: 2026-02-30 같은 날짜는 여기서 처음 걸린다
+        except ValueError as e:  # the schema checks shape only; a date like 2026-02-30 first fails here
             return (False, f"allowlist review fields cannot be checked again: started_at {r['started_at'][:10]!r} ({str(e)[:200]})")
     else:
         got = _allowlist_module().resolve_reviews(data)[0]
@@ -1605,7 +1570,7 @@ def verify(root):
         return [(False, "receipt.json is not a JSON object")]
     try:
         same = raw == dumps(receipt).encode("utf-8")
-    except UnicodeEncodeError as e:  # JSON 의 짝 없는 \ud800 같은 이스케이프: 해시·그리기가 모두 이 값을 UTF-8 로 써야 한다
+    except UnicodeEncodeError as e:
         return [(False, f"receipt.json holds a lone surrogate that has no UTF-8 form ({str(e)[:200]})")]
     out.append((same, "receipt.json is byte for byte the tool's own serialization of its values" if same else
                 "receipt.json bytes differ from the tool's own serialization of the same values (spacing, key order, escapes or "
@@ -1677,7 +1642,7 @@ def verify(root):
                         if got == inp["tree_sha256"] else f"inputs.{side}: tree hashes to {got}, receipt says {inp['tree_sha256']}"))
     try:
         problems = consistency(receipt)
-    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:  # 스키마에 맞지 않는 값(그 실패는 위에 따로 적힌다)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:  # values that break the schema (that failure is reported above)
         problems = [f"the record cannot be checked against itself ({type(e).__name__}: {str(e)[:200]})"]
     out.append((not problems, "the verdict and the checks agree with the numbers below them" if not problems
                 else "the verdict or the checks disagree with the record:\n  " + "\n  ".join(problems[:20])))
@@ -1698,7 +1663,7 @@ def verify(root):
         out += _copies_agree(root, receipt, listed)
     elif _new_format(receipt):
         out += _copies_agree(root, receipt, listed)
-    # 다시 그리기는 스키마를 어긴 변조 receipt 도 받는다: 어떤 예외든 도구 오류(4)가 아니라 실패 한 줄로 둔다
+    # Redrawing also gets tampered receipts that break the schema, so any exception is a failure line, not a tool error (exit 4).
     try:
         page = _read_nofollow(root, "receipt.html").decode("utf-8")
         same = page == render_html(receipt)
@@ -1718,7 +1683,7 @@ def verify(root):
             out.append((False, f"deck.json cannot be drawn again from this receipt ({type(e).__name__}: {str(e)[:200]})"))
     elif os.path.lexists(os.path.join(root, "deck.json")):
         out.append((False, "deck.json is there, but the receipt has no deck_meta"))
-    if format_version(receipt) >= 3:  # 형식 3: 결과 폴더 안내 파일도 receipt 에서 결정적으로 나온다
+    if format_version(receipt) >= 3:
         try:
             same = _read_nofollow(root, "README.txt").decode("utf-8") == render_readme(receipt)
             out.append((same, "README.txt is this receipt" if same else "README.txt differs from this receipt"))
@@ -1737,7 +1702,6 @@ def _tool_at_least(r, want):
     return bool(m) and tuple(int(x) for x in m.groups()) >= want
 
 
-# 검사마다 한 줄 영어 설명(0.7.0 README.txt). 콘솔·표의 검사 줄은 한국어라 영어 독자가 폴더만 받고도 뜻을 알게 한다
 CHECK_MEANING = (
     ("a-input", "the two trees look like the same service before and after, and the original has something to migrate"),
     ("a-cbom", "the converted tree's CBOM has no blocking classical location"),
@@ -1750,8 +1714,8 @@ CHECK_MEANING = (
 )
 
 
-CDX_17_SINCE = (0, 14, 0)  # pqlite/cdx.py 가 CycloneDX 1.7 을 쓰는 첫 판. README.txt 도 --verify 가 바이트까지 다시 맞춘다
-DEV_MAIN_LINK_SINCE = (0, 14, 0)  # README.txt 가 개발 판(X.Y.Z.devN) 증적의 안내 주소를 main 으로 적는 첫 판
+CDX_17_SINCE = (0, 14, 0)
+DEV_MAIN_LINK_SINCE = (0, 14, 0)
 DEV_VERSION = re.compile(r"\.dev[0-9]+$")
 
 
@@ -1792,7 +1756,7 @@ def render_readme(r):
 def _readme_070(r, verify_cmd):
     ver = r.get("tool_version", "")
     tag = re.match(r"[0-9]+\.[0-9]+\.[0-9]+", str(ver))
-    # 개발 판은 태그가 아직 없어 prove.doc_url 처럼 main 을 가리킨다. 0.14.0 전 판이 쓴 증적은 --verify 가 바이트로 다시 맞추므로 예전 꼴 그대로
+    # Dev versions have no tag yet, so link to main (as prove.doc_url). Receipts from before DEV_MAIN_LINK_SINCE keep the tag link: --verify re-matches README.txt bytes.
     if tag and DEV_VERSION.search(str(ver)) and _tool_at_least(r, DEV_MAIN_LINK_SINCE):
         tag = None
     base = f"https://github.com/g1mn/pqproof/blob/{'v' + tag[0] if tag else 'main'}"
@@ -1810,7 +1774,7 @@ def _readme_070(r, verify_cmd):
         f"  tables/cbom-*.cdx.json the same CBOM rows as CycloneDX {'1.7' if _tool_at_least(r, CDX_17_SINCE) else '1.6'}, "
         "for tools that read that format",
     ]
-    if r.get("systems"):  # SYSTEMS 를 준 실행만: 옛 증적의 README.txt 는 그대로 다시 그려진다
+    if r.get("systems"):
         lines.append(f"  artifacts/systems.json the SYSTEMS file ({len(r['systems']['systems'])} systems); receipt.html and "
                      "tables/report.md count what is left per system (시스템별 집계, 판정과 무관)")
     lines += [
@@ -1880,8 +1844,7 @@ def _impl_readme(r, verify_cmd):
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------------------------
-# 페이지: receipt.json만으로 결정적으로 그린다(verify가 다시 그려 비교한다).
+# Pages are drawn from receipt.json alone and deterministically: verify redraws them and compares.
 SCRIPT = """(function(){var r=document.documentElement,b=document.getElementById('theme');
 function set(t){r.setAttribute('data-theme',t);b.textContent=t==='dark'?'라이트':'다크';}
 var t='dark';try{t=localStorage.getItem('pqcproof-theme')||'dark'}catch(e){}
@@ -1925,12 +1888,11 @@ def pending_note(r, en=False):
     a = r.get("allowlist") or {}
     n, w, u = a.get("unreviewed") or 0, a.get("write_review") or 0, a.get("unused") or 0
     v = len((r.get("weakening") or {}).get("review") or []) if format_version(r) >= 2 else 0
-    m = len(a.get("legacy") or []) if format_version(r) >= 3 else 0  # 이름 규칙으로만 허용한 곳(형식 3부터)
-    c = len(a.get("composite") or []) if format_version(r) >= 3 else 0  # 복합 서명 위치(형식 3부터, 교차 리뷰 X26)
-    x = (a.get("expired") or 0) if format_version(r) >= 3 else 0  # 만료된 허용 항목(형식 3부터, 교차 리뷰 X31)
-    k = ((r.get("cbom") or {}).get("fixed") or {}).get("unresolved") or 0 if format_version(r) >= 3 else 0  # 열지 못한 키 자료(X27)
-    # 형식 3: 검토 필요인 검사 이름을 적는다(교차 리뷰 X30: a-input·b-tls 의 검토 필요가 판정 줄에 안 보였다). r-review·r-allow·a-cbom·
-    # c-classic 의 검토 필요는 앞의 수(검증 호출 제거, 허용 항목, 쓰기 경로, 복합 서명)가 이미 말한다
+    m = len(a.get("legacy") or []) if format_version(r) >= 3 else 0
+    c = len(a.get("composite") or []) if format_version(r) >= 3 else 0
+    x = (a.get("expired") or 0) if format_version(r) >= 3 else 0
+    k = ((r.get("cbom") or {}).get("fixed") or {}).get("unresolved") or 0 if format_version(r) >= 3 else 0
+    # r-review, r-allow, a-cbom and c-classic are left out: the counts above (removed verify calls, allow entries, write paths, composite signatures) already show their review state.
     rv = ([x["id"] for x in r.get("checks") or [] if x["status"] == "review" and x["id"] not in ("r-review", "r-allow", "a-cbom", "c-classic")]
           if format_version(r) >= 3 else [])
     if r["verdict"] != "pass" or not (v or n or w or u or m or c or x or k or rv):
@@ -2029,8 +1991,8 @@ def allow_sections(r):
     a, x = r.get("allowlist"), r.get("excluded")
     parts = []
     if a is not None:
-        rv = "unreviewed" in a  # 사람 확인 칸이 있는 증적만 '사람 확인' 열을 그린다
-        cov = "unused" in a  # 결함 D1 뒤 증적만 '원본에서 덮는 줄' 열과 안 쓰인 항목 문단을 그린다
+        rv = "unreviewed" in a
+        cov = "unused" in a
         rows, imps = [], set(a.get("imports") or [])
         sys_of = {x["n"]: x["systems"] for x in (r.get("systems") or {}).get("allow_entries", [])} if "systems" in r else None
         for e in a["entries"]:
@@ -2152,7 +2114,7 @@ def body_sections(r):
                 row += [_num(moved), _num(rev), _num(f.get("code", 0) - moved - rev) if f else _num("")]
             rows.append(row)
         exp = j["fixed"]["expect"]
-        # 옛 증적(사람 확인 칸 이전)은 예전 낱말 그대로 그린다(옛 receipt.html이 그대로 맞게). 새 증적은 NIST 보안레벨
+        # Receipts without the human review fields keep the old wording so their receipt.html still matches.
         level = "보안레벨 3 미만 PQC" if "unreviewed" in (r.get("allowlist") or {}) else "범주 3 미만 PQC"
         parts.append("<h2>(c) 고전 공개키·PQC 집계(residue)</h2><section>" + _table(
             ["계열", "원본 code", "원본 allow", "원본 comment", "고친 판 code", "고친 판 allow", "고친 판 comment"]
@@ -2165,8 +2127,7 @@ def body_sections(r):
                + (f" · <code>{_e(_few(j['fixed']['tests']['lines'], 8))}</code>" if j["fixed"]["tests"]["lines"] else "") + "</p>"
                if "tests" in j["fixed"] else "") + "</section>")
     t = r["tls"]
-    # 인증서 만료 칸(0.6.0, tls_probe 0.5.0 의 cert_not_after)은 값이 있는 증적에만 그린다(옛 receipt.html 이 그대로 맞게).
-    # 함께 제시·사슬 칸(tls_probe 0.8.0)과 시스템 칸(SYSTEMS)도 같다
+    # Draw the cert expiry, combined offer, chain and system columns only when the receipt has those values, so older receipt.html files still match.
     expiry = any(_obj(x.get("hybrid")).get("cert_not_after") for x in t["targets"])
     both = any("both" in x for x in t["targets"])
     sys_of = {x["target"]: x["system"] for x in r["systems"]["targets"]} if "systems" in r else None
@@ -2177,7 +2138,7 @@ def body_sections(r):
                 f"<br><span class=\"muted\">검증 사슬 {_e(h.get('verified_key') or '-')}</span>")
     p256 = ca_p256_applies(r)
 
-    def chain_cell(x):  # 판정 칸은 그대로 두고 사슬 칸에만 참고 글을 붙인다. 자기 산출물에만 링크하므로 출처 주소는 글로 둔다
+    def chain_cell(x):  # source URL stays plain text: the page links only to its own files
         if not p256:
             return chain(x.get("hybrid"))
         name, h = chain_source(x)
@@ -2208,10 +2169,9 @@ def body_sections(r):
     return parts
 
 
-# 형식 1 증적을 다시 그릴 때 쓰는 그 판의 낱말(옛 receipt.html 이 바이트까지 그대로 맞게). 고르는 기준은 증적의 note 다
 WORDS = {"title": "PQC 전환 검증 증적", "h1": "PQC 전환 검증 증적", "verify": "pqproof --verify 이_폴더",
          "app": "앱 계층 서명·래핑이 실제로 도는지는 앱 기능 시험이 따로 본다.", "legacy_rule": "오래된 이름 규칙"}
-WORDS_V2 = dict(WORDS, verify="bash prove.sh --verify 이_폴더")  # 형식 2 와 형식 1 둘째 공개본(NOTE_V2)의 낱말
+WORDS_V2 = dict(WORDS, verify="bash prove.sh --verify 이_폴더")
 LEGACY_WORDS = {"public-1": dict(WORDS_V2, title="PQC 전환 영수증", h1="PQC 전환 검증 영수증"), "v2": WORDS_V2}
 
 
@@ -2257,7 +2217,7 @@ def render_html(r):
     w = _words(r)
     basis = (f"<div><div class=\"muted\">판정 근거</div>pqproof {_e(r.get('tool_version'))} · 규칙 묶음 {_e(r.get('ruleset_version'))} · "
              f"증적 형식 {_num(r['format_version'])}<br>{_short(r.get('ruleset_sha256'))}</div>" if format_version(r) >= 2 else "")
-    # 통과인데 사람 확인 전 허용이 있으면 노란 배지에 '통과(허용 n건 사람 확인 전)'
+    # a pass with anything still waiting for review gets the yellow badge
     verdict = f'<span class="badge {_e("undecided" if pending_note(r) else r["verdict"])}">{_e(verdict_text(r))}</span>'
     inputs = "".join(
         f"<div><div class=\"muted\">{_e(label)}</div><code>{_e(i['path'])}</code><br>"
@@ -2401,8 +2361,7 @@ def render_impl_html(r):
     return "".join(parts)
 
 
-# ---------------------------------------------------------------------------------------------
-# deck.json: 발표 자료·대시보드에 옮기기 쉬운 요약. receipt.json만으로 결정적으로 만든다(verify가 다시 만들어 비교).
+# deck.json is built from receipt.json alone and deterministically: verify rebuilds it and compares.
 CHECK_LABEL = {"a-input": "입력 대조", "a-cbom": "막는 고전 위치 0", "b-weakening": "TLS 약화 없음", "b-tls": "TLS 하이브리드 협상",
                "c-classic": "사유 없는 고전 줄 0", "c-expect": "ML-KEM·ML-DSA 사용", "r-review": "검증 호출 유지",
                "r-allow": "허용 항목 사람 확인", "i-kpqc": "KpqC 참조판 KAT 일치", "i-nist": "NIST PQC 구현 감사(pq-verify)"}
@@ -2428,7 +2387,7 @@ def _short_where(e):
     if len(files) == 1:
         out.append(files[0])
     elif files:
-        top = posixpath.commonpath(files) if len(files) > 1 else files[0]  # 증적 경로는 늘 '/'(Windows 에서도 같은 deck.json)
+        top = posixpath.commonpath(files) if len(files) > 1 else files[0]  # receipt paths always use '/', so deck.json is the same on Windows
         out.append(f"{top}/ 파일 {len(files)}개")
     return ", ".join(out) or e["where"]
 
@@ -2452,7 +2411,7 @@ def deck_view(r):
     사람 확인 칸이 있는 증적은 verdict_text·verdict_text_en('통과(허용 2건 사람 확인 전)'), allow_unreviewed(확인 전 허용 항목 수),
     허용 목록 항목의 reviewed_by·reviewed_at(없으면 null)을 더 적는다. hybrid·legacy-name 은 규칙이라 이 칸이 없다."""
     m = r["deck_meta"]
-    if is_impl(r):  # 구현 검증(형식 4): 파라미터마다 맞은 판과 상태
+    if is_impl(r):
         return {"verdict": r["verdict"], "verdict_text": verdict_text(r), "verdict_text_en": verdict_text(r, en=True),
                 "receipt": r["receipt_id"][:12], "receipt_file": m["receipt_file"], "mode": "impl",
                 "impl": [{"param": x["param"], "name": x["name"], "status": x["status"], "matched": x["matched"], "summary": x["summary"]}
@@ -2468,7 +2427,7 @@ def deck_view(r):
     raw = lambda j: sum(v["code"] for v in j["families"].values()) if j else None  # noqa: E731
     left = None if jf is None else raw(jf) - lst.get("allowed", 0) - lst.get("hybrid", 0) - lst.get("review", 0)
     a = r.get("allowlist") or {}
-    rv = "unreviewed" in a  # 사람 확인 칸이 있는 증적만 새 칸을 적는다(옛 deck.json이 그대로 맞게)
+    rv = "unreviewed" in a  # only receipts with review fields get them, so older deck.json still match
     allowed = [{"where": _short_where(e), "kind": e["kind"], "why": e["why"], "what": e["what"], "status": e["status"],
                 "lines": len(e["allowed"]) + len(e["review"]),
                 **({"reviewed_by": e.get("reviewed_by"), "reviewed_at": e.get("reviewed_at")} if rv else {})}
@@ -2546,7 +2505,7 @@ def main(argv):
         print("usage: python3 -I -B pqlite/receipt.py verify RECEIPT_DIR")
         return 2
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")  # 한국어를 못 찍는 콘솔(Windows cp1252 등)에서도 죽지 않게
+        sys.stdout.reconfigure(errors="replace")  # do not crash on consoles that cannot print Korean (e.g. Windows cp1252)
     if not os.path.isdir(argv[1]):
         print(f"verify: no such folder: {argv[1]} (usage or input error, exit 2)", file=sys.stderr)
         return 2
@@ -2556,7 +2515,7 @@ def main(argv):
         return 2
     try:
         results = verify(argv[1])
-    except Exception as e:  # noqa: BLE001  도구 오류는 변조(1)와 가른다(교차 리뷰 X62)
+    except Exception as e:  # noqa: BLE001
         import traceback
         traceback.print_exc()
         print(f"verify: tool error ({type(e).__name__}: {str(e)[:200]}), not a verdict on the evidence (exit 4)", file=sys.stderr)
@@ -2565,7 +2524,7 @@ def main(argv):
         print(f"{'ok  ' if ok else 'FAIL'} {what}")
     bad = sum(1 for ok, _ in results if not ok)
     print(f"{'all checks pass' if not bad else f'{bad} check(s) failed'} ({len(results)} checks)")
-    if not bad:  # 0.7.0: 종료 0 은 증적이 그대로라는 뜻이지 전환이 통과했다는 뜻이 아니다. 기록된 판정을 한 줄 더 적는다
+    if not bad:
         try:
             with open(os.path.join(argv[1], "receipt.json"), encoding="utf-8") as f:
                 rec = json.load(f)

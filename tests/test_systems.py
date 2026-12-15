@@ -18,8 +18,10 @@ import unittest
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
 import prove  # noqa: E402
+from pqlite import allowlist as al  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 from pqlite import rules  # noqa: E402
+from pqlite import scan as scanmod  # noqa: E402
 from pqlite import systems as S  # noqa: E402
 from pqlite import tlsprobe as T  # noqa: E402
 
@@ -78,7 +80,7 @@ class Load(unittest.TestCase):
             with self.subTest(why):
                 with self.assertRaises(S.SystemsError):
                     S.load(data)
-        # 역순 범위는 파이썬 판마다 다르게 읽히므로(3.9~3.10 re.error, 3.11+ 빈 범위) 어느 판에서나 사용법 오류
+        # Reversed ranges read differently by Python version (3.9-3.10 raise re.error, 3.11+ give an empty range), so they are a usage error on every version.
         for p in ("[z-a]", "[a-/]", "src/[!c-a]/**"):
             with self.subTest(p):
                 with self.assertRaises(S.SystemsError) as e:
@@ -97,7 +99,7 @@ class Load(unittest.TestCase):
             with self.assertRaises(prove.UsageError):
                 prove.Params({"SYSTEMS": os.path.join(d, "none.json")})
             with self.assertRaises(prove.UsageError):
-                prove.Params({"SYSTEMS": d})  # 폴더: 읽기 오류는 도구 오류가 아니라 설정 오류
+                prove.Params({"SYSTEMS": d})
             self.assertIsNone(prove.Params({}).systems_defs)
 
 
@@ -118,8 +120,8 @@ class Assign(unittest.TestCase):
                                                             "tools/b.py"]}), ["배포 도구", "봉인 서비스"])
 
     def test_masked_rows_keep_folder_rule_literal_mask_and_ranges(self):
-        # scan.py 가 ? 로 바꾼 행(legacy?app/, ??/)에 대 보는 글롭: 슬래시 없는 폴더 이름은 폴더 규칙을 지키고, 바꾼 자리는 글자 ? 에만
-        # 맞으며(v1/ 같은 두 글자 폴더가 결제/** 에 들지 않게), 대괄호 범위는 바꾸지 않는다(파이썬 3.9 에서 역순 범위로 거부되지 않게)
+        # scan.py writes every character outside [A-Za-z0-9._/-] as '?'. A masked spot matches only a literal '?' (so v1/ is not a two-letter Hangul folder),
+        # and bracket ranges stay unmasked so [a-가] does not become a reversed range.
         defs = {"systems": [{"name": "L", "paths": ["legacy app"]}, {"name": "P", "paths": ["결제"]}, {"name": "Q", "paths": ["배송/**"]},
                             {"name": "R", "paths": ["src/[a-가]*.java"]}]}
         want = {"legacy?app/X.java:3": "L", "legacy app/X.java:3": "L", "legacyXapp/X.java:3": S.UNASSIGNED, "??/P.java:1": "P",
@@ -135,7 +137,6 @@ class Assign(unittest.TestCase):
                 self.assertEqual(json.loads(run.stdout), want)
 
     def test_globs_are_compiled_once(self):
-        # 글롭마다 정규식을 한 번만 만든다(_matcher 의 캐시). 빠지면 행마다 다시 컴파일해 수십 배 느려진다. 시간 대신 만든 수를 센다
         defs = {"systems": [{"name": f"s{i}", "paths": [f"svc{i}/**", f"*.k{i}"]} for i in range(500)]}
         rows = [f"other{n}/A.java:{n}" for n in range(200)]
         code = ("import json, sys; sys.path.insert(0, sys.argv[1]); from pqlite import systems as S; d = S.load(sys.argv[2].encode()); "
@@ -159,8 +160,6 @@ class Assign(unittest.TestCase):
         self.assertEqual(len(rc._cdx_system_problems(S, defs, "p", doc("status=block; xsystem=L"))), 1)
 
     def test_cyclonedx_rows_sharing_one_occurrence_key(self):
-        # 같은 (location, line) 짝: 한 줄의 여러 행, 그리고 split_loc 으로 겹치는 'a:1'·'a:01'·'a:001'. 짝마다 시스템을 한 번만 풀어야
-        # glob_work 상한 안에 든다
         defs = S.load(raw({"systems": [{"name": f"s{i}", "paths": [f"gen/F{i}_{j}.java" for j in range(10)]} for i in range(100)]
                           + [{"name": "a", "paths": ["a"]}]}))
         same = {("app.py", 1): ["app.py:1"] * 300}
@@ -173,7 +172,6 @@ class Assign(unittest.TestCase):
             counting = types.SimpleNamespace(of_loc=lambda d, x, calls=calls: calls.append(x) or S.of_loc(d, x))
             self.assertEqual(rc._cdx_system_problems(counting, defs, "p", doc, orig), [])
             self.assertEqual(len(calls), len(set(orig[k])), "one of_loc per distinct table location")
-        # 빈 위치와 파일 'unknown' 은 한 짝('unknown', None)이 된다. 시스템이 다르면 어느 행인지 가를 수 없으니 실패
         defs = S.load(raw({"systems": [{"name": "결제", "paths": ["unknown"]}]}))
         occ = [{"location": "unknown", "additionalContext": "system=결제"}] * 2
         doc = {"components": [{"name": "rsa", "evidence": {"occurrences": occ}, "properties": [{"name": "pqproof:system", "value": "결제"}]}]}
@@ -195,7 +193,6 @@ class Assign(unittest.TestCase):
         self.assertNotIn(S.UNASSIGNED, [x["name"] for x in S.summary(self.defs, rows[:1], [])], "no unassigned row when nothing is unassigned")
 
     def test_tls_state_follows_b_tls(self):
-        # SYSTEMS 에 적었으나 TLS_TARGETS 에 없는 주소는 재지 않음, b-tls 가 미판정이면(도구 오류·대조 실패) 대상 결과를 쓰지 않는다
         self.assertEqual(S.summary(self.defs, [], [])[0]["tls"], [{"target": "127.0.0.1:8443", "state": "not_probed"}])
         timeout = [{"target": "127.0.0.1:8443", "addr": "127.0.0.1:8443", "ok": False, "why": ["도구 오류"]}]
         self.assertEqual(S.summary(self.defs, [], timeout)[0]["tls"][0]["state"], "fail")
@@ -226,7 +223,6 @@ class Assign(unittest.TestCase):
                     self.assertEqual(S.glob_matches(p, rel), al.path_match(p, rel))
 
     def test_planned_targets_and_inventory(self):
-        # TLS_TARGETS 에 있는데 탐침이 재기 전에 멈춰 결과가 없으면 재지 않은 것이 아니라 미측정
         got = S.summary(self.defs, [], [], tls_valid=False, planned=["127.0.0.1:8443"])
         self.assertEqual(got[0]["tls"], [{"target": "127.0.0.1:8443", "state": "unmeasured"}])
         self.assertEqual([x["tls"] for x in S.summary(self.defs, [], [], with_tls=False)], [[], [], []], "inventory has no TLS rows")
@@ -262,7 +258,7 @@ class Run(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)  # setUpClass 가 만든 자기 폴더만
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_verdict_does_not_move(self):
         self.assertEqual((self.r["verdict"], self.code), (self.plain["verdict"], self.plain_code))
@@ -450,7 +446,6 @@ class Run(unittest.TestCase):
         self.assertIn("pqproof:system in tables/cbom-fixed.cdx.json", why)
 
     def test_cyclonedx_trace_is_the_property_not_the_bytes(self):
-        # 파일 이름이 "pqproof:system 으로 끝나 CycloneDX 위치 글에 그 바이트가 들어가도 SYSTEMS 흔적이 아니다
         tree = os.path.join(tempfile.mkdtemp(dir=self.tmp), "tree")
         shutil.copytree(CLASSIC, tree)
         pathlib.Path(tree, 'Dockerfile.x"pqproof:system').write_text('FROM debian:bullseye\nKeyPairGenerator.getInstance("RSA")\n',
@@ -460,7 +455,6 @@ class Run(unittest.TestCase):
         self.assertTrue(b'"pqproof:system"' in pathlib.Path(out, "tables", "cbom-fixed.cdx.json").read_bytes())
         self.assertNotEqual(code, 3)
         self.assertEqual([w for ok, w in rc.verify(out) if not ok], [])
-        # 같은 속성 이름을 JSON 이스케이프로 적어 바이트 검색을 피한 위조
         copy = os.path.join(os.path.dirname(tree), "copy")
         shutil.copytree(self.out, copy)
         cdx = pathlib.Path(copy, "tables", "cbom-fixed.cdx.json")
@@ -474,7 +468,6 @@ class Run(unittest.TestCase):
         self.assertIn("pqproof:system in tables/cbom-fixed.cdx.json", why)
 
     def test_a_note_with_system_text_is_not_a_trace(self):
-        # 소스 줄 발췌(비고)에 '; system=prod' 가 들어 있어도 SYSTEMS 없는 정상 실행이다: 자체 확인 ok, --verify 0(파이썬마다)
         tree = os.path.join(tempfile.mkdtemp(dir=self.tmp), "tree")
         shutil.copytree(CLASSIC, tree)
         pathlib.Path(tree, "tools", "gen.py").write_text("from cryptography.hazmat.primitives.asymmetric import rsa\n"
@@ -490,12 +483,10 @@ class Run(unittest.TestCase):
                 ver = subprocess.run(["bash", str(PROOF / "prove.sh"), "--verify", out], capture_output=True, text=True,
                                      env=dict(os.environ, PYTHON=py), timeout=300)
                 self.assertEqual(ver.returncode, 0, ver.stdout[-3000:])
-        # 옛 증적처럼 CBOM 표가 읽히지 않으면(csv 칸 한도 등) 발췌의 글자를 흔적으로 보지 않는다
         pathlib.Path(out, "tables", "cbom-fixed.csv").write_bytes(b"\xff\xfe")
         self.assertIsNone(rc.systems_record(out, json.loads(pathlib.Path(out, "receipt.json").read_text(encoding="utf-8"))))
 
     def test_file_names_with_colon_line_or_hash_number(self):
-        # 'k.pem:12'·'tools/key#2' 는 CBOM 위치 꼴(경로:줄, 경로#n)과 닮은 파일 이름이다. CycloneDX 의 위치도 표와 같은 파일로 풀어야 한다
         tree = os.path.join(tempfile.mkdtemp(dir=self.tmp), "tree")
         shutil.copytree(CLASSIC, tree)
         key = subprocess.run([prove.default_openssl(), "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
@@ -521,8 +512,8 @@ class Run(unittest.TestCase):
                 self.assertEqual(ver.returncode, 0, ver.stdout[-3000:])
 
     def test_locations_ending_in_colon_digits(self):
-        # pqlite/cdx.py split_loc 은 끝의 ':숫자' 를 int 줄 번호로 떼어 앞자리 0 을 잃는다: 별칭 'prod:007'·'svc:05' 는 '#prod' 와
-        # line 7, 줄 없는 파일 'ssh_host_rsa:01' 은 'ssh_host_rsa' 와 line 1. CycloneDX 로 CBOM 행을 찾는 곳은 표 쪽도 같은 함수로 나눈다
+        # pqlite/cdx.py split_loc turns a trailing ':digits' into an int line and drops leading zeros ('ssh_host_rsa:01' becomes
+        # 'ssh_host_rsa', line 1), so CycloneDX lookups split the table side with the same function.
         tree = os.path.join(tempfile.mkdtemp(dir=self.tmp), "tree")
         shutil.copytree(CLASSIC, tree)
         d = os.path.join(tree, "keys")
@@ -581,7 +572,7 @@ class Run(unittest.TestCase):
                 self.assertIn("FAIL systems cannot be checked again", res.stdout)
 
     def test_cyclonedx_occurrences_follow_the_cbom_rows(self):
-        # 부풀린 occurrence 는 glob_work 밖의 다시 풀기가 된다(시간 끌기). 위치 모음이 표와 다르면 다시 풀기 전에 실패
+        # Padded occurrences would be resolved again outside the glob_work limit (a stall): a location set that differs from the table must fail first.
         out = os.path.join(tempfile.mkdtemp(dir=self.tmp), "ev")
         shutil.copytree(self.out, out)
         r = json.loads(pathlib.Path(out, "receipt.json").read_text(encoding="utf-8"))
@@ -595,7 +586,6 @@ class Run(unittest.TestCase):
         self.assertIn("are not the locations of its CBOM table", why)
 
     def test_cbom_table_without_use_column_and_empty_cyclonedx(self):
-        # 용도·종류 열이 없으면 occurrence 짝을 만들 수 없다: 빈 components 와 맞춰 보지 않고 실패
         out = os.path.join(tempfile.mkdtemp(dir=self.tmp), "ev")
         shutil.copytree(self.out, out)
         r = json.loads(pathlib.Path(out, "receipt.json").read_text(encoding="utf-8"))
@@ -615,8 +605,6 @@ class Run(unittest.TestCase):
         self.assertIn("no 위치 and 용도·종류 columns", why)
 
     def test_one_line_with_many_rows_stays_fast(self):
-        # 한 줄에 알고리즘 300개(같은 짝의 행 300개)와 글롭 1000개. 호출 수는 위 단위 시험이 세고, 여기서는 끝까지 도는지와
-        # 느린 러너도 넘지 않을 상한만 본다
         tree = os.path.join(tempfile.mkdtemp(dir=self.tmp), "tree")
         shutil.copytree(CLASSIC, tree)
         line = " ".join(f'Signature.getInstance("SHA{i}withRSA");' for i in range(300))
@@ -638,7 +626,6 @@ class Run(unittest.TestCase):
         self.assertLess(took, 300)
 
     def test_c2_forgery_exits_1(self):
-        # SYSTEMS 로 돌린 증적에서 systems 칸·설정·사본·표의 시스템 칸·CycloneDX 속성을 다 지우고 context 의 system= 만 남긴 위조
         out = os.path.join(tempfile.mkdtemp(dir=self.tmp), "c2")
         shutil.copytree(self.out, out)
         for name in ("cbom-orig.csv", "cbom-fixed.csv", "tls.csv"):
@@ -687,7 +674,7 @@ class Run(unittest.TestCase):
                 c["properties"] = [q for q in c.get("properties", []) if q["name"] != "pqproof:system"]
             return doc
 
-        def nested(doc):  # 겉 컴포넌트에서는 흔적을 다 지우고 원래 컴포넌트를 한 겹 안에 둔다
+        def nested(doc):
             doc = no_props(doc)
             for c in doc["components"]:
                 for o in c["evidence"]["occurrences"]:
@@ -741,7 +728,6 @@ class Run(unittest.TestCase):
         return r, {row[0]: row[-1] for row in table[1:]}
 
     def test_keystore_aliases_belong_to_the_keystore_file(self):
-        # cbom-scan.sh 는 키스토어 행을 '경로#별칭' 으로 적는다. 시스템은 # 앞의 파일 경로로 정한다
         def add(tree):
             d = os.path.join(tree, "keys")
             os.makedirs(d)
@@ -763,7 +749,6 @@ class Run(unittest.TestCase):
                 self.assertEqual(r["systems"]["unmatched"] != [], want == S.UNASSIGNED)
 
     def test_folders_scan_py_masks_still_match(self):
-        # scan.py 는 [A-Za-z0-9._/-] 밖 글자를 ? 로 적는다(공백·한글 폴더). 같은 폴더의 cbom-scan 행과 같은 시스템이어야 한다
         def add(tree):
             for folder in ("legacy app", "결제"):
                 os.makedirs(os.path.join(tree, folder))
@@ -885,7 +870,6 @@ class Run(unittest.TestCase):
         ok, why = rc.tls_table_record(out, r, listed)
         self.assertFalse(ok)
         self.assertIn("1 rows, the receipt has 0 TLS targets", why)
-        # 표를 통째로 빼고 artifacts 와 receipt_id 를 다시 맞춘 위조
         out = os.path.join(tempfile.mkdtemp(dir=self.tmp), "notls")
         shutil.copytree(self.out, out)
         os.remove(os.path.join(out, "tables", "tls.csv"))
@@ -919,7 +903,6 @@ class Run(unittest.TestCase):
         cases = {"lone surrogate": (rewrite(lambda r: r["params"].update(allow="a\ud800"),
                                             lambda r: json.dumps(r, indent=2, sort_keys=True) + "\n"), "lone surrogate"),
                  "no such date": (rewrite(bad_date, rc.dumps), "started_at '2026-02-30'")}
-        # 날짜는 사람 확인 날짜가 있는 항목에서만 계산된다(사본의 바이트가 바뀐 것은 해시 검사가 따로 잡는다)
         copy = pathlib.Path(cases["no such date"][0], "artifacts", "allow-list.json")
         copy.write_text(json.dumps([dict(x, reviewed_by="kim", reviewed_at="2026-01-05") for x in json.loads(copy.read_text())]),
                         encoding="utf-8")
@@ -988,7 +971,6 @@ class LiveTls(unittest.TestCase):
                         self.assertIn("ok   systems match", ver.stdout)
                         sy = json.loads(pathlib.Path(out, "receipt.json").read_text(encoding="utf-8"))["systems"]
                         self.assertEqual(sy["summary"][0]["tls"], [{"target": target, "state": "pass"}] * 2)
-                # tls.csv 의 결과 칸은 receipt 의 접속 기록과 같아야 한다
                 rec = json.loads(pathlib.Path(out, "receipt.json").read_text(encoding="utf-8"))
                 listed = {a["path"]: a["sha256"] for a in rec["artifacts"]}
                 self.assertEqual(rc.tls_table_record(out, rec, listed), (True, "tables/tls.csv matches tls.targets (2 targets)"))
@@ -1006,7 +988,6 @@ class LiveTls(unittest.TestCase):
                         ok, why = rc.tls_table_record(edited, rec, listed)
                         self.assertFalse(ok)
                         self.assertIn(want, why)
-                # 형식 5 는 세 접속을 모두 요구한다: both 를 지우고 receipt_id 를 다시 맞춘 증적은 실패(1)
                 gone = os.path.join(d, "no-both")
                 shutil.copytree(out, gone)
                 rp = pathlib.Path(gone, "receipt.json")
@@ -1029,7 +1010,6 @@ class LiveTls(unittest.TestCase):
 
 class OldEvidence(unittest.TestCase):
     def test_csv_errors_in_old_evidence_are_a_failed_check(self):
-        # 칸 하나가 csv 칸 한도(131072자)를 넘거나 NUL 바이트가 든 표: 0.12.0 은 해시 불일치 실패(1)였고 도구 오류(4)가 되면 안 된다
         src = PROOF / "tests" / "golden" / "evidence" / "f4-v0.6.0"
         for name, payload in (("long cell", b'"' + b"x" * 140000 + b'"\n'), ("NUL byte", b"a,\x00b\n")):
             with self.subTest(name), tempfile.TemporaryDirectory() as d:
@@ -1044,6 +1024,40 @@ class OldEvidence(unittest.TestCase):
                 self.assertEqual(res.returncode, 1, res.stdout[-2000:] + res.stderr[-2000:])
                 self.assertIn("FAIL tables/cbom-fixed.csv: ", res.stdout)
                 self.assertNotIn("Error:", res.stdout)
+
+
+class SameAsElsewhere(unittest.TestCase):
+    """pqlite/systems.py keeps its own copies of patterns that live in other files."""
+
+    EVERY = "".join(map(chr, range(0x110000)))
+
+    def test_control_matches_the_allowlist(self):
+        self.assertEqual(S.CONTROL.findall(self.EVERY), al.CONTROL.findall(self.EVERY),
+                         "pqlite/systems.py CONTROL and pqlite/allowlist.py CONTROL must match the same characters: change both ranges together")
+
+    def test_scan_safe_is_the_path_safe_alphabet(self):
+        self.assertEqual("".join(S.SCAN_SAFE.findall(self.EVERY)), "".join(scanmod.PATH_SAFE.findall(self.EVERY)),
+                         "pqlite/systems.py SCAN_SAFE must accept exactly the characters of pqlite/scan.py PATH_SAFE: change both character classes together")
+
+    def test_keystore_extensions_are_the_ones_cbom_scan_opens(self):
+        text = (PROOF / "scan" / "cbom-scan.sh").read_text(encoding="utf-8")
+        start = text.index("\nscan_keys() {")
+        body = text[start:text.index("\n}\n", start)]
+        find = re.search(r'find "\$ROOT" \$PRUNE -type f \\\(([^\n]*)\\\) -print[^\n]*\n[^\n]*scan_store', body)
+        ours = re.fullmatch(r"\(\.\+\?\\\.\(\?:([\w|]+)\)\)#", S.KEYSTORE_LOC.pattern)
+        self.assertTrue(find and ours, "scan/cbom-scan.sh scan_keys or pqlite/systems.py KEYSTORE_LOC changed shape: update this test to read the extensions")
+        self.assertEqual(set(ours[1].split("|")), set(re.findall(r"-name '\*\.(\w+)'", find[1])),
+                         "pqlite/systems.py KEYSTORE_LOC must list the keystore extensions that scan/cbom-scan.sh scan_keys passes to scan_store: "
+                         "change both lists together")
+
+    def test_hostport_is_the_address_part_of_tls_targets(self):
+        samples = ["127.0.0.1:8443", "API.Example.com:443", "[::1]:8443", "::1:443", "a_b-c.d:65535", "h:1", "h:123456", "h:", ":443",
+                   "h:44a", "h :443", "hôst:443", "h/x:443", "h:443@name", "h:443#tofu", "h:443 ", ""]
+        for s in samples:
+            with self.subTest(addr=s):
+                m = prove.TARGET.fullmatch(s)
+                self.assertEqual(bool(S.HOSTPORT.fullmatch(s)), bool(m and m["addr"] == s),
+                                 "pqlite/systems.py HOSTPORT must accept the same addresses as the addr group of prove.py TARGET: change both patterns together")
 
 
 if __name__ == "__main__":
