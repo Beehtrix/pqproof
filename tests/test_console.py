@@ -3,6 +3,7 @@
 같은 receipt_id), 기본(한국어) 화면이 언어 옵션 전 판과 같은지(tests/console_ko.py, tests/fixtures/console-ko.json).
 변이 사례의 도구 글은 tests/mutations/console-texts.json 에 모아 두었다(변이 시험 실행기가 사례마다 같은 검사를 살아 있는 증적으로도
 한다). 다시 모으기: run_mutations.py --work <폴더> --keep 뒤 python3 tests/test_console.py harvest <폴더>."""
+import ast
 import contextlib
 import io
 import json
@@ -247,6 +248,48 @@ class UserValues(unittest.TestCase):
         for ko, values, want in cases:
             self.assertEqual(con.en(ko, con.keep_values(values)), want, ko)
 
+    def test_skipped_lines_are_parsed(self):
+        from pqlite import rules
+        for why in ("", "트리 밖", "건너뛴 폴더"):
+            for z in (False, True):
+                line = rules.link_text({"path": "앱/링크", "target": "../밖", "why": why, "zip": z})
+                m = con.SKIPPED.match(line)
+                self.assertEqual((m["link"], m["target"]) if m else None, ("앱/링크", "../밖"),
+                                 f"pqlite/console.py SKIPPED must read the link lines pqlite/rules.py link_text writes: {line!r}")
+        tmp = tempfile.mkdtemp(prefix="pqproof-skipped-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        t = pathlib.Path(tmp, "tree")
+        (t / "앱").mkdir(parents=True)
+        (t / "dist").mkdir()
+        (t / "앱" / "키.java").write_text("class A {}\n", encoding="utf-8")
+        (t / "앱" / "큰파일.java").write_text("// " + "a" * 100 + "\n", encoding="utf-8")
+        (t / "dist" / "묶음.js").write_text("x = 1\n", encoding="utf-8")
+        os.symlink("/etc/hosts", t / "밖링크")
+        os.symlink("dist/묶음.js", t / "안링크")
+        info = prove.prepare_input(str(t), os.path.join(tmp, "out"), "fixed", max_bytes=50)[0]
+        got = []
+        for line in info["skipped"] + info["oversize"]:
+            m = con.SKIPPED.match(line)
+            self.assertIsNotNone(m, f"pqlite/console.py SKIPPED must read the folder, link and oversize lines prove.prepare_input writes: {line!r}")
+            got += [g for g in m.groups() if g]
+        self.assertEqual(sorted(got), sorted(["dist", "밖링크", "/etc/hosts", "안링크", "dist/묶음.js", "앱/큰파일.java"]))
+
+    def test_user_values_are_cut_at_a_length_in_cuts(self):
+        found = []
+        for f in [*(PROOF / "pqlite").glob("*.py"), PROOF / "prove.py"]:
+            for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if not (isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice) and n.slice.lower is None
+                        and n.slice.step is None and isinstance(n.slice.upper, ast.Constant)):
+                    continue
+                v = n.value
+                if isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr == "sub" and len(v.args) == 2:
+                    v = v.args[1]
+                if isinstance(v, ast.Subscript) and isinstance(v.slice, ast.Constant) and v.slice.value in ("where", "target"):
+                    found.append((f.name, n.lineno, n.slice.upper.value))
+        self.assertGreaterEqual(len(found), 9, found)
+        self.assertEqual([x for x in found if x[2] not in con.CUTS], [],
+                         "a user value cut at a length missing from pqlite/console.py CUTS is not masked: add the length to CUTS")
+
     def test_oversize_entry_is_parsed(self):
         r = {"inputs": {"fixed": {"oversize": ["src/큰파일.java (2,000,000바이트)"]}}}
         act = ("공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 0 · 크기 한도(1,048,576바이트)를 넘어 scan.py·약화·허용 검사가 "
@@ -278,6 +321,22 @@ class UserValues(unittest.TestCase):
             tlsprobe.ContainerRunner(d, "web", docker="false")  # false stands in for docker: always fails with empty stderr
         text = f"TLS 실측을 믿을 수 없음: 컨테이너 모드 준비 실패: {str(cm.exception).strip()[:300]}"
         self.assertEqual(con.en(text), "the TLS measurement cannot be trusted: container mode setup failed: docker inspect web failed:")
+
+
+class TlsNames(unittest.TestCase):
+    def test_handshake_names_match_the_probe_and_the_english_screen(self):
+        from pqlite import tlsprobe as tp
+        trust = {"hybrid": "system", "classical": "ca-file", "both": "tofu"}
+        bad = {k: tp.Handshake(ok=False, group=None, protocol=None, error=tp.VERIFY_FAILED + "x509: unknown authority", client="openssl",
+                               trust=v) for k, v in trust.items()}
+        why = tp.target_verdict(bad["hybrid"], bad["classical"], both=bad["both"])[1]
+        self.assertEqual(set(rc.HANDSHAKE_NAME), set(rc.TLS_RESULT["properties"]))
+        self.assertEqual(len(why), len(trust), why)
+        for key, (ko, en) in rc.HANDSHAKE_NAME.items():
+            line = f"{tp.UNVERIFIED_WHY}({ko}, trust={trust[key]}): {bad[key].error}"
+            self.assertIn(line, why, f"pqlite/tlsprobe.py names the {key} handshake differently from pqlite/receipt.py HANDSHAKE_NAME")
+            self.assertIn(f"({en}, ", con.en(line) or "",
+                          "pqlite/console.py must turn the pqlite/receipt.py HANDSHAKE_NAME Korean name into its English name")
 
 
 class ImplTexts(unittest.TestCase):

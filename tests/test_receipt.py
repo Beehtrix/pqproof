@@ -359,6 +359,23 @@ class CaP256(unittest.TestCase):
         self.assertNotIn("<span class=\"muted\">옛 클라이언트 접속</span>", old)
         self.assertNotIn(R.CA_P256_URL, old)
 
+    def test_any_one_chain_field_picks_the_handshake_and_reaches_report_md(self):
+        labels = {"chain_sig": "사슬 서명", "chain_key": "보낸 사슬 공개키", "verified_key": "검증 사슬 공개키"}
+        for field, label in labels.items():
+            with self.subTest(field):
+                r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", refused=True)
+                cl = r["tls"]["targets"][0]["classical"]
+                for k in labels.keys() - {field}:
+                    del cl[k]
+                self.assertEqual(R.chain_source(r["tls"]["targets"][0])[0], "classical")
+                self.assertIn(f"; 옛 클라이언트 접속의 {label} `{cl[field]}`", prove.report_md(r, [], None),
+                              "prove.py report_md must list the same three chain fields that pqlite/receipt.py chain_source looks at")
+
+    def test_tls_table_heads_use_the_handshake_names(self):
+        page = R.render_html(self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-384", "ECDSA-P-256,ECDSA-P-384"))
+        for key, (ko, _) in R.HANDSHAKE_NAME.items():
+            self.assertIn(f"<th>{ko}", page, f"the receipt.html TLS table must head the {key} column with pqlite/receipt.py HANDSHAKE_NAME")
+
     def test_report_md_marks_it(self):
         r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256")
         md = prove.report_md(r, [], None)
