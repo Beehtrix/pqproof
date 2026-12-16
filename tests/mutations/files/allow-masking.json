@@ -1,4 +1,5 @@
 [
   {"where": "src/main/java/demo/sealer/Sealer.java:1-52", "what": "old record reader", "why": "records sealed before the migration must still open", "kind": "fallback"},
-  {"where": "tools/sign_manifest.py:1-44", "what": "old signature export", "why": "archived manifests keep their old signatures", "kind": "kept"}
+  {"where": "tools/sign_manifest.py:1-44", "what": "old signature export", "why": "archived manifests keep their old signatures", "kind": "kept"},
+  {"where": "tools/seal_key.go:1-56", "what": "old key exchange", "why": "data keys sealed before the migration must still open", "kind": "fallback"}
 ]

@@ -148,8 +148,8 @@
    "about_en": "Choose crypto-agile solutions and set criteria for ending support for traditional algorithms.",
    "about_ko": "암호 민첩성을 갖춘 방식을 고르고, 기존 알고리즘 지원을 끝낼 기준을 정한다.",
    "status": "partial",
-   "note_en": "Ending traditional support is a checked setting: with CLASSIC=deny, b-tls fails a target that still accepts an old client (X25519, P-256). Classical lines kept on purpose need an allowlist entry with a reason and a person's review.",
-   "note_ko": "기존 방식 지원 종료를 설정으로 확인한다. CLASSIC=deny이면 옛 클라이언트(X25519, P-256)를 아직 받는 대상을 b-tls가 실패로 본다. 일부러 남긴 기존 공개키 줄은 사유와 사람 확인이 있는 허용 목록 항목이 있어야 한다.",
+   "note_en": "Ending traditional support is a checked setting: with CLASSIC=deny, b-tls fails a target that still accepts an old client (X25519, P-256 and from 0.13.0 P-384). Classical lines kept on purpose need an allowlist entry with a reason and a person's review.",
+   "note_ko": "기존 방식 지원 종료를 설정으로 확인한다. CLASSIC=deny이면 옛 클라이언트(X25519, P-256, 0.13.0부터 P-384)를 아직 받는 대상을 b-tls가 실패로 본다. 일부러 남긴 기존 공개키 줄은 사유와 사람 확인이 있는 허용 목록 항목이 있어야 한다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",
@@ -181,8 +181,8 @@
    "about_en": "Check that systems really use PQC suites in TLS and do not fall back to traditional cryptography.",
    "about_ko": "시스템이 TLS에서 실제로 PQC 묶음을 쓰고 기존 암호로 내려가지 않는지 확인한다.",
    "status": "partial",
-   "note_en": "b-tls connects to each TLS target twice from a pinned client: once offering only the hybrid group, which must be negotiated, and once as an old client, which CLASSIC=deny requires to be refused.",
-   "note_ko": "b-tls가 고정한 클라이언트로 TLS 대상마다 두 번 접속한다. 한 번은 하이브리드 그룹만 제시해 그 그룹으로 협상해야 하고, 한 번은 옛 클라이언트로 접속해 CLASSIC=deny이면 거절돼야 한다.",
+   "note_en": "b-tls tests each TLS target with three offers from a pinned client: once offering only the hybrid group, which must be negotiated; once as an old client, which CLASSIC=deny requires to be refused; and once offering the hybrid group together with X25519, P-256 and P-384, where the server must pick the hybrid group (from 0.13.0).",
+   "note_ko": "b-tls가 고정한 클라이언트로 TLS 대상마다 세 가지 제시로 검사한다. 하이브리드 그룹만 제시하면 그 그룹으로 협상해야 하고, 옛 클라이언트로 접속하면 CLASSIC=deny일 때 거절돼야 하며, 하이브리드 그룹을 X25519·P-256·P-384와 함께 제시하면 서버가 하이브리드 그룹을 골라야 한다(0.13.0부터).",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",

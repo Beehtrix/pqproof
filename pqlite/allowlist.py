@@ -638,19 +638,18 @@ class Exclusions:
         return [x["pattern"] for x in self.items]
 
     def match(self, rel):
-        for x in self.items:
-            p = x["pattern"]
-            if "/" not in p:
-                if fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], p) or fnmatch.fnmatchcase(rel, p):
-                    return True
-                if not GLOB.search(p) and rel.startswith(p + "/"):  # 'data' = 맨 위 data 폴더
-                    return True
-                continue
-            if p.endswith("/**") and (rel.startswith(p[:-3] + "/") or rel == p[:-3]):
-                return True
-            if fnmatch.fnmatchcase(rel, p.replace("**", "*")) or rel == p or rel.startswith(p + "/"):
-                return True
-        return False
+        return any(path_match(x["pattern"], rel) for x in self.items)
+
+
+def path_match(p, rel):
+    """글롭 p(Exclusions.norm 을 거친 것)가 상대 경로 rel 에 맞는가. EXCLUDE 와 SYSTEMS(pqlite/systems.py)가 같이 쓴다."""
+    if "/" not in p:
+        if fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], p) or fnmatch.fnmatchcase(rel, p):
+            return True
+        return not GLOB.search(p) and rel.startswith(p + "/")  # 'data' = 맨 위 data 폴더
+    if p.endswith("/**") and (rel.startswith(p[:-3] + "/") or rel == p[:-3]):
+        return True
+    return fnmatch.fnmatchcase(rel, p.replace("**", "*")) or rel == p or rel.startswith(p + "/")
 
 
 def from_recon(excl, recon, recon_label):

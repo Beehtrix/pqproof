@@ -251,6 +251,35 @@
     "/usr/bin/openssl"
    ],
    "report_section_removed": null
+  },
+  {
+   "name": "f4-v0.12.0-tls",
+   "label": "pqproof 0.12.0 (tag v0.12.0), bundled examples classic -> pqc, two trees with one local TLS target (tls_probe 0.7.0 server, hybrid group and X25519, CA file), format 4. artifacts/tls/ref/key.pem is the throwaway key 0.12.0 generated for its 127.0.0.1 reference servers in that run (localhost and 127.0.0.1 only, CA key never written, certificate valid until 2026-12-10 16:51 UTC); kept because the evidence hashes it",
+   "format_version": 4,
+   "verdict": "pass",
+   "checks": {
+    "a-input": "pass",
+    "a-cbom": "pass",
+    "b-weakening": "pass",
+    "b-tls": "pass",
+    "c-classic": "pass",
+    "c-expect": "pass",
+    "r-review": "pass",
+    "r-allow": "na"
+   },
+   "receipt_id": "819c2c127701e6a445c4865cc70ae4595207329655a61569cec62ebcd9de6a54",
+   "source_receipt_id": "237219901a5b57396df9632df35dcfa2303474e4b18d79d5ae486ec63d70a69c",
+   "source_receipt_html_sha256": "b9fba0e896c74b3ff7c6adeff45892d3968813485fda3566c450929d8372e379",
+   "source_verified_by_this_tool": true,
+   "paths_replaced": [
+    "/work/proof-out",
+    "/opt/pqproof-0.12.0/venv/bin/python3",
+    "/opt/pqproof-0.12.0/bin",
+    "/work/tls",
+    "/opt/pqproof-0.12.0",
+    "/usr/local/bin/openssl"
+   ],
+   "report_section_removed": null
   }
  ]
 }

@@ -19,6 +19,7 @@ SHA-256이다. `python3 -I -B pqlite/receipt.py verify OUT`(또는 prove.sh --ve
 곳(실행 출력, 제출 목록)에서 받은 값과 비교할 때만 의미가 있다.
 """
 import base64
+import csv
 import hashlib
 import html
 import json
@@ -121,6 +122,22 @@ EXCLUDED = strict(items={"type": "array", "items": strict(pattern=STR, **{"from"
                   recon_file=STR_OR_NULL, recon_digest=SHA_OR_NULL, count_orig=INT, count_fixed=INT, files_orig=STRS,
                   files_fixed=STRS)
 DECK_META = strict(receipt_file=STR, verify_cmd=STR, ev=STR)
+# tls.targets[]·baseline[] 의 접속 한 번(pqlite/tlsprobe.py Handshake.to_json). 옛 탐침은 칸이 적어 여기서는 꼴만 보고, 형식 5 스키마
+# 파일은 모든 칸을 필수로 한다(tests/make_schemas.py)
+HANDSHAKE = {"type": ["object", "null"], "properties": dict(
+    ok=BOOL, group=STR_OR_NULL, protocol=STR_OR_NULL, error=STR_OR_NULL, client=STR, cert_sig=STR_OR_NULL, cert_key=STR_OR_NULL,
+    trust=STR_OR_NULL, cipher=STR_OR_NULL, cert_not_after=STR_OR_NULL, chain_sig=STR_OR_NULL, chain_key=STR_OR_NULL,
+    verified_key=STR_OR_NULL, kind={"enum": ["hybrid", "classical", "failed"]})}
+TLS_RESULT = {"type": "object", "properties": {"hybrid": HANDSHAKE, "classical": HANDSHAKE, "both": HANDSHAKE}}
+# SYSTEMS=<파일>(KISA 가이드 초안 K3·K7·K15·K16): 시스템 정의 사본과 시스템별 집계. 안 주면 칸이 없다(pqlite/systems.py record)
+SYSTEMS = strict(source=STR, file=PATH, file_sha256=SHA,
+                 systems={"type": "array", "items": strict(name=STR, paths=STRS, tls=STRS, owner=STR_OR_NULL, plan=STR_OR_NULL)},
+                 summary={"type": "array", "items": strict(name=STR, blocking=INT, allowed=INT, owner=STR_OR_NULL, plan=STR_OR_NULL,
+                                                           tls={"type": "array", "items": strict(
+                                                               target=STR, state={"enum": ["pass", "fail", "unmeasured", "not_probed"]})})},
+                 targets={"type": "array", "items": strict(target=STR, system=STR)},
+                 allow_entries={"type": "array", "items": strict(n=INT, systems=STRS)},
+                 unmatched={"type": "array", "items": strict(system=STR, kind={"enum": ["paths", "tls"]}, value=STR)})
 _TOP_REQ = ["format", "receipt_id", "note", "verdict", "started_at", "finished_at", "inputs", "tools", "params", "changed", "cbom",
             "java", "tls", "weakening", "checks", "timeline", "extra", "artifacts"]
 # allowlist·excluded·deck_meta·params.allow·exclude·recon·require_review는 나중에 보탰다. 그 전 증적도 읽히게 필수로 두지 않는다.
@@ -138,7 +155,7 @@ SCHEMA = obj(_TOP_REQ,
                classic={"enum": ["allow", "deny"]}, expect=STRS, scope={"enum": ["all", "kex"]}, tls_via=STR, tls_targets=STRS,
                tls_targets_orig=STRS, residue=STR, allow=STR, exclude=STRS, recon=STR, require_review=BOOL, profile=STR,
                fail_on_review=BOOL, require_resolved=BOOL, expect_from={"enum": ["names", "api"]}, review_max_age_days=INT_OR_NULL,
-               max_file_bytes=INT, mode={"enum": ["pair", "check"]}),
+               max_file_bytes=INT, mode={"enum": ["pair", "check"]}, systems=STR),
     changed=strict(added=STRS, removed=STRS, modified=STRS, file=PATH, file_sha256=SHA),
     cbom=strict(orig=CBOM_SIDE, fixed=CBOM_SIDE),
     java=strict(residue_kind={"enum": ["custom", "generic", "none"]}, script=PATH_OR_NULL, script_sha256=SHA_OR_NULL,
@@ -146,7 +163,7 @@ SCHEMA = obj(_TOP_REQ,
     tls=obj(["signals", "client_signals", "applicable", "via", "controls", "control_problem", "targets", "baseline", "log", "log_sha256"],
             signals=STRS, client_signals=STRS, applicable=BOOL, via=STR,
                controls={"type": ["object", "null"]}, control_problem=STR_OR_NULL,
-               targets={"type": "array", "items": ANY_OBJ}, baseline={"type": "array", "items": ANY_OBJ},
+               targets={"type": "array", "items": TLS_RESULT}, baseline={"type": "array", "items": TLS_RESULT},
                log=PATH_OR_NULL, log_sha256=SHA_OR_NULL, probe_build={"enum": ["release", "local", "unchecked", None]}),
     weakening=strict(deny=STRS, review={"type": "array", "items": strict(path=STR, rule=STR, before=INT, after=INT,
                                                                            detail=STR, reason=STR)},
@@ -156,9 +173,9 @@ SCHEMA = obj(_TOP_REQ,
     extra={"type": "array", "items": strict(source=STR, path=PATH, path_sha256=SHA)},
     artifacts={"type": "array", "minItems": 1, "items": strict(path=PATH, bytes=INT, sha256=SHA)},
     allowlist=ALLOWLIST, excluded=EXCLUDED, deck_meta=DECK_META, test_paths=strict(file=PATH, file_sha256=SHA),
-    skip_dirs=strict(file=PATH, file_sha256=SHA),
+    skip_dirs=strict(file=PATH, file_sha256=SHA), systems=SYSTEMS,
 )
-# 구현 검증 증적(형식 4, params.mode impl). 두 트리 증적과 칸이 달라 따로 읽는다(verify 가 params.mode 로 고른다)
+# 구현 검증 증적(형식 4부터, params.mode impl). 두 트리 증적과 칸이 달라 따로 읽는다(verify 가 params.mode 로 고른다)
 IMPL_STATUS = ["pass", "fail", "undecided", "review"]
 IMPL_VERSION = strict(version=STR, role={"enum": ["reference", "known-variant"]}, latest=BOOL, accepted=BOOL, checked=INT, ok=INT,
                       records=STR_OR_NULL, first_mismatch=STR_OR_NULL)
@@ -205,13 +222,19 @@ def is_impl(r):
 
 # 형식마다 꼭 있어야 하는 칸과 있으면 안 되는 칸(스키마는 모든 형식을 한 번에 읽는다). skip_dirs 는 형식 3에서 보탰다(두 트리·한 트리 증적만)
 FORMAT_ONLY = {"skip_dirs": 3}
-# 형식 3에서 보탠 안쪽 칸(선택). 형식 2 스키마(schemas/receipt-v2.schema.json)에는 없다: tests/make_schemas.py 가 뺀다
+# 형식마다 보탠 선택 칸(값은 그 칸이 생긴 형식). 그 전 형식 스키마(schemas/receipt-v<n>.schema.json)에는 없고(tests/make_schemas.py 가
+# 뺀다), version_problems 가 그 전 형식 증적에서 거부한다
 FORMAT_ONLY_NESTED = {("tls", "probe_build"): 3, ("params", "profile"): 3, ("params", "mode"): 3, ("params", "fail_on_review"): 3, ("params", "require_resolved"): 3,
                       ("params", "expect_from"): 3, ("params", "review_max_age_days"): 3, ("params", "max_file_bytes"): 3,
                       ("allowlist", "composite"): 3, ("allowlist", "expired"): 3, ("allowlist", "entries[]", "expires_at"): 3,
                       ("allowlist", "entries[]", "approval_ref"): 3, ("allowlist", "entries[]", "expired"): 3,
                       ("cbom", "orig", "unresolved"): 3, ("cbom", "fixed", "unresolved"): 3, ("inputs", "orig", "oversize"): 3,
-                      ("inputs", "fixed", "oversize"): 3}
+                      ("inputs", "fixed", "oversize"): 3, ("params", "systems"): 5, ("systems",): 5}
+# tls.targets[]·baseline[] 안의 칸(형식 5: 함께 제시 접속). 형식 4 까지의 스키마 파일은 이 배열 항목의 칸을 적지 않아 따로 둔다.
+# version_problems 가 그 전 형식에서 거부한다
+TLS_TARGET_SINCE = {"both": 5}
+# 접속 기록(hybrid·classical·both) 안의 칸 가운데 형식 5(tls_probe 0.8.0 의 사슬 기록)에서 생긴 것. 형식 4 를 쓴 판의 Handshake 에는 없다
+HANDSHAKE_SINCE = {"chain_sig": 5, "chain_key": 5, "verified_key": 5}
 
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict,
          "null": type(None)}
@@ -981,6 +1004,37 @@ def _allowlist_module():
     return mod
 
 
+def _cdx_module():
+    """pqlite/cdx.py(split_loc). 스크립트로 돌 때는 파일로 읽는다. systems 모듈을 거치지 않아 SYSTEMS 없는 --verify 가 가볍다."""
+    if __package__:
+        from . import cdx
+        return cdx
+    import importlib.util
+    if "pqlite_cdx" in sys.modules:
+        return sys.modules["pqlite_cdx"]
+    spec = importlib.util.spec_from_file_location("pqlite_cdx", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cdx.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _systems_module():
+    """pqlite/systems.py(SYSTEMS 시스템 정의와 집계). 스크립트로 돌 때는 파일로 읽는다."""
+    if __package__:
+        from . import systems
+        return systems
+    import importlib.util
+    if "pqlite_systems" in sys.modules:
+        return sys.modules["pqlite_systems"]
+    spec = importlib.util.spec_from_file_location("pqlite_systems", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                                                 "systems.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod  # pqlite/systems.py _sibling 과 같은 이유(dataclass 가 sys.modules 에서 모듈을 찾는다)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def _skipdirs_module():
     """pqlite/skipdirs.py(건너뛰는 폴더 규칙과 트리 걷기). 스크립트로 돌 때는 파일로 읽는다."""
     if __package__:
@@ -1028,7 +1082,8 @@ def version_problems(r):
     impl = is_impl(r)
     if fv == 1:
         extra = [k for k in keys + tuple(FORMAT_ONLY) if k in r] + (["params.mode impl"] if impl else [])
-        return [f"{', '.join(extra)} without format_version: a format 1 receipt does not carry version fields"] if extra else []
+        newer = _newer_fields(r, fv, impl)
+        return ([f"{', '.join(extra)} without format_version: a format 1 receipt does not carry version fields"] if extra else []) + newer
     out = [f"format_version {fv} needs {k}" for k in keys if k not in r]
     if out:
         return out
@@ -1042,6 +1097,7 @@ def version_problems(r):
             out.append(f"format_version {fv} needs {key}")
         elif fv < since and key in r:
             out.append(f"{key} is a field of format {since}, but format_version is {fv}")
+    out += _newer_fields(r, fv, impl)
     got = v.ruleset_from_tools(r["tools"], r["ruleset_version"])  # 그 묶음의 파일 목록으로(묶음마다 다르다: scan/ruleset.json)
     if r["ruleset_sha256"] != got:
         out.append(f"ruleset_sha256 is {r['ruleset_sha256']}, but the rule files listed in tools[] hash to {got}")
@@ -1057,6 +1113,360 @@ def version_problems(r):
     return out
 
 
+def _newer_fields(r, fv, impl):
+    """형식 fv 보다 새 형식에서 생긴 안쪽 칸(FORMAT_ONLY_NESTED, TLS_TARGET_SINCE)이 있으면 한 줄씩."""
+    if impl:
+        return []
+    out = [f"{'.'.join(path)} is a field of format {since}, but format_version is {fv}"
+           for path, since in FORMAT_ONLY_NESTED.items() if fv < since and _has_path(r, path)]
+    tls = r.get("tls") if isinstance(r.get("tls"), dict) else {}
+    for side in ("targets", "baseline"):
+        items = tls.get(side) if isinstance(tls.get(side), list) else []
+        out += [f"tls.{side}[].{key} is a field of format {since}, but format_version is {fv}"
+                for key, since in TLS_TARGET_SINCE.items() if fv < since and any(isinstance(t, dict) and key in t for t in items)]
+        shakes = [t.get(k) for t in items if isinstance(t, dict) for k in ("hybrid", "classical", "both")]
+        out += [f"tls.{side}[] handshake field {key} is a field of format {since}, but format_version is {fv}"
+                for key, since in HANDSHAKE_SINCE.items() if fv < since and any(isinstance(h, dict) and key in h for h in shakes)]
+        if fv >= TLS_TARGET_SINCE["both"]:  # 생성 스키마(tests/make_schemas.py)와 같이 세 접속을 모두 객체로 요구한다
+            out += [f"format_version {fv} needs tls.{side}[].{key} as an object" for key in ("hybrid", "classical", "both")
+                    if any(not isinstance(t, dict) or not isinstance(t.get(key), dict) for t in items)]
+    return out
+
+
+def _has_path(r, path):
+    """증적에 FORMAT_ONLY_NESTED 꼴 경로(('allowlist', 'entries[]', 'expires_at') 등)의 칸이 있는가."""
+    nodes = [r]
+    for seg in path[:-1]:
+        nxt = []
+        for n in nodes:
+            v = n.get(seg[:-2] if seg.endswith("[]") else seg) if isinstance(n, dict) else None
+            nxt += [x for x in v if isinstance(x, dict)] if seg.endswith("[]") and isinstance(v, list) else ([v] if isinstance(v, dict) else [])
+        nodes = nxt
+    return any(path[-1] in n for n in nodes if isinstance(n, dict))
+
+
+# tables/tls.csv 의 칸 가운데 receipt 의 접속 기록에서 그대로 옮긴 것(prove.py 가 쓰는 순서와 값). '제시 그룹'·'기대'는 코드의 상수라
+# 대조하지 않는다(다음 판이 상수를 바꾸면 이 판의 증적이 거짓 실패가 된다)
+TLS_TABLE_FROM_RECORD = {"협상 그룹(또는 오류)": lambda h: h.get("group") or h.get("error") or "", "프로토콜": lambda h: h.get("protocol") or "",
+                         "암호 스위트": lambda h: h.get("cipher") or "", "cert_sig": lambda h: h.get("cert_sig") or "",
+                         "cert_key": lambda h: h.get("cert_key") or "", "인증서 만료(UTC)": lambda h: h.get("cert_not_after") or "",
+                         "사슬 서명(잎부터)": lambda h: h.get("chain_sig") or "", "사슬 공개키(잎부터)": lambda h: h.get("chain_key") or "",
+                         "검증 사슬 공개키(앵커까지)": lambda h: h.get("verified_key") or ""}
+
+
+def _occ_key(cdx, loc, use):
+    """CBOM 표의 (위치, 용도·종류) → pqlite/cdx.py build 가 occurrence 에 적는 (location, line). 끝의 ':숫자' 는 int 가 되어 앞자리 0 을
+    잃고 빈 위치는 'unknown' 이 되므로, 서로 다른 표 위치가 한 짝이 될 수 있다."""
+    location, line = cdx.split_loc(loc, use)
+    return (location or "unknown", line)
+
+
+def _occ_order(k):
+    return (k[0], -1 if k[1] is None else k[1])
+
+
+def _cdx_system_problems(mod, defs, path, doc, orig=None):
+    """CycloneDX 의 시스템 값: occurrence 마다 additionalContext 끝의 system= 가 위치를 정의로 다시 푼 시스템이고, 컴포넌트의
+    pqproof:system 속성이 그 occurrence 들의 시스템 모음과 같은가(pqlite/cdx.py build). orig 는 (location, line) → 그 짝이 나온
+    CBOM 표의 위치들: 시스템은 표의 위치로 푼다(파일 이름 'k.pem:12'·별칭 'prod:007' 을 다시 벗기거나 바꾸지 않게)."""
+    out, by_loc, by_key = [], {}, {}
+    # 짝마다 시스템을 한 번만 푼다(같은 짝의 행이 N 개일 때 N^2 번 풀면 glob_work 상한 밖이 된다)
+    for k, locs in (orig or {}).items():
+        names = set()
+        for x in set(locs):
+            if x not in by_loc:
+                by_loc[x] = mod.of_loc(defs, x)
+            names.add(by_loc[x])
+        if len(names) > 1:  # 빈 위치와 파일 'unknown' 처럼 한 짝에 다른 시스템: occurrence 만으로는 어느 행인지 가를 수 없다
+            out.append(f"{path}: the occurrences at {k[0]!r} line {k[1]} stand for CBOM rows in different systems {sorted(names)}")
+        by_key[k] = sorted(names)[0]
+    for c in doc["components"]:
+        want = set()
+        for o in c["evidence"]["occurrences"]:
+            key = (o["location"], o.get("line"))
+            name = by_key[key] if key in by_key else mod.of_loc(defs, o["location"] + (f":{o['line']}" if "line" in o else ""))
+            ctx = o.get("additionalContext", "")
+            if not (ctx.endswith("; system=" + name) or ctx == "system=" + name):
+                out.append(f"{path}: {o['location']} has {ctx.rpartition('system=')[2]!r}, the definitions give {name!r}")
+            want.add(name)
+        got = {q["value"] for q in c.get("properties", []) if q["name"] == "pqproof:system"}
+        if got != want:
+            out.append(f"{path}: component {c.get('name')!r} lists systems {sorted(got)}, its occurrences give {sorted(want)}")
+    return out[:5]
+
+
+def tls_table_record(root, r, listed):
+    """형식 5: tables/tls.csv 가 tls.targets 의 접속마다(대상 순서, hybrid·classical·both) 한 행이고, 대상·이름공간·결과 칸·신뢰 방식·
+    통과가 receipt 와 같은가. (ok, 무엇) 또는 None(옛 형식). 판정 증적(prove.py run)은 대상이 없어도 머리 줄만 있는 표를 쓰므로 표가
+    artifacts 에 없으면 실패다(impl 증적은 부르는 쪽이 뺀다)."""
+    if format_version(r) < 5:
+        return None
+    if "tables/tls.csv" not in listed:
+        return (False, "tables/tls.csv is not listed in artifacts (format 5 records the TLS table)")
+    try:
+        table = _csv_rows(root, "tables/tls.csv")
+        head, body = (table[0] if table else []), table[1:]
+        targets = (r.get("tls") or {}).get("targets") or []
+        need = ["대상", "이름공간", "신뢰 방식", "통과", *TLS_TABLE_FROM_RECORD]
+        missing = [k for k in need if k not in head]
+        if missing:
+            return (False, f"tables/tls.csv has no {', '.join(missing)} column")
+        if len(body) != 3 * len(targets):
+            return (False, f"tables/tls.csv has {len(body)} rows, the receipt has {len(targets)} TLS targets (three rows each)")
+        at = {k: head.index(k) for k in need}
+        bad = []
+        for n, row in enumerate(body):
+            t, kind = targets[n // 3], ("hybrid", "classical", "both")[n % 3]
+            want = {"대상": t["target"], "이름공간": r["params"].get("tls_via"), "신뢰 방식": t["trust"], "통과": "예" if t["ok"] else "아니오",
+                    **{k: f(t[kind]) for k, f in TLS_TABLE_FROM_RECORD.items()}}
+            got = {k: row[i] if i < len(row) else None for k, i in at.items()}
+            diff = [k for k in need if got[k] != want[k]]
+            if diff:
+                bad.append(f"row {n + 1} ({t['target']} {kind}): {', '.join(diff)} differ from the receipt")
+    except (OSError, UnicodeDecodeError, csv.Error, KeyError, IndexError, TypeError, AttributeError) as e:
+        return (False, f"tables/tls.csv cannot be checked against the receipt ({type(e).__name__}: {str(e)[:200]})")
+    if bad:
+        return (False, "tables/tls.csv disagrees with tls.targets:\n  " + "\n  ".join(bad[:10]))
+    return (True, f"tables/tls.csv matches tls.targets ({len(targets)} targets)")
+
+
+def systems_record(root, r):
+    """systems 칸이 증적 폴더의 시스템 정의 사본과 CBOM 표·TLS 표로 다시 만든 값과 같은가. (ok, 무엇) 또는 None(SYSTEMS 흔적이 없는 증적).
+    사본·표의 바이트는 artifacts 해시 검사가 따로 본다. 변조된 폴더는 예외가 아니라 실패 한 줄로 끝난다(--verify 종료 1, 도구 오류 4 가 아님)."""
+    try:
+        return _systems_record(root, r)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError, RecursionError, csv.Error, re.error, OSError) as e:
+        return (False, f"systems cannot be checked again ({type(e).__name__}: {str(e)[:200]})")
+
+
+SYSTEM_COL = "시스템"
+MAX_GLOB_WORK = 50_000_000  # --verify 가 글롭을 대 보는 수(glob_work)의 상한: 넘으면 다시 풀지 않고 실패로 둔다
+
+
+def glob_work(defs, rows, fixed_rows, entry_targets):
+    """--verify 가 SYSTEMS 글롭을 대 보는 최대 수: 글롭 수 x (두 CBOM 표의 행마다 시스템 칸 한 번, systems.unmatched 의 글롭(정의의
+    부분수열이라 글롭 수 이하)으로 같은 행 한 번, CycloneDX occurrence(행마다 하나)로 한 번, 집계를 다시 만들며 고친 판 행 한 번,
+    허용 목록 항목의 targets 한 번).
+    prove.py 는 같은 식이 MAX_GLOB_WORK 를 넘으면 SYSTEMS 가 더하는 것을 모두 빼고 경고한다."""
+    return sum(len(d["paths"]) for d in defs) * (3 * rows + fixed_rows + entry_targets)
+
+
+def _csv_rows(root, path):
+    import io
+    return list(csv.reader(io.StringIO(_read_nofollow(root, path).decode("utf-8-sig"))))
+
+
+def _cdx_side_table(path, tables, unread):
+    """tables/cbom-<side>.cdx.json 의 (같은 쪽 CBOM 표 또는 None, context 의 system= 글자를 흔적으로 볼까). 표가 증적에 있는데
+    읽히지 않으면(옛 증적의 csv 칸 한도) 비고 발췌와 가를 수 없으니 글자는 보지 않고 속성만 본다."""
+    side = path[len("tables/cbom-"):-len(".cdx.json")]
+    return (tables.get(side) or (None, None))[1], side not in unread
+
+
+def _cdx_names_systems(root, path, table=None, strings=True):
+    """CycloneDX 파일에 SYSTEMS 의 흔적이 있는가: properties 안의 name 이 pqproof:system 인 객체(겹친 컴포넌트 포함), 또는 끝에
+    system= 이 붙은 additionalContext(pqlite/cdx.py _context 가 맨 끝에 붙인다). 읽지 못하거나 JSON 이 아니면 흔적이 있는 쪽(실패)으로
+    본다. 비고(note) 발췌 자체가 '; system=...' 으로 끝날 수 있으므로, 같은 CBOM 표(table)의 그 위치 행 가운데 끝 칸으로 설명되는
+    context 는 흔적이 아니다."""
+    try:
+        stack = [(json.loads(_read_nofollow(root, path)), None)]
+    except (OSError, ValueError, RecursionError):
+        return True
+    tails = []  # 비고와 가를 표의 끝 칸: system= 을 처음 볼 때만 만든다
+
+    def get_tails():
+        if not tails:
+            tails.append(_context_tails(table))
+        return tails[0]
+
+    while stack:
+        node, key = stack.pop()
+        if isinstance(node, dict):
+            if key == "properties" and node.get("name") == "pqproof:system":
+                return True
+            ctx = node.get("additionalContext")
+            if strings and isinstance(ctx, str) and _system_in_context(node, ctx, get_tails):
+                return True
+            stack.extend((v, k) for k, v in node.items())
+        elif isinstance(node, list):
+            stack.extend((v, key) for v in node)
+    return False
+
+
+def _context_tails(table):
+    """CBOM 표의 occurrence 자리((location, line), _occ_key)마다 context 의 끝 칸으로 올 수 있는 'k=v'(note, 없으면 reason·threat·use).
+    표가 없으면 None."""
+    if not table or not table[0]:
+        return None
+    head = table[0]
+    try:
+        i_loc, i_use = head.index("위치"), head.index("용도·종류")
+        cols = [(k, head.index(c)) for k, c in (("note", "비고"), ("reason", "허용·참고 사유"), ("threat", "양자 위협"), ("use", "용도·종류"))]
+    except ValueError:
+        return None
+    out, cdx = {}, _cdx_module()
+    for row in table[1:]:
+        if len(row) != len(head):
+            continue
+        tail = next((f"{k}={row[i].strip()}" for k, i in cols if row[i].strip()), None)
+        if tail:
+            out.setdefault(_occ_key(cdx, row[i_loc], row[i_use]), set()).add(tail)
+    return out
+
+
+def _system_in_context(occ, ctx, get_tails):
+    """additionalContext 의 끝 system= 이 SYSTEMS 가 붙인 칸인가(아니면 비고 발췌의 글자)."""
+    if "; system=" not in ctx and not ctx.startswith("system="):
+        return False
+    tails = get_tails()
+    if tails is None:
+        return True
+    try:
+        explained = tails.get((occ.get("location"), occ.get("line")), ())
+    except TypeError:  # 해시할 수 없는 위조 값
+        explained = ()
+    return not any(e and ctx.endswith(e) for e in explained)
+
+
+def _systems_record(root, r):
+    sy, params, cb = r.get("systems"), r.get("params") or {}, r.get("cbom") or {}
+    listed = {a.get("path"): a.get("sha256") for a in r.get("artifacts") or [] if isinstance(a, dict)}
+    tables, unread = {}, set()
+    for side in ("orig", "fixed"):
+        path = (cb.get(side) or {}).get("csv")
+        if path in listed:
+            try:
+                tables[side] = (path, _csv_rows(root, path))
+            except (OSError, UnicodeDecodeError, csv.Error) as e:  # 옛 증적의 긴 칸(csv 칸 한도)도 SYSTEMS 와 무관하면 넘어간다
+                if sy is not None:
+                    return (False, f"systems: {path} cannot be read ({str(e)[:200]})")
+                unread.add(side)
+    tls_csv = None
+    if "tables/tls.csv" in listed:
+        try:
+            tls_csv = _csv_rows(root, "tables/tls.csv")
+        except (OSError, UnicodeDecodeError, csv.Error) as e:
+            if sy is not None:
+                return (False, f"systems: tables/tls.csv cannot be read ({str(e)[:200]})")
+    # SYSTEMS 의 흔적(설정 칸·사본·표의 시스템 칸·CycloneDX 속성) 가운데 하나만 남기고 systems 칸을 지우면 집계 없이 통과하던 틈을 막는다
+    marks = (["params.systems"] if "systems" in params else []) + (["artifacts/systems.json"] if "artifacts/systems.json" in listed else []) \
+        + [f"the {SYSTEM_COL} column of {p}" for p, t in tables.values() if t and SYSTEM_COL in t[0]] \
+        + (["the system column of tables/tls.csv"] if tls_csv and SYSTEM_COL in tls_csv[0] else []) \
+        + [f"pqproof:system in {p}" for p in sorted(listed) if p.startswith("tables/") and p.endswith(".cdx.json")
+           and _cdx_names_systems(root, p, *_cdx_side_table(p, tables, unread))]
+    if sy is None:
+        return (False, f"{', '.join(marks)} without the systems field") if marks else None
+    mod = _systems_module()
+    bad = []
+    if params.get("systems") != sy["source"]:
+        bad.append("params.systems and systems.source differ")
+    if listed.get(sy["file"]) != sy["file_sha256"]:
+        bad.append(f"systems.file {sy['file']} is not listed in artifacts with systems.file_sha256")
+    try:
+        defs = mod.load(_read_nofollow(root, sy["file"]))
+    except (OSError, ValueError) as e:
+        return (False, f"systems: the copied definitions cannot be read ({e})")
+    # occurrence 는 CBOM 표의 행마다 하나다(pqlite/cdx.py build). 위치 모음이 같아야 아래 다시 풀기의 수가 glob_work 안에 든다.
+    # 표의 위치는 build 와 같은 split_loc 으로 (location, line) 으로 나눠 맞춘다(별칭 'prod:007' 은 line 7 이 된다)
+    cdx_docs = {}
+    for path in sorted(x for x in listed if x.startswith("tables/cbom-") and x.endswith(".cdx.json")):
+        doc = json.loads(_read_nofollow(root, path))
+        table = (tables.get(path[len("tables/cbom-"):-len(".cdx.json")]) or (None, None))[1]
+        got = sorted(((o["location"], o.get("line")) for c in doc["components"] for o in c["evidence"]["occurrences"]), key=_occ_order)
+        if not table or "위치" not in table[0] or "용도·종류" not in table[0]:
+            return (False, f"systems: the CBOM table of {path} is missing or has no 위치 and 용도·종류 columns")
+        orig, cdx = {}, _cdx_module()
+        i_loc, i_use = table[0].index("위치"), table[0].index("용도·종류")
+        for row in table[1:]:
+            loc = row[i_loc] if len(row) > i_loc else ""
+            orig.setdefault(_occ_key(cdx, loc, row[i_use] if len(row) > i_use else ""), []).append(loc)
+        want = sorted((k for k, v in orig.items() for _ in v), key=_occ_order)
+        if got != want:
+            return (False, f"systems: the occurrences of {path} ({len(got)}) are not the locations of its CBOM table")
+        cdx_docs[path] = (doc, orig)
+    rows = []
+    entries = (r.get("allowlist") or {}).get("entries") or []
+    work = glob_work(defs, sum(max(len(t) - 1, 0) for _, t in tables.values()),
+                     max(len(tables["fixed"][1]) - 1, 0) if "fixed" in tables else 0,
+                     sum(len(e.get("targets") or []) for e in entries if isinstance(e, dict)))
+    if work > MAX_GLOB_WORK:
+        return (False, f"systems: the globs over the CBOM rows are {work:,} matches, more than --verify does ({MAX_GLOB_WORK:,})")
+    # systems.unmatched 의 글롭은 정의의 (시스템, 글롭) 순서를 지킨 부분수열이어야 한다(중복·순서 바꿈·없는 글롭을 막고, 아래 다시
+    # 대 보는 수를 글롭 수 이하로 묶는다)
+    order = iter((d["name"], p) for d in defs for p in d["paths"])
+    listed_paths = [(x.get("system"), x.get("value")) for x in sy.get("unmatched", []) if x.get("kind") == "paths"]
+    if not all(any(x == y for y in order) for x in listed_paths):
+        return (False, "systems: systems.unmatched globs are not the copied definitions' globs in their order, each once")
+    for side in ("orig", "fixed"):
+        if side not in tables:
+            bad.append(f"the {side} CBOM table is not listed in artifacts")
+            continue
+        path, table = tables[side]
+        head = table[0] if table else []
+        need = ("위치", "용도·종류", "판정", "허용·참고 사유", SYSTEM_COL)
+        missing = [k for k in need if k not in head]
+        if missing:
+            bad.append(f"{path} has no {', '.join(missing)} column")
+            continue
+        if head.count(SYSTEM_COL) != 1 or head[-1] != SYSTEM_COL:
+            bad.append(f"{path} must have one {SYSTEM_COL} column, the last one")
+            continue
+        i_loc, _, i_st, i_why, i_sys = (head.index(k) for k in need)
+        body = table[1:]
+        if any(len(row) != len(head) for row in body):
+            bad.append(f"{path} has a row whose length differs from its header")
+            continue
+        if len(body) != cb[side]["rows"]:
+            bad.append(f"{path} has {len(body)} rows, cbom.{side}.rows says {cb[side]['rows']}")
+        for row in body:
+            want_sys = mod.of_loc(defs, row[i_loc])
+            if row[i_sys] != want_sys:
+                bad.append(f"{path}: {row[i_loc]} is in {row[i_sys]!r}, the definitions give {want_sys!r}")
+        if side == "fixed":
+            rows = [(row[i_loc], mod.STATUS_FROM_LABEL.get(row[i_st], row[i_st]), row[i_why]) for row in body]
+    targets = (r.get("tls") or {}).get("targets") or []
+    if targets:
+        head = tls_csv[0] if tls_csv else []
+        if SYSTEM_COL not in head or "대상" not in head:
+            bad.append("tables/tls.csv has no system column, but the receipt has systems and TLS targets")
+        elif head.count(SYSTEM_COL) != 1 or head[-1] != SYSTEM_COL:
+            bad.append(f"tables/tls.csv must have one {SYSTEM_COL} column, the last one")
+        else:
+            i_t, i_s = head.index("대상"), head.index(SYSTEM_COL)
+            by = {t["target"]: mod.of_target(defs, t) for t in targets}
+            body = tls_csv[1:]
+            seen = [row[i_t] for row in body if len(row) == len(head)]
+            if len(seen) != len(body) or sorted(seen) != sorted(t["target"] for t in targets for _ in range(3)):
+                bad.append("tables/tls.csv does not hold three rows for each TLS target in the receipt")
+            for row in body:
+                if len(row) != len(head) or by.get(row[i_t]) != row[i_s]:
+                    bad.append(f"tables/tls.csv: the system of {row[i_t] if len(row) > i_t else '?'} differs from the definitions")
+                    break
+    b_tls = next((c.get("status") for c in r.get("checks") or [] if c.get("id") == "b-tls"), None)
+    planned = [mod.spec_addr(x) for x in params.get("tls_targets") or [] if isinstance(x, str)]
+    want = mod.record(defs, sy["source"], sy["file"], sy["file_sha256"], rows, targets, (r.get("allowlist") or {}).get("entries") or [],
+                      b_tls != "undecided", planned)
+    for k in ("systems", "summary", "targets", "allow_entries"):
+        if sy.get(k) != want[k]:
+            bad.append(f"systems.{k} differs from what the copied definitions give")
+    # 맞는 파일이 없는 글롭은 트리 목록 없이 다시 풀 수 없다: 적힌 글롭이 정의에 있고 두 CBOM 표의 어느 위치에도 맞지 않는지만 본다
+    locs = [row[t[0].index("위치")] for _, t in tables.values() if t and "위치" in t[0] for row in t[1:]]
+    for name, glob in listed_paths:
+        if any(mod.glob_matches(glob, mod.loc_path(loc)) for loc in locs):
+            bad.append(f"systems.unmatched lists {glob} of {name}, but it matches a location in the CBOM tables")
+    want_tls = [x for x in mod.unmatched(defs, [], planned) if x["kind"] == "tls"]
+    if [x for x in sy.get("unmatched", []) if x["kind"] == "tls"] != want_tls:
+        bad.append("systems.unmatched TLS addresses differ from the copied definitions and TLS_TARGETS")
+    for path, (doc, orig) in cdx_docs.items():
+        bad += _cdx_system_problems(mod, defs, path, doc, orig)
+    blocking = sum(x["blocking"] for x in sy["summary"])
+    if blocking != cb["fixed"]["blocking"]:
+        bad.append(f"the systems add up to {blocking} blocking locations, cbom.fixed.blocking says {cb['fixed']['blocking']}")
+    if bad:
+        return (False, "systems disagree with the copied definitions or the tables:\n  " + "\n  ".join(bad[:10]))
+    return (True, f"systems match {sy['file']} ({len(defs)} systems)")
+
+
 def review_record(root, r):
     """항목의 reviewed_by·reviewed_at·reviewed_via 가 증적 폴더의 허용 목록 사본에서 다시 푼 값과 같은가. (ok, 무엇) 또는 None
     (사람 확인 칸이 없는 옛 증적, 항목 없음). 사본의 바이트는 artifacts 해시 검사가 따로 본다."""
@@ -1070,16 +1480,19 @@ def review_record(root, r):
     except (OSError, ValueError) as e:
         return (False, f"{a['file']}: cannot be read as JSON ({e})")
     if format_version(r) >= 3:  # 형식 3: REVIEW_MAX_AGE_DAYS 는 실행한 날(started_at, UTC)을 기준으로 다시 본다
-        got = _allowlist_module().resolve_reviews(data, r["started_at"][:10], r["params"].get("review_max_age_days"))[0]
+        try:
+            got = _allowlist_module().resolve_reviews(data, r["started_at"][:10], r["params"].get("review_max_age_days"))[0]
+        except ValueError as e:  # 스키마는 꼴만 본다: 2026-02-30 같은 날짜는 여기서 처음 걸린다
+            return (False, f"allowlist review fields cannot be checked again: started_at {r['started_at'][:10]!r} ({str(e)[:200]})")
     else:
         got = _allowlist_module().resolve_reviews(data)[0]
     if len(got) != len(a["entries"]):
         return (False, f"{a['file']} has {len(got)} entries, but allowlist.entries has {len(a['entries'])}")
     bad = []
-    for e, x in zip(a["entries"], got):
-        rec = (e.get("reviewed_by"), e.get("reviewed_at"), e.get("reviewed_via", x["via"]))
+    for ent, x in zip(a["entries"], got):
+        rec = (ent.get("reviewed_by"), ent.get("reviewed_at"), ent.get("reviewed_via", x["via"]))
         if rec != (x["by"], x["at"], x["via"]):
-            bad.append(f"entry {e['n']}: receipt says {rec}, the copied list gives {(x['by'], x['at'], x['via'])}")
+            bad.append(f"entry {ent['n']}: receipt says {rec}, the copied list gives {(x['by'], x['at'], x['via'])}")
     if bad:
         return (False, "allowlist review fields disagree with the copied allow list:\n  " + "\n  ".join(bad[:10]))
     return (True, f"allowlist review fields match {a['file']} ({len(got)} entries)")
@@ -1121,7 +1534,10 @@ def verify(root):
         return [(False, f"receipt.json cannot be read: {e}")]
     if not isinstance(receipt, dict):
         return [(False, "receipt.json is not a JSON object")]
-    same = raw == dumps(receipt).encode("utf-8")
+    try:
+        same = raw == dumps(receipt).encode("utf-8")
+    except UnicodeEncodeError as e:  # JSON 의 짝 없는 \ud800 같은 이스케이프: 해시·그리기가 모두 이 값을 UTF-8 로 써야 한다
+        return [(False, f"receipt.json holds a lone surrogate that has no UTF-8 form ({str(e)[:200]})")]
     out.append((same, "receipt.json is byte for byte the tool's own serialization of its values" if same else
                 "receipt.json bytes differ from the tool's own serialization of the same values (spacing, key order, escapes or "
                 "bytes after the object), so another parser could read other values"))
@@ -1190,12 +1606,21 @@ def verify(root):
             got = tree_sha256(tree_files(tree, rules))
             out.append((got == inp["tree_sha256"], f"inputs.{side}: tree {inp['root']} sha256 {got}"
                         if got == inp["tree_sha256"] else f"inputs.{side}: tree hashes to {got}, receipt says {inp['tree_sha256']}"))
-    problems = consistency(receipt)
+    try:
+        problems = consistency(receipt)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:  # 스키마에 맞지 않는 값(그 실패는 위에 따로 적힌다)
+        problems = [f"the record cannot be checked against itself ({type(e).__name__}: {str(e)[:200]})"]
     out.append((not problems, "the verdict and the checks agree with the numbers below them" if not problems
                 else "the verdict or the checks disagree with the record:\n  " + "\n  ".join(problems[:20])))
     rv = None if impl else review_record(root, receipt)
     if rv:
         out.append(rv)
+    sv = None if impl else systems_record(root, receipt)
+    if sv:
+        out.append(sv)
+    tv = None if impl else tls_table_record(root, receipt, listed)
+    if tv:
+        out.append(tv)
     if impl:
         try:
             out += impl_record(root, receipt)
@@ -1204,12 +1629,15 @@ def verify(root):
         out += _copies_agree(root, receipt, listed)
     elif _new_format(receipt):
         out += _copies_agree(root, receipt, listed)
+    # 다시 그리기는 스키마를 어긴 변조 receipt 도 받는다: 어떤 예외든 도구 오류(4)가 아니라 실패 한 줄로 둔다
     try:
         page = _read_nofollow(root, "receipt.html").decode("utf-8")
         same = page == render_html(receipt)
         out.append((same, "receipt.html is this receipt" if same else "receipt.html differs from this receipt"))
     except (OSError, ValueError) as e:
         out.append((False, f"receipt.html cannot be read: {e}"))
+    except Exception as e:  # noqa: BLE001
+        out.append((False, f"receipt.html cannot be drawn again from this receipt ({type(e).__name__}: {str(e)[:200]})"))
     if "deck_meta" in receipt:
         try:
             deck = _read_nofollow(root, "deck.json").decode("utf-8")
@@ -1217,6 +1645,8 @@ def verify(root):
             out.append((same, "deck.json is this receipt" if same else "deck.json differs from this receipt"))
         except (OSError, ValueError) as e:
             out.append((False, f"deck.json cannot be read: {e}"))
+        except Exception as e:  # noqa: BLE001
+            out.append((False, f"deck.json cannot be drawn again from this receipt ({type(e).__name__}: {str(e)[:200]})"))
     elif os.path.lexists(os.path.join(root, "deck.json")):
         out.append((False, "deck.json is there, but the receipt has no deck_meta"))
     if format_version(receipt) >= 3:  # 형식 3: 결과 폴더 안내 파일도 receipt 에서 결정적으로 나온다
@@ -1225,6 +1655,8 @@ def verify(root):
             out.append((same, "README.txt is this receipt" if same else "README.txt differs from this receipt"))
         except (OSError, ValueError) as e:
             out.append((False, f"README.txt cannot be read: {e}"))
+        except Exception as e:  # noqa: BLE001
+            out.append((False, f"README.txt cannot be drawn again from this receipt ({type(e).__name__}: {str(e)[:200]})"))
     elif os.path.lexists(os.path.join(root, "README.txt")):
         out.append((False, "README.txt is there, but formats before 3 do not write one"))
     return out
@@ -1299,6 +1731,11 @@ def _readme_070(r, verify_cmd):
         "  tables/report.md      a summary to paste into a document (문서에 붙일 표)",
         "  tables/cbom-fixed.csv every cryptographic location in the fixed tree with its status",
         "  tables/cbom-*.cdx.json the same CBOM rows as CycloneDX 1.6, for tools that read that format",
+    ]
+    if r.get("systems"):  # SYSTEMS 를 준 실행만: 옛 증적의 README.txt 는 그대로 다시 그려진다
+        lines.append(f"  artifacts/systems.json the SYSTEMS file ({len(r['systems']['systems'])} systems); receipt.html and "
+                     "tables/report.md count what is left per system (시스템별 집계, 판정과 무관)")
+    lines += [
         "",
         "Checks / 검사 (status: " + ", ".join(f"{k} {v}" for k, v in checks.items()) + ")",
     ]
@@ -1323,7 +1760,7 @@ def _readme_070(r, verify_cmd):
 
 
 def _impl_readme(r, verify_cmd):
-    """구현 검증 결과 폴더의 README.txt(형식 4)."""
+    """구현 검증 결과 폴더의 README.txt(형식 4부터)."""
     x = r["impl"]
     what = " and ".join(w for w, on in (("KpqC KAT", x["input"] is not None), ("pq-verify audit", x.get("nist") is not None)) if on)
     lines = [
@@ -1332,7 +1769,7 @@ def _impl_readme(r, verify_cmd):
         "",
         "Open first / 먼저 볼 것",
         "  receipt.html             the evidence as one page (사람이 볼 것)",
-        "  receipt.json             the evidence for programs (기계가 읽을 것, schemas/receipt-v4.schema.json)",
+        f"  receipt.json             the evidence for programs (기계가 읽을 것, schemas/receipt-v{format_version(r)}.schema.json)",
         "  tables/report.md         a summary to paste into a document (문서에 붙일 표)",
         "  tables/impl.csv          every parameter set and reference version with its count",
         "  artifacts/impl/          the answer file, the answer key and the question sheet that were compared",
@@ -1399,6 +1836,7 @@ a{color:var(--accent)}button{background:var(--panel);color:var(--text);border:1p
 border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
 .num,.nowrap{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (max-width:600px){main{padding:16px 16px 40px}}""")
+STYLE_CSP = "'sha256-" + base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode() + "'"
 STATUS_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정", "na": "해당 없음", "review": "검토 필요", "check": "확인"}
 VERDICT_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정"}
 
@@ -1475,9 +1913,15 @@ def _num(n):
     return f'<span class="num">{_e(n)}</span>'
 
 
+def _obj(v):
+    return v if isinstance(v, dict) else {}
+
+
 def _hs(h):
     if not h:
         return '<span class="muted">안 돌림</span>'
+    if not isinstance(h, dict):
+        return f'<span class="muted">꼴이 틀린 기록 {_e(type(h).__name__)}</span>'
     if h.get("kind") == "failed":
         return f"접속 실패 ({_e(h.get('error') or '')})"
     return f"<code>{_e(h.get('group'))}</code> ({_e(h.get('protocol'))})"
@@ -1511,6 +1955,7 @@ def allow_sections(r):
         rv = "unreviewed" in a  # 사람 확인 칸이 있는 증적만 '사람 확인' 열을 그린다
         cov = "unused" in a  # 결함 D1 뒤 증적만 '원본에서 덮는 줄' 열과 안 쓰인 항목 문단을 그린다
         rows, imps = [], set(a.get("imports") or [])
+        sys_of = {x["n"]: x["systems"] for x in (r.get("systems") or {}).get("allow_entries", [])} if "systems" in r else None
         for e in a["entries"]:
             where = f"<code>{_e(e['where'])}</code>" + "".join(f'<br><span class="muted">{_e(t)}</span>' for t in e["targets"][:3]) \
                 + (f'<br><span class="muted">외 {len(e["targets"]) - 3}개</span>' if len(e["targets"]) > 3 else "")
@@ -1525,7 +1970,8 @@ def allow_sections(r):
                         (f'<span class="s-review">{_num(k)}</span>' if _counts_unused(e) and k else _num(k))
                         + (f'<br><span class="muted">{_e(_few(e.get("orig", []), 3))}</span>' if k and _counts_unused(e) else ""))
             rows.append([_num(e["n"]), where, _e(e["kind"]), _e(e["why"]), st, hit or '<span class="muted">없음</span>']
-                        + ([orig] if cov else []) + ([_reviewed(e)] if rv else []))
+                        + ([orig] if cov else []) + ([_reviewed(e)] if rv else [])
+                        + ([_e(", ".join(sys_of.get(e["n"]) or []))] if sys_of is not None else []))
         head = (f"<p>목록 <code>{_e(a['source'] or '없음')}</code>" + (" (작업 폴더에서 자동으로 찾음)" if a.get("auto") else "")
                 + (f" · 사본 {_link(a['file'], a['file'].rsplit('/', 1)[-1])} {_short(a['file_sha256'])}" if a.get("file") else "")
                 + "</p><p class=\"muted\">목록이 가리킨 줄만 사유와 함께 허용으로 센다. 그 줄에서만 쓰는 import 줄도 같은 항목으로 센다. "
@@ -1558,7 +2004,7 @@ def allow_sections(r):
         tail += "".join(f'<p class="s-review">{_e(w)}</p>' for w in a["warnings"])
         parts.append("<h2>허용 목록(남긴 고전과 사유)</h2><section>" + head
                      + _table(["#", "위치", "종류", "사유", "판정", "걸린 고전 줄"] + (["원본에서 덮는 줄"] if cov else [])
-                              + (["사람 확인"] if rv else []), rows) + tail
+                              + (["사람 확인"] if rv else []) + (["시스템"] if sys_of is not None else []), rows) + tail
                      + "</section>")
     if x is not None and (x["items"] or x["notes"]):
         rows = [[f"<code>{_e(i['pattern'])}</code>", _e(i["from"]), _e(i["why"])] for i in x["items"]]
@@ -1571,11 +2017,29 @@ def allow_sections(r):
     return parts
 
 
+def systems_sections(r):
+    """SYSTEMS 를 준 증적의 시스템별 집계(판정과 무관한 기록). 칸이 없는 증적은 아무것도 그리지 않는다."""
+    sy = r.get("systems")
+    if not sy:
+        return []
+    rows = [[_e(x["name"]), _num(x["blocking"]), _num(x["allowed"]), _e(_systems_module().tls_text(x["tls"])), _e(x["owner"] or ""),
+             _e(x["plan"] or "")] for x in sy["summary"]]
+    head = (f"<p>시스템 정의 <code>{_e(sy['source'])}</code> · 사본 {_link(sy['file'], sy['file'].rsplit('/', 1)[-1])} "
+            f"{_short(sy['file_sha256'])}</p><p class=\"muted\">경로 글롭과 TLS 주소로 위치를 시스템에 묶은 기록이다. 판정은 바꾸지 않는다. "
+            "남은 기존 공개키 위치는 고친 판 CBOM 의 막는 위치, 허용 목록으로 남긴 위치는 허용 목록 항목이 덮은 위치(검토 필요 포함)다. "
+            "어느 시스템에도 안 걸린 위치는 (미지정)에 센다.</p>")
+    note = _systems_module().unmatched_text(sy.get("unmatched", []))
+    return ["<h2>시스템별 집계</h2><section>" + head
+            + _table(["시스템", "남은 기존 공개키 위치", "허용 목록으로 남긴 위치", "TLS 대상", "담당", "전환 계획"], rows)
+            + (f'<p class="muted">{_e(note)}</p>' if note else "") + "</section>"]
+
+
 def body_sections(r):
     """요약·허용 목록·Java·TLS·약화 수정 표(receipt.html과 tables/fragment.html이 같이 쓴다). 스크립트 없음."""
     parts = ["<h2>검사</h2><section>" + _table(["검사", "판정", "기준", "실제"], [
         [f"<b>{_e(c['id'])}</b> {_e(c['title'])}", _status(c["status"]), _e(c["expected"]), _e(c["actual"])]
         for c in r["checks"]]) + "</section>"]
+    parts += systems_sections(r)
     parts += allow_sections(r)
     co, cf = r["cbom"]["orig"], r["cbom"]["fixed"]
     new = "allowlist" in r
@@ -1624,18 +2088,32 @@ def body_sections(r):
                + (f" · <code>{_e(_few(j['fixed']['tests']['lines'], 8))}</code>" if j["fixed"]["tests"]["lines"] else "") + "</p>"
                if "tests" in j["fixed"] else "") + "</section>")
     t = r["tls"]
-    # 인증서 만료 칸(0.6.0, tls_probe 0.5.0 의 cert_not_after)은 값이 있는 증적에만 그린다(옛 receipt.html 이 그대로 맞게)
-    expiry = any((x.get("hybrid") or {}).get("cert_not_after") for x in t["targets"])
-    tls_rows = [[f"<code>{_e(x['target'])}</code>", _e(x.get("trust")), _hs(x.get("hybrid")), _hs(x.get("classical")),
-                 _e((x.get("hybrid") or {}).get("cert_sig")), _e((x.get("hybrid") or {}).get("cert_key"))]
-                + ([_e((x.get("hybrid") or {}).get("cert_not_after"))] if expiry else [])
+    # 인증서 만료 칸(0.6.0, tls_probe 0.5.0 의 cert_not_after)은 값이 있는 증적에만 그린다(옛 receipt.html 이 그대로 맞게).
+    # 함께 제시·사슬 칸(tls_probe 0.8.0)과 시스템 칸(SYSTEMS)도 같다
+    expiry = any(_obj(x.get("hybrid")).get("cert_not_after") for x in t["targets"])
+    both = any("both" in x for x in t["targets"])
+    sys_of = {x["target"]: x["system"] for x in r["systems"]["targets"]} if "systems" in r else None
+
+    def chain(h):
+        h = h if isinstance(h, dict) else {}
+        return (f"서명 {_e(h.get('chain_sig') or '-')}<br>공개키 {_e(h.get('chain_key') or '-')}"
+                f"<br><span class=\"muted\">검증 사슬 {_e(h.get('verified_key') or '-')}</span>")
+    tls_rows = [[f"<code>{_e(x['target'])}</code>", _e(x.get("trust")), _hs(x.get("hybrid")), _hs(x.get("classical"))]
+                + ([_hs(x.get("both"))] if both else [])
+                + [_e(_obj(x.get("hybrid")).get("cert_sig")), _e(_obj(x.get("hybrid")).get("cert_key"))]
+                + ([_e(_obj(x.get("hybrid")).get("cert_not_after"))] if expiry else [])
+                + ([chain(x.get("hybrid"))] if both else [])
+                + ([_e(sys_of.get(x["target"], ""))] if sys_of is not None else [])
                 + [_hs(x.get("openssl")), _status("pass" if x.get("ok") else "fail"), _e("; ".join(x.get("why", [])))]
                 for x in t["targets"]]
     parts.append("<h2>(b) TLS</h2><section>" +
                  (f"<p>TLS 서버 신호 {len(t['signals'])}곳" + (": " + ", ".join(f"<code>{_e(s)}</code>" for s in t["signals"][:12]) if t["signals"] else "") +
                   f" · 실행 위치 {_e(t['via'])}" + (f" · 대조 문제: {_e(t['control_problem'])}" if t["control_problem"] else "") + "</p>")
-                 + _table(["대상", "신뢰", "하이브리드 전용 제시", "옛 클라이언트(X25519,P-256)", "cert_sig", "cert_key"]
-                          + (["인증서 만료(UTC)"] if expiry else []) + ["OpenSSL 3.5 교차", "판정", "이유"], tls_rows) + "</section>")
+                 + _table(["대상", "신뢰", "하이브리드 전용 제시", f"옛 클라이언트({'X25519,P-256,P-384' if both else 'X25519,P-256'})"]
+                          + (["함께 제시"] if both else [])
+                          + ["cert_sig", "cert_key"] + (["인증서 만료(UTC)"] if expiry else [])
+                          + (["사슬(잎부터, 판정 안 함)"] if both else []) + (["시스템"] if sys_of is not None else [])
+                          + ["OpenSSL 3.5 교차", "판정", "이유"], tls_rows) + "</section>")
     w = r["weakening"]
     parts.append("<h2>TLS 약화 수정</h2><section>" + _table(["거부(deny)"], [[_e(d)] for d in w["deny"]]) +
                  _table(["검토(review)", "규칙", "전", "후", "근거", "사유"],
@@ -1702,7 +2180,7 @@ def render_html(r):
         for label, i in (("원본", r["inputs"]["orig"]), ("고친 판", r["inputs"]["fixed"])))
     parts = [f"""<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {STYLE_CSP}; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
 <title>{w['title']}</title><style>{STYLE}</style></head><body><main>
 <header><h1>{w['h1']} {verdict}</h1><button id="theme" type="button">라이트</button></header>
 <section><div class="grid">{inputs}
@@ -1807,7 +2285,7 @@ def render_impl_html(r):
         + f"<p class=\"muted\">{_e(IMPL_PQV_NOTE)}</p></section>")
     parts = [f"""<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {STYLE_CSP}; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
 <title>{_e(title)}</title><style>{STYLE}</style></head><body><main>
 <header><h1>{_e(title)} 증적 {verdict}</h1><button id="theme" type="button">라이트</button></header>
 <section><div class="grid">{answer}

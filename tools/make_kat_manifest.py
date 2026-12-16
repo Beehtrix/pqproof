@@ -253,7 +253,7 @@ def sha256(data):
 
 
 def git_blob(data):
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()  # git 의 blob id 와 맞추려고 쓴다
 
 
 def fail(msg, code=2):

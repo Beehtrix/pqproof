@@ -1,0 +1,3 @@
+﻿대상,이름공간,제시 그룹,기대,협상 그룹(또는 오류),프로토콜,암호 스위트,cert_sig,cert_key,인증서 만료(UTC),신뢰 방식,통과
+127.0.0.1:18473@localhost#/work/tls/ca.pem,host,X25519MLKEM768,X25519MLKEM768,X25519MLKEM768,TLS 1.3,TLS_AES_128_GCM_SHA256,ECDSA-SHA256,ECDSA-P-256,2026-12-10T16:51:28Z,ca-file,예
+127.0.0.1:18473@localhost#/work/tls/ca.pem,host,"X25519,P-256",고전 그룹,X25519,TLS 1.3,TLS_AES_128_GCM_SHA256,ECDSA-SHA256,ECDSA-P-256,2026-12-10T16:51:28Z,ca-file,예

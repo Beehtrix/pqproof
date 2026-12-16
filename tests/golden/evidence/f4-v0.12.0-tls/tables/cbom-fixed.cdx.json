@@ -1,0 +1,489 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "cryptographic-asset/algorithm-aes-gcm-nopadding-65e36984",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "ae"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=암호화; threat=그로버로 약화(키 길이 확인); note=`Cipher c = Cipher.getInstance(\"AES/GCM/NoPadding\");`",
+            "line": 33,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=암호화; threat=그로버로 약화(키 길이 확인); note=`Cipher c = Cipher.getInstance(\"AES/GCM/NoPadding\");`",
+            "line": 40,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          }
+        ]
+      },
+      "name": "AES/GCM/NoPadding",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "그로버로 약화(키 길이 확인)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "암호화"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ml-dsa-4a163052",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=서명; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `signing = mldsa.MLDSA65PrivateKey.generate()`",
+            "line": 14,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "ML-DSA",
+      "properties": [
+        {
+          "name": "pqproof:alg_raw",
+          "value": "mldsa"
+        },
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "안전(PQC)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ml-dsa-65-1bce0dde",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 3,
+          "parameterSetIdentifier": "65",
+          "primitive": "signature"
+        },
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.3.18"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=서명; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `private static final String SIGNING_KEYS = \"ML-DSA-65\";`",
+            "line": 18,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=pqc-parameter; threat=pqc; note=PQC 이름: ML-DSA-65",
+            "line": 18,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=key-generation; threat=pqc; note=KeyPairGenerator.getInstance(상수): ML-DSA-65",
+            "line": 26,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=signature; threat=pqc; note=Signature.getInstance(상수): ML-DSA-65",
+            "line": 46,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=signature; threat=pqc; note=Signature.getInstance(상수): ML-DSA-65",
+            "line": 53,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          }
+        ]
+      },
+      "name": "ML-DSA-65",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "pqc"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "안전(PQC)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "key-generation"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "pqc-parameter"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "signature"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ml-kem-25406763",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "kem"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=키교환; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `KEM.Encapsulated enc = KEM.getInstance(\"ML-KEM\").newEncapsulator(recipient).encapsulate(0,…`",
+            "line": 30,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=key-encapsulation; threat=pqc; note=KEM.getInstance: ML-KEM(매개변수는 다른 줄)",
+            "line": 30,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=키교환; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `SecretKey shared = KEM.getInstance(\"ML-KEM\").newDecapsulator(recipient).decapsulate(sealed…`",
+            "line": 39,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=key-encapsulation; threat=pqc; note=KEM.getInstance: ML-KEM(매개변수는 다른 줄)",
+            "line": 39,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=키교환; threat=안전(PQC); note=주석 · 일반 패턴: 문맥 확인 · `/** ML-KEM ciphertext (capsule), AES-GCM nonce and the sealed data key. */`",
+            "line": 59,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=키교환; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `backup = mlkem.MLKEM768PrivateKey.generate()`",
+            "line": 15,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "ML-KEM",
+      "properties": [
+        {
+          "name": "pqproof:alg_raw",
+          "value": "mlkem"
+        },
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "pqc"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "안전(PQC)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "key-encapsulation"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "키교환"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ml-kem-768-fd9985d7",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 3,
+          "parameterSetIdentifier": "768",
+          "primitive": "kem"
+        },
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.4.2"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=키교환; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `private static final String KEM_KEYS = \"ML-KEM-768\";`",
+            "line": 17,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=pqc-parameter; threat=pqc; note=PQC 이름: ML-KEM-768",
+            "line": 17,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=scan.py; use=key-generation; threat=pqc; note=KeyPairGenerator.getInstance(상수): ML-KEM-768",
+            "line": 22,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=키교환; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `CAPSULE = 1088  # ML-KEM-768 ciphertext bytes`",
+            "line": 9,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "ML-KEM-768",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "pqc"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "안전(PQC)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "key-generation"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "pqc-parameter"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "키교환"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ml-kem-ml-dsa-ee1cd6a2",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=키교환; threat=안전(PQC); note=주석 · 일반 패턴: 문맥 확인 · `# Demo app after migration. requirements.txt gives only a lower bound (48, the first relea…`",
+            "line": 1,
+            "location": "osv-scanner.toml"
+          }
+        ]
+      },
+      "name": "ML-KEM,ML-DSA",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "안전(PQC)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "키교환"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-mldsa-mlkem-0ea3a0b1",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=서명; threat=안전(PQC); note=일반 패턴: 문맥 확인 · `from cryptography.hazmat.primitives.asymmetric import mldsa, mlkem`",
+            "line": 6,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "mldsa,mlkem",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "안전(PQC)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-unknown-26eb8c4c",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "unknown"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=암호화; threat=미확인; reason=scan.py 대입 추적 값: ML-KEM-768(PQC); note=`return KeyPairGenerator.getInstance(KEM_KEYS).generateKeyPair();`",
+            "line": 22,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=암호화; threat=미확인; reason=scan.py 대입 추적 값: ML-DSA-65(PQC); note=`return KeyPairGenerator.getInstance(SIGNING_KEYS).generateKeyPair();`",
+            "line": 26,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=서명; threat=미확인; reason=scan.py 대입 추적 값: ML-DSA-65(PQC); note=`Signature s = Signature.getInstance(SIGNING_KEYS);`",
+            "line": 46,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=서명; threat=미확인; reason=scan.py 대입 추적 값: ML-DSA-65(PQC); note=`Signature s = Signature.getInstance(SIGNING_KEYS);`",
+            "line": 53,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          }
+        ]
+      },
+      "name": "unknown",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "미확인"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "암호화"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "library/cryptography-42f6d154",
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=라이브러리; threat=간접(라이브러리); note=`cryptography>=48`",
+            "line": 1,
+            "location": "requirements.txt"
+          }
+        ]
+      },
+      "name": "cryptography",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "간접(라이브러리)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "라이브러리"
+        }
+      ],
+      "type": "library"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "tree",
+      "name": "fixed",
+      "type": "application"
+    },
+    "properties": [
+      {
+        "name": "cdx:reproducible",
+        "value": "true"
+      },
+      {
+        "name": "pqproof:mode",
+        "value": "pair"
+      },
+      {
+        "name": "pqproof:ruleset_sha256",
+        "value": "bf442ea03d7811d9ea782b892d42b6b3cd9ef2e2d111c4e7c681c184336bade3"
+      },
+      {
+        "name": "pqproof:ruleset_version",
+        "value": "11"
+      },
+      {
+        "name": "pqproof:scope",
+        "value": "all"
+      },
+      {
+        "name": "pqproof:tree",
+        "value": "fixed"
+      },
+      {
+        "name": "pqproof:tree_sha256",
+        "value": "a1f64d05e336cba72e3fd417b437d10cbc76eb5d6827f540c74ad55d3a499fb0"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "name": "pqproof",
+          "type": "application",
+          "version": "0.12.0"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:728ac2b7-a930-5f66-9799-350be92b32f6",
+  "specVersion": "1.6",
+  "version": 1
+}

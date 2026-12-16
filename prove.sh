@@ -21,11 +21,12 @@
 #   OUT=<출력 폴더>        기본: 원본이 <W>/orig 이고 <W>/evidence 가 있으면 <W>/evidence/proof-YYYYMMDD-HHMMSS, 아니면
 #                          ./proof-out-YYYYMMDD-HHMMSS(같은 이름이 있으면 -2, -3). OUT 으로 준 폴더가 이미 있으면 멈춘다
 #   TLS_TARGETS="127.0.0.1:8443@localhost#/abs/ca.pem api.example:443 127.0.0.1:9443#tofu"   띄운 고친 판의 TLS 주소.
+#                          하이브리드 전용·옛 클라이언트·함께 제시(하이브리드 먼저, X25519,P-256,P-384 뒤) 세 번 붙는다. 함께 제시에 서버가 기존 그룹을 고르면 실패
 #                          인증서는 늘 검증한다: #/CA.pem 이면 그 CA, 없으면 시스템 신뢰 저장소와 호스트 이름. 처음 본 인증서를
 #                          믿는 방식은 더 약해서 #tofu 를 붙일 때만 쓴다(guide/configuration.md#tls-targets)
 #   TLS_TARGETS_ORIG=...   원본 스택 주소(기준선. 판정에 쓰지 않지만 재다가 도구 오류가 나면 b-tls 미판정)
 #   TLS_VIA=host | container:<컨테이너 이름>   container면 그 컨테이너 네트워크 이름공간에서 잰다(공개 안 된 내부 포트용)
-#   CLASSIC=allow | deny   옛 클라이언트(X25519,P-256) 기대값. 기본 allow, PQC 단독(옛 클라이언트 거부)을 요구하면 deny
+#   CLASSIC=allow | deny   옛 클라이언트(X25519,P-256,P-384) 기대값. 기본 allow, PQC 단독(옛 클라이언트 거부)을 요구하면 deny
 #   EXPECT=kem,sig         고친 판에 있어야 할 것(kem ML-KEM-768, sig ML-DSA-65, tls 하이브리드 TLS, cert ML-DSA-65 TLS 인증서, none)
 #   SCOPE=all | kex        all(기본): 모든 고전 공개키가 막는 위치. kex: 키 교환만(서명·암호화는 '범위 밖'으로 표에만)
 #   RESIDUE=<residue.sh>   서비스에 맞춘 residue.sh(SITE 규칙 포함). 기본: scan/residue.sh 일반판
@@ -34,6 +35,8 @@
 #   CBOM_SCAN=<cbom-scan.sh>   기본: scan/cbom-scan.sh
 #   ALLOW=<unconverted.json>|none   허용 목록(where '파일:시작-끝'·why·kind, 선택 reviewed_by·reviewed_at). 그 줄의 고전은 사유와 함께
 #                          '허용'으로 세고, 목록 밖 고전·없는 파일·범위 밖 줄은 허용하지 않는다(guide/allowlist.md, 예시 examples/allowlist/). 비우면 원본이 <W>/orig 일 때 <W>/notes/ 에서 찾는다
+#   SYSTEMS=<systems.json>  경로 글롭·TLS 주소를 정보시스템 이름으로 묶는다({"systems": [{"name", "paths", "tls", "owner", "plan"}]}).
+#                          CBOM 행·CycloneDX·허용 목록 항목·TLS 대상에 시스템 칸, 증적에 시스템별 집계 표. 판정은 바뀌지 않는다(guide/systems.md)
 #   EXCLUDE="data/** *.db *.log"|none   검사에서 뺄 실행 데이터 글롭(앱 폴더 기준). 코드·설정·빌드 파일은 걸려도 뺀다고 치지 않는다
 #   RECON=<recon.json>|none   DATA_DIR·앱 루트를 읽어 앱 폴더 안 데이터 폴더를 뺀다. 비우면 <W>/notes/recon.json
 #   EV_NAME=<파일 이름>    deck.json·evidence-fragment.json 의 ev(이 실행의 화면 출력을 남긴 파일 이름). 비우면 <출력 폴더 이름>.txt

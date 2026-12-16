@@ -27,7 +27,8 @@ func TestSystemRootsUseGoVerifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOOS == "darwin" && (roots == nil || len(roots.Subjects()) < 50) { //nolint:staticcheck // Subjects only counts here
+	//lint:ignore SA1019 the pool comes from x509.NewCertPool (roots_darwin.go), so Subjects lists every root; the deprecation is about SystemCertPool
+	if runtime.GOOS == "darwin" && (roots == nil || len(roots.Subjects()) < 50) {
 		t.Fatalf("macOS roots = %v, want Apple's system roots as an explicit pool", roots)
 	}
 	if runtime.GOOS != "darwin" && roots != nil {

@@ -42,7 +42,7 @@ class Release(unittest.TestCase):
         json.dumps(out)
 
     def test_build_and_lint_tools_are_hash_pinned(self):
-        for name in ("build", "sbom", "lint"):
+        for name in ("build", "sbom", "lint", "coverage"):
             with self.subTest(name):
                 text = (GH / "requirements" / f"{name}.txt").read_text(encoding="utf-8")
                 pins = re.findall(r"(?m)^([A-Za-z0-9_.-]+)==", text)

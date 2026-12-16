@@ -1,19 +1,21 @@
 // from g1mn/pq-proof 7b7803f (MIT)
 // 수정: connect는 기본으로 시스템 신뢰 저장소로 검증하고 -ca·-tofu(첫 인증서를 믿고 다시 검증)를 고를 수 있다,
-// cert_sig·cert_key·cert_chain·trust 줄, cert에 -alg=mldsa65, cipher·cert_not_after 줄, 머리 주석 한국어.
+// cert_sig·cert_key·cert_chain·trust 줄, cert에 -alg=mldsa65, cipher·cert_not_after 줄, chain_sig·chain_key·verified_key 줄,
+// serve의 -groups 순서를 서버 선호로, 머리 주석 한국어.
 //
 // tls_probe: 버전을 고정한 TLS 클라이언트(와 참조 서버). Go 표준 라이브러리만 쓰고 CGO 없이 정적으로 빌드한다
 // (build-probe.sh). 같은 바이너리를 맥·리눅스 컨테이너 어디서나 쓰므로, 실패가 나오면 옛 클라이언트가
 // 그룹 이름을 몰라서가 아니라 서버 쪽 사정이다.
 //
 //	tls_probe version
-//	tls_probe cert [-alg=ecdsa|mldsa65] -hosts=localhost,127.0.0.1 DIR    DIR/ca.pem, cert.pem, key.pem (0644)
-//	tls_probe serve -addr=127.0.0.1:4433 -groups=X25519MLKEM768,X25519 -cert=PATH -key=PATH
+//	tls_probe cert [-alg=ecdsa|mldsa65|mldsa65-leaf] -hosts=localhost,127.0.0.1 DIR    DIR/ca.pem, cert.pem, key.pem (0644)
+//	  mldsa65-leaf: CA는 ECDSA P-256, 잎만 ML-DSA-65(잎 공개키는 PQC인데 발급 CA 서명은 고전인 시험용)
+//	tls_probe serve -addr=127.0.0.1:4433 -groups=X25519MLKEM768,X25519 -cert=PATH -key=PATH   (-groups 순서가 서버 선호)
 //	tls_probe connect -groups=X25519MLKEM768 [-ca=PATH | -tofu=PATH] -servername=NAME [-wait=10s] HOST:PORT
 //	tls_probe listeners -ports=8443,9443 [-wait=10s]
 //
 // connect는 "key: value" 줄(probe, target, offered, trust, result, protocol, group, cipher, cert_sig, cert_key,
-// cert_chain, cert_not_after(RFC 3339 UTC), error)을 찍고, 핸드셰이크가 되면 0, 안 되면 1, 사용법 오류면 2, 시스템 루트를
+// cert_chain, cert_not_after(RFC 3339 UTC), chain_sig, chain_key, verified_key, error)을 찍고, 핸드셰이크가 되면 0, 안 되면 1, 사용법 오류면 2, 시스템 루트를
 // 읽지 못하면 3으로 끝난다.
 //
 // 신뢰: -ca도 -tofu도 없으면 시스템 루트와 -servername으로 서버 인증서를 검증한다("trust: system"). 검증은 어느 OS에서나
@@ -26,6 +28,9 @@
 // 접속을 한 번 하고(이 접속은 판정에 쓰지 않는다), 사슬의 마지막 인증서를 PATH에 PEM으로 쓴 뒤, 그 인증서를 신뢰
 // 앵커로 삼아 제대로 검증하는 두 번째 접속으로 판정한다. "trust: tofu ca_spki_sha256=..." 줄이 남는다.
 // 사슬 읽기 접속은 제시 그룹에 고전 그룹을 더해 보낸다(하이브리드 전용 서버에 고전을 제시하는 판정에서도 사슬은 받아야 하므로).
+//
+// chain_sig·chain_key: 서버가 보낸 사슬의 인증서마다 서명 알고리즘과 공개키(잎부터, 쉼표로 잇는다).
+// verified_key: 검증에 쓰인 사슬(VerifiedChains[0], 신뢰 앵커까지)의 공개키(잎부터). 서버가 보내지 않은 루트는 여기에만 나온다.
 //
 // listeners는 리눅스 /proc을 읽어 포트마다 듣는 소켓과 프로세스를 찍는다(PQ-Proof 그대로, 이 오프라인판에서는 쓰지 않는다).
 package main
@@ -51,6 +56,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,7 +64,7 @@ import (
 	"time"
 )
 
-const version = "0.7.0"
+const version = "0.8.0"
 
 // 읽는 쪽(pqlite/tlsprobe.py)이 이 앞머리로 '검증 실패라 협상을 재지 못함'을 거부·실패와 가른다
 const verifyFailed = "certificate verification failed: "
@@ -119,7 +125,7 @@ func parseGroups(s string) ([]tls.CurveID, error) {
 func cert(args []string) error {
 	fs := flag.NewFlagSet("cert", flag.ExitOnError)
 	hosts := fs.String("hosts", "localhost,127.0.0.1", "comma-separated DNS names and IPs for the leaf")
-	alg := fs.String("alg", "ecdsa", "ecdsa(P-256) 또는 mldsa65(CA와 리프 모두 ML-DSA-65)")
+	alg := fs.String("alg", "ecdsa", "ecdsa(P-256), mldsa65(CA와 리프 모두 ML-DSA-65) 또는 mldsa65-leaf(CA ECDSA, 리프 ML-DSA-65)")
 	fs.Parse(args)
 	if fs.NArg() != 1 {
 		usage()
@@ -128,8 +134,12 @@ func cert(args []string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	newKey := func() (any, any, error) { // (개인키, 공개키)
-		switch *alg {
+	caAlg, leafAlg := *alg, *alg
+	if *alg == "mldsa65-leaf" {
+		caAlg, leafAlg = "ecdsa", "mldsa65"
+	}
+	newKey := func(alg string) (any, any, error) { // (개인키, 공개키)
+		switch alg {
 		case "ecdsa":
 			k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 			if err != nil {
@@ -143,10 +153,10 @@ func cert(args []string) error {
 			}
 			return k, k.PublicKey(), nil
 		}
-		return nil, nil, fmt.Errorf("unknown -alg %q", *alg)
+		return nil, nil, fmt.Errorf("unknown -alg %q", alg)
 	}
 	now := time.Now()
-	caKey, caPub, err := newKey()
+	caKey, caPub, err := newKey(caAlg)
 	if err != nil {
 		return err
 	}
@@ -158,7 +168,7 @@ func cert(args []string) error {
 		return err
 	}
 	caCert, _ := x509.ParseCertificate(caDER)
-	key, pub, err := newKey()
+	key, pub, err := newKey(leafAlg)
 	if err != nil {
 		return err
 	}
@@ -212,8 +222,7 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	ln, err := tls.Listen("tcp", *addr, &tls.Config{Certificates: []tls.Certificate{pair}, CurvePreferences: ids,
-		MinVersion: tls.VersionTLS13})
+	ln, err := tls.Listen("tcp", *addr, serveConfig(pair, ids))
 	if err != nil {
 		return err
 	}
@@ -228,6 +237,25 @@ func serve(args []string) error {
 			c.(*tls.Conn).Handshake()
 		}(c)
 	}
+}
+
+// serveConfig: Go 1.24부터 서버는 CurvePreferences 순서를 보지 않고 PQ 그룹을 먼저 고른다(crypto/tls
+// handshake_server_tls13.go processClientHello). 기존 그룹을 먼저 고르는 참조 서버도 띄우려고, 클라이언트가 낸 그룹 중
+// ids 순서로 처음 맞는 것 하나만 남긴 설정을 핸드셰이크마다 돌려준다.
+func serveConfig(pair tls.Certificate, ids []tls.CurveID) *tls.Config {
+	base := &tls.Config{Certificates: []tls.Certificate{pair}, CurvePreferences: ids, MinVersion: tls.VersionTLS13}
+	base.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		for _, id := range ids {
+			if slices.Contains(hello.SupportedCurves, id) {
+				c := base.Clone()
+				c.GetConfigForClient = nil
+				c.CurvePreferences = []tls.CurveID{id}
+				return c, nil
+			}
+		}
+		return nil, nil
+	}
+	return base
 }
 
 // dial은 거절된 연결을 wait 동안 다시 시도한다(서비스가 아직 뜨는 중일 때).
@@ -304,7 +332,7 @@ func connect(args []string) int {
 	target := fs.Arg(0)
 	fmt.Printf("probe: tls_probe %s (%s)\ntarget: %s\noffered: %s\n", version, runtime.Version(), target, *groups)
 	fail := func(err error) int {
-		fmt.Printf("result: failed\nerror: %s\n", strings.ReplaceAll(err.Error(), "\n", " "))
+		fmt.Printf("result: failed\nerror: %s\n", oneLine(err.Error()))
 		return 1
 	}
 	ids, err := parseGroups(*groups)
@@ -354,10 +382,26 @@ func connect(args []string) int {
 		tls.CipherSuiteName(st.CipherSuite))
 	if len(st.PeerCertificates) > 0 {
 		leaf := st.PeerCertificates[0]
-		fmt.Printf("cert_sig: %s\ncert_key: %s\ncert_chain: %d\ncert_not_after: %s\n", leaf.SignatureAlgorithm, keyName(leaf),
+		fmt.Printf("cert_sig: %s\ncert_key: %s\ncert_chain: %d\ncert_not_after: %s\n", oneWord(sigName(leaf)), oneWord(keyName(leaf)),
 			len(st.PeerCertificates), leaf.NotAfter.UTC().Format(time.RFC3339))
+		fmt.Printf("chain_sig: %s\nchain_key: %s\n", certList(st.PeerCertificates, sigName), certList(st.PeerCertificates, keyName))
+	}
+	if len(st.VerifiedChains) > 0 {
+		fmt.Printf("verified_key: %s\n", certList(st.VerifiedChains[0], keyName))
 	}
 	return 0
+}
+
+func sigName(c *x509.Certificate) string { return c.SignatureAlgorithm.String() }
+
+// certList는 인증서마다 name 값을 쉼표로 잇는다. 값은 oneWord 를 거치고 쉼표도 바꾼다: 서버가 보낸 인증서에서 나온 글이
+// 줄이나 목록 칸을 더하거나 끊지 못하게.
+func certList(chain []*x509.Certificate, name func(*x509.Certificate) string) string {
+	parts := make([]string, len(chain))
+	for i, c := range chain {
+		parts[i] = strings.ReplaceAll(oneWord(name(c)), ",", "?")
+	}
+	return strings.Join(parts, ",")
 }
 
 var errSystemRoots = errors.New("system roots")
@@ -465,6 +509,17 @@ func holders() map[string][]int {
 
 // oneWord replaces anything but printable ASCII other than a space with '?', so a process cannot
 // add or end a line through the name of the file it runs from.
+// oneLine: 오류 글에는 서버가 정한 값(인증서 DNSNames 등)이 그대로 들어간다. 줄바꿈·제어 문자를 남기면 읽는 쪽이 가짜 'key: value'
+// 줄로 읽는다(파이썬 text 모드는 \r 도 줄바꿈으로 바꾼다)
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f || r == 0x85 || r == 0x2028 || r == 0x2029 {
+			return ' '
+		}
+		return r
+	}, s)
+}
+
 func oneWord(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r > ' ' && r < 0x7f {

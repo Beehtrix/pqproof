@@ -19,8 +19,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 저장소 루트, 또는 설치본의 pqproof/_tool
-FORMAT_VERSION = 4   # 이 도구가 쓰는 증적 형식(4: 구현 검증 params.mode impl 과 최상위 impl 칸, 검사 i-kpqc. 두 트리·한 트리 증적은 3과 같은 꼴)
-FORMAT_READS = (1, 2, 3, 4)  # 이 도구가 --verify 로 읽는 형식(1 = format_version 칸이 없는 0.1.0 이전 공개본 증적)
+FORMAT_VERSION = 5   # 이 도구가 쓰는 증적 형식(5: SYSTEMS 칸 systems·params.systems 와 TLS 함께 제시 tls.targets[].both. 4: 구현 검증 params.mode impl)
+FORMAT_READS = (1, 2, 3, 4, 5)  # 이 도구가 --verify 로 읽는 형식(1 = format_version 칸이 없는 0.1.0 이전 공개본 증적)
 # 규칙 파일 경로 → receipt.json tools[] 의 name. 옛 규칙 묶음에만 든 파일도 지우지 않는다(옛 증적의 묶음 해시를 다시 계산한다)
 TOOL_NAMES = {
     "scan/cbom-scan.sh": "cbom-scan.sh",
@@ -94,9 +94,8 @@ def _python_without_comments(text):
         elif tok.end[0] > tok.start[0] and tok.type not in (tokenize.NEWLINE, tokenize.NL):
             inside.update(range(tok.start[0] + 1, tok.end[0] + 1))  # 여러 줄 문자열의 둘째 줄부터(빈 줄도 문자열의 일부)
     out = []
-    for row, line in enumerate(text.split("\n"), 1):
-        if row in cut:
-            line = line[:cut[row]].rstrip()
+    for row, raw in enumerate(text.split("\n"), 1):
+        line = raw[:cut[row]].rstrip() if row in cut else raw
         if row in inside:
             out.append(line)
         elif line.strip():

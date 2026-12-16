@@ -1,26 +1,985 @@
 {
  "schema": "pqproof-mapping 1",
  "id": "kisa-pqc-guide",
- "published": false,
- "checked": "2026-11-21",
- "applies_from": null,
- "title_en": "PQ-Proof against the KISA PQC migration guide (not published yet)",
- "title_ko": "KISA 양자내성암호 전환 가이드와 PQ-Proof 대응표(가이드 발간 전)",
+ "published": true,
+ "checked": "2026-12-09",
+ "applies_from": "0.13.0",
+ "title_en": "PQ-Proof against the KISA private-sector PQC migration guide (draft, December 2026)",
+ "title_ko": "민간 양자내성암호 전환 가이드(초안)와 PQ-Proof 대응표",
  "source": {
-  "title": "KISA PQC migration guide",
-  "publisher": "한국인터넷진흥원(KISA)",
-  "edition": null,
-  "url": "https://www.kisa.or.kr/2060204",
-  "reported": [
-   {
-    "date": "2026-01-28",
-    "url": "https://byline.network/2026/01/28-578/",
-    "note_en": "News report of KISA's plan to publish a PQC migration guide in 2026.",
-    "note_ko": "KISA가 2026년 안에 PQC 전환 가이드를 내겠다는 계획을 전한 보도."
-   }
-  ]
+  "title": "민간 양자내성암호 전환 가이드 (Draft)",
+  "publisher": "과학기술정보통신부·한국인터넷진흥원(KISA)",
+  "edition": "Draft dated 2026.12., posted on the KISA knowledge platform (laws and guidelines) on 2026-12-09. Page numbers are the printed page numbers.",
+  "url": "https://www.kisa.or.kr/2060305/form?postSeq=15",
+  "sha256": "aa64cc3aeabf558d63765c0ec9928561ae26ba4572ac193bc2c69fe719e121d3"
  },
- "wording_en": "How PQ-Proof addresses each item. It does not say that a product meets the document, and the publisher has not reviewed or endorsed it. The guide is not published, so this file has no items. Nothing here guesses its contents.",
- "wording_ko": "항목마다 PQ-Proof가 어떻게 대응하는지 보인다. 제품이 이 문서를 충족한다는 뜻이 아니며, 발행처가 검토하거나 승인한 표가 아니다. 가이드가 발간되지 않아 항목이 없다. 내용을 추측해 적지 않는다.",
- "items": []
+ "wording_en": "How PQ-Proof addresses each item. It does not say that a product meets the document, and the publisher has not reviewed or endorsed it. The document is a draft, and items may change in the final version.",
+ "wording_ko": "항목마다 PQ-Proof가 어떻게 대응하는지 보인다. 제품이 이 문서를 충족한다는 뜻이 아니며, 발행처가 검토하거나 승인한 표가 아니다. 초안 문서라 확정판에서 항목이 바뀔 수 있다.",
+ "items": [
+  {
+   "id": "K1",
+   "ref": {
+    "page": 19,
+    "section": "제2장 제1절 2. 암호자산 식별 및 현황 분석"
+   },
+   "quote": "암호자산 식별은 정보시스템의 구성과 운영환경을 고려하여 소스코드·개발 환경, 운영 시스템·애플리케이션, 네트워크·통신 프로토콜, 하드웨어·공급망 등 4개 영역으로 구분하여 수행할 수 있다.",
+   "about_en": "Cryptographic assets are identified in four areas: source code and development, systems and applications, networks and protocols, and hardware and supply chain.",
+   "about_ko": "암호자산 식별은 소스코드·개발 환경, 운영 시스템·애플리케이션, 네트워크·통신 프로토콜, 하드웨어·공급망 4개 영역으로 나눠 한다.",
+   "status": "partial",
+   "note_en": "It covers most of the source code and development area, and TLS in the network area. It statically reads code, dependency manifests, key files and configuration files in the tree (sshd_config, nginx, apache, haproxy, openssl.cnf, PostgreSQL TLS settings) to build an asset list (CBOM rows), and b-tls checks the actual handshake of servers listed in TLS_TARGETS.",
+   "note_ko": "소스코드·개발 영역의 대부분과 네트워크 영역의 TLS에 대응한다. 두 트리의 코드, 의존성 목록, 키 파일, 트리 안 설정 파일(sshd_config, nginx·apache·haproxy, openssl.cnf, PostgreSQL TLS 설정)을 정적으로 읽어 암호 자산 목록(CBOM 행)을 만들고, b-tls가 TLS_TARGETS에 적은 서버의 실제 협상을 확인한다.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "scan_generic()",
+      "keytext_alg()"
+     ]
+    },
+    {
+     "file": "pqlite/scan.py",
+     "symbols": [
+      "def _classify"
+     ]
+    },
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "scan_ssh()"
+     ]
+    },
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "OFFER_CLASSICAL"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Running system configuration, live SSH, IPsec and VPN handshakes, and the hardware and supply-chain area are not covered; SSH and VPN settings are found only as files in the tree."
+   ],
+   "remaining_ko": [
+    "운영 중인 시스템 설정, SSH·IPsec·VPN의 실제 협상, 하드웨어·공급망 영역은 보지 않는다. SSH·VPN 설정은 트리 안 파일로만 찾는다."
+   ]
+  },
+  {
+   "id": "K2",
+   "ref": {
+    "page": 19,
+    "section": "제2장 제1절 2. 암호자산 식별 및 현황 분석"
+   },
+   "quote": "이때 암호기술의 지원 여부와 실제 사용 여부를 구분하고, 자동화 도구의 탐지 결과는 운영 설정, 통신 결과 및 공급업체 자료 등을 통해 추가로 확인할 필요가 있다.",
+   "about_en": "Tell supported algorithms from ones actually used, and confirm automated findings against configuration, observed connections and vendor information.",
+   "about_ko": "암호기술을 지원하는지와 실제로 쓰는지를 구분하고, 자동화 도구의 탐지 결과는 운영 설정·통신 결과·공급업체 자료로 다시 확인한다.",
+   "status": "partial",
+   "note_en": "Test and comment lines are counted apart from the verdict. b-tls records the group the server actually negotiated and the algorithms of the certificate it presented, not what the configuration says.",
+   "note_ko": "시험·주석 줄은 판정에서 따로 센다. b-tls는 설정 파일이 아니라 서버가 실제로 협상한 그룹과 내민 인증서의 알고리즘을 남긴다.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "flag_of()"
+     ]
+    },
+    {
+     "file": "scan/residue.sh",
+     "symbols": [
+      "RES_TESTRE"
+     ]
+    },
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "OFFER_CLASSICAL"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Whether a function in the code is called on a live service path (supported versus actually used) is not judged.",
+    "Comparing with vendor information is left to people."
+   ],
+   "remaining_ko": [
+    "코드에 있는 함수가 실제 서비스 경로에서 호출되는지(지원과 실제 사용의 구분)는 판정하지 않는다.",
+    "공급업체 자료와의 대조는 사람이 한다."
+   ]
+  },
+  {
+   "id": "K3",
+   "ref": {
+    "page": 20,
+    "section": "제2장 제1절 2. 암호자산 식별 및 현황 분석"
+   },
+   "quote": "조사한 암호자산은 정보시스템 및 서비스와의 연관관계를 확인할 수 있도록 인벤토리로 작성·관리하고, 필요에 따라 CBOM 형태로 구체화하여 전환 대상 분석과 변경사항 관리 등에 활용할 수 있다.",
+   "about_en": "Keep the assets found as an inventory linked to systems and services, and as a CBOM where useful (a CBOM is not required).",
+   "about_ko": "찾은 암호자산은 시스템·서비스와의 관계가 보이게 인벤토리로 관리하고, 필요하면 CBOM으로 구체화한다(CBOM은 필수가 아님).",
+   "status": "partial",
+   "note_en": "Each run writes a CBOM of both trees as CSV and CycloneDX 1.6 JSON, with algorithm, use, file and line, quantum threat and verdict status per row. With SYSTEMS, each row, allowlist entry and TLS target also names the information system or service it belongs to (pqproof:system in CycloneDX), and the evidence keeps the systems file and a per-system table that --verify checks against that file and the CBOM tables.",
+   "note_ko": "실행마다 두 트리의 CBOM을 CSV와 CycloneDX 1.6 JSON으로 쓴다. 행마다 알고리즘, 쓰임, 파일과 줄, 양자 위협과 판정이 있다. SYSTEMS를 주면 행·허용 목록 항목·TLS 대상마다 속한 정보시스템·서비스 이름이 붙고(CycloneDX는 pqproof:system), 증적에 시스템 파일과 시스템별 집계 표가 남는다. --verify가 그 표를 시스템 파일과 CBOM 표로 다시 맞춰 본다.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "scan_generic()",
+      "keytext_alg()"
+     ]
+    },
+    {
+     "file": "pqlite/scan.py",
+     "symbols": [
+      "def _classify"
+     ]
+    },
+    {
+     "file": "pqlite/cdx.py",
+     "symbols": [
+      "def build"
+     ]
+    },
+    {
+     "file": "pqlite/systems.py",
+     "symbols": [
+      "def of_loc",
+      "def summary"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "The inventory covers code in the checked trees and the TLS targets only; operating configuration, HSMs and devices are not included.",
+    "The link to systems copies the SYSTEMS file a person writes (the tool does not check it); without SYSTEMS it does not apply."
+   ],
+   "remaining_ko": [
+    "인벤토리는 검사 트리의 코드와 TLS 대상만 담는다(운영 설정·HSM·장비 제외).",
+    "시스템 연결은 사람이 쓴 SYSTEMS 파일을 옮겨 적는다(도구가 확인하지 않음). SYSTEMS 없이는 해당 없음."
+   ]
+  },
+  {
+   "id": "K4",
+   "ref": {
+    "page": 20,
+    "section": "제2장 제1절 3. 양자 취약성 및 전환 대상 파악"
+   },
+   "quote": "RSA, DH, ECDH, ECDSA 등 기존 공개키 암호체계는 충분한 성능의 양자컴퓨터에서 Shor 알고리즘에 의해 안전성이 위협받을 수 있으므로 주요 전환 검토 대상에 해당한다.",
+   "about_en": "Classical public-key algorithms such as RSA, DH, ECDH and ECDSA are the main migration targets; Table 14 also lists DSA, KCDSA, EC-KCDSA and EdDSA.",
+   "about_ko": "RSA·DH·ECDH·ECDSA 같은 기존 공개키 암호는 주요 전환 검토 대상이다. 표 14는 DSA·KCDSA·EC-KCDSA·EdDSA도 함께 든다.",
+   "status": "covered",
+   "note_en": "c-classic counts unexplained lines from nine classical public-key families: RSA, EC and curves, OAEP and PKCS#1, classical signature names such as ECDSA, JWT RS, ES and PS algorithms, EdDSA, X25519 and ECDH, and DH and DSA. Since 0.9.0 KCDSA and EC-KCDSA names and OIDs fall under G-DH-DSA.",
+   "note_ko": "c-classic이 사유 없이 남은 기존 공개키 9계열(RSA, EC·곡선, OAEP·PKCS#1, ECDSA 등 기존 서명 이름, JWT RS·ES·PS 알고리즘, EdDSA, X25519·ECDH, DH·DSA) 줄을 센다. 0.9.0부터 KCDSA·EC-KCDSA 이름과 OID도 G-DH-DSA로 잡는다.",
+   "evidence": [
+    {
+     "file": "pqlite/rules.py",
+     "symbols": [
+      "FAMILIES = "
+     ]
+    },
+    {
+     "file": "scan/residue.sh",
+     "symbols": [
+      "GEN@@G-RSA@@"
+     ]
+    },
+    {
+     "file": "scan/residue.sh",
+     "symbols": [
+      "GEN@@G-DH-DSA@@"
+     ]
+    }
+   ],
+   "remaining_en": [],
+   "remaining_ko": []
+  },
+  {
+   "id": "K5",
+   "ref": {
+    "page": 20,
+    "section": "제2장 제1절 3. 양자 취약성 및 전환 대상 파악"
+   },
+   "quote": "반면 대칭키 암호와 해시함수는 Grover, 양자 알고리즘 등에 의해 보안강도가 영향을 받을 수 있으나, 기존 공개키 암호체계와 동일하게 취약한 것으로 분류하는 것은 적절하지 않다.",
+   "about_en": "Symmetric ciphers and hash functions are not classed as vulnerable like public-key algorithms; their key and output lengths are reviewed instead.",
+   "about_ko": "대칭키 암호와 해시함수는 기존 공개키 암호와 같은 취약 대상으로 분류하지 않고, 키 길이·출력 길이로 적절성을 본다.",
+   "status": "partial",
+   "note_en": "Symmetric ciphers and hashes are not counted as migration targets like public-key algorithms. AES-128 is marked as security level 1, and the CBOM scanner reports MD5, SHA-1, DES, 3DES, RC4 and ECB as weak.",
+   "note_ko": "대칭키·해시는 기존 공개키와 같은 전환 대상으로 세지 않는다. AES-128은 보안레벨 1로 따로 표시하고, CBOM 스캐너는 MD5·SHA-1·DES·3DES·RC4·ECB를 약한 암호로 보고한다.",
+   "evidence": [
+    {
+     "file": "scan/residue.sh",
+     "symbols": [
+      "GEN@@G-AES128@@"
+     ]
+    },
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "verdict()",
+      "*3des*"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Key and output lengths are not reviewed against the purpose of use."
+   ],
+   "remaining_ko": [
+    "사용 목적에 맞는 키 길이·출력 길이 검토는 하지 않는다."
+   ]
+  },
+  {
+   "id": "K6",
+   "ref": {
+    "page": 21,
+    "section": "제2장 제1절 3. 양자 취약성 및 전환 대상 파악"
+   },
+   "quote": "특히 암호기술의 사용 목적에 따라 양자컴퓨터로 인한 위험의 특성과 전환 시급성이 달라질 수 있다.",
+   "about_ko": "쓰임에 따라 위험과 시급성이 다르다. 키 설정·암호화는 HNDL 공격을, 전자서명은 향후 서명 위조를 고려한다.",
+   "about_en": "Risk and urgency depend on the use: key establishment and encryption face harvest-now-decrypt-later, signatures face future forgery.",
+   "status": "partial",
+   "note_ko": "CBOM 행마다 쓰임을 적고, 키 교환·암호화 행은 수집 후 복호화에 바로 노출된다고 보고 우선순위 P1, 그 밖은 P2로 둔다. SCOPE=kex이면 키 교환만 판정한다.",
+   "note_en": "Each CBOM row records its use; key exchange and encryption rows get priority P1 as directly exposed to harvest-now-decrypt-later, others P2. With SCOPE=kex only key exchange is judged.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "verdict()",
+      "PR=P1"
+     ]
+    },
+    {
+     "file": "pqlite/rules.py",
+     "symbols": [
+      "SCOPE_REASON"
+     ]
+    }
+   ],
+   "remaining_ko": [
+    "어떤 데이터를 얼마나 오래 보호해야 하는지는 모른다. 우선순위는 쓰임으로만 정한다."
+   ],
+   "remaining_en": [
+    "How long data must stay protected is not known to PQ-Proof; priority follows the use only."
+   ]
+  },
+  {
+   "id": "K7",
+   "ref": {
+    "page": 21,
+    "section": "제2장 제1절 4. 주요 산출물 및 점검사항"
+   },
+   "quote": "암호자산의 사용 목적, 적용 위치 및 관련 시스템을 파악하였는가?",
+   "about_en": "Checklist: are the purpose, location and related systems of each asset known?",
+   "about_ko": "점검사항: 암호자산의 사용 목적, 적용 위치, 관련 시스템을 파악했는가.",
+   "status": "partial",
+   "note_en": "Each CBOM row records the use (key exchange, encryption, signature, certificate) and the file and line. With SYSTEMS, it also records the related information system (the first system whose path glob matches, else (미지정)).",
+   "note_ko": "CBOM 행마다 쓰임(키 교환, 암호화, 서명, 인증서)과 파일·줄을 적는다. SYSTEMS를 주면 관련 정보시스템(경로 글롭이 처음 맞는 시스템, 없으면 (미지정))도 적는다.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "scan_generic()",
+      "keytext_alg()"
+     ]
+    },
+    {
+     "file": "pqlite/scan.py",
+     "symbols": [
+      "def _classify"
+     ]
+    },
+    {
+     "file": "pqlite/systems.py",
+     "symbols": [
+      "def of_loc",
+      "def summary"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "The inventory covers code in the checked trees and the TLS targets only; operating configuration, HSMs and devices are not included.",
+    "The link to systems copies the SYSTEMS file a person writes (the tool does not check it); without SYSTEMS it does not apply."
+   ],
+   "remaining_ko": [
+    "인벤토리는 검사 트리의 코드와 TLS 대상만 담는다(운영 설정·HSM·장비 제외).",
+    "시스템 연결은 사람이 쓴 SYSTEMS 파일을 옮겨 적는다(도구가 확인하지 않음). SYSTEMS 없이는 해당 없음."
+   ]
+  },
+  {
+   "id": "K8",
+   "ref": {
+    "page": 38,
+    "section": "제4장 제1절 1. PQC 알고리즘 및 전환 방식 선정"
+   },
+   "quote": "양자내성암호로의 전환 과정에서는 추가적인 안전성 확보를 위해 기존 공개키 암호 알고리즘과 양자내성암호 알고리즘 또는 서로 다른 양자내성암호 알고리즘을 결합하는 하이브리드 방식의 적용을 권고한다.",
+   "about_en": "During migration the guide recommends hybrid schemes that combine a classical and a PQC algorithm, or two PQC algorithms.",
+   "about_ko": "전환 과정에서는 기존 공개키 암호와 PQC, 또는 서로 다른 PQC를 결합하는 하이브리드 방식을 권고한다.",
+   "status": "partial",
+   "note_en": "b-tls checks that TLS targets negotiate a hybrid group such as X25519MLKEM768, and a classical key exchange next to ML-KEM in the same function counts as the classical half of a hybrid. A line naming two post-quantum families of the same kind is marked as a PQ/PQ hybrid in the CBOM table. Composite signatures are counted for review, and composites built on ML-DSA-44 are blocked.",
+   "note_ko": "b-tls가 TLS 대상의 하이브리드 그룹(X25519MLKEM768 등) 협상을 확인하고, 같은 함수에서 ML-KEM 옆에 있는 기존 키 교환은 하이브리드의 기존 성분으로 센다. 같은 종류의 양자내성 계열 둘을 한 줄에 쓰면 CBOM 표에 PQ/PQ 하이브리드로 적는다. 복합 서명은 검토 필요로 세고, ML-DSA-44를 묶은 복합 서명은 막는다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "HYBRID_GROUPS"
+     ]
+    },
+    {
+     "file": "pqlite/rules.py",
+     "symbols": [
+      "def hybrid_ok",
+      "def pqpq_families"
+     ]
+    },
+    {
+     "file": "scan/residue.sh",
+     "symbols": [
+      "RES_COMPOSITE"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "The safety of the combiner (how shared secrets are joined) is not checked."
+   ],
+   "remaining_ko": [
+    "하이브리드 결합 방식(공유 비밀을 합치는 방법)의 안전성은 보지 않는다."
+   ]
+  },
+  {
+   "id": "K9",
+   "ref": {
+    "page": 40,
+    "section": "제4장 제1절 2. 기존 시스템 적용방안 마련"
+   },
+   "quote": "한편 PQC 알고리즘과 관련 표준은 향후 기술 발전 및 보안성 검토 결과 등에 따라 변경될 수 있으므로, 구현 단계에서 암호 민첩성을 고려할 필요가 있다.",
+   "about_en": "Algorithms and standards may change, so implementations should consider crypto agility.",
+   "about_ko": "알고리즘과 표준이 바뀔 수 있으니 구현 단계에서 암호 민첩성을 고려한다.",
+   "status": "gap",
+   "note_en": "PQ-Proof judges the state after one migration. It does not measure how easily the algorithm can be changed later.",
+   "note_ko": "PQ-Proof는 한 번의 전환이 끝난 상태를 판정한다. 나중에 알고리즘을 얼마나 쉽게 바꿀 수 있는지는 재지 않는다.",
+   "evidence": [],
+   "remaining_en": [
+    "No agility measure yet. A candidate is reporting algorithm names fixed in code against names read from configuration (ROADMAP.md)."
+   ],
+   "remaining_ko": [
+    "아직 민첩성 지표가 없다. 코드에 고정된 알고리즘 이름과 설정에서 읽는 이름을 비교하는 신호를 후보로 둔다(ROADMAP.md)."
+   ]
+  },
+  {
+   "id": "K10",
+   "ref": {
+    "page": 40,
+    "section": "제4장 제1절 3. PQC 구현 및 도입 시 주요 고려사항"
+   },
+   "quote": "또한 기존 암호기술과 PQC를 병행 적용하거나 외부 시스템과 연계하는 경우에는 암호기술의 협상·선택 방식, 지원하지 않는 환경에서의 동작 및 보안 수준 저하(다운그레이드) 가능성 등을 고려할 필요가 있다.",
+   "about_en": "When running classical and PQC side by side or connecting to outside systems, consider negotiation, behaviour with peers that lack PQC, and downgrade.",
+   "about_ko": "기존 암호와 PQC를 병행하거나 외부와 연계할 때는 협상 방식, 미지원 환경에서의 동작, 다운그레이드 가능성을 고려한다.",
+   "status": "partial",
+   "note_en": "b-tls tests each TLS target with three offers: the hybrid group only, an old client offering X25519, P-256 and P-384, and the combined offer, exactly the hybrid group followed by X25519, P-256 and P-384. The server must pick the hybrid group on the combined offer, whatever CLASSIC says. With CLASSIC=deny, a target that still accepts the old client fails; with CLASSIC=allow, that client must still connect.",
+   "note_ko": "b-tls는 TLS 대상마다 세 가지 제시로 검사한다: 하이브리드 그룹만, X25519·P-256·P-384를 제시하는 옛 클라이언트, 그리고 하이브리드 그룹 뒤에 X25519·P-256·P-384를 붙인 함께 제시. 함께 제시에서는 CLASSIC 값과 상관없이 서버가 하이브리드 그룹을 골라야 한다. CLASSIC=deny이면 옛 클라이언트를 아직 받는 대상을 실패로 보고, CLASSIC=allow이면 그 클라이언트가 여전히 붙어야 한다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "OFFER_CLASSICAL",
+      "def offer_both"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Only TLS is checked; SSH, IPsec and application protocols are not.",
+    "Active downgrade attacks on the negotiation (an attacker changing the messages) are not tested, and only three fixed client offers are tried.",
+    "A server that prefers a classical group outside the offer (P-521, Brainpool curves) is not caught."
+   ],
+   "remaining_ko": [
+    "TLS만 본다. SSH·IPsec·응용 프로토콜의 협상은 보지 않는다.",
+    "협상 메시지를 바꾸는 능동 다운그레이드 공격은 시험하지 않고, 정해 둔 클라이언트 제시 세 가지만 해 본다.",
+    "제시한 그룹 밖의 기존 그룹(P-521, 브레인풀 곡선 등)을 먼저 고르는 서버는 못 잡는다."
+   ]
+  },
+  {
+   "id": "K11",
+   "ref": {
+    "page": 44,
+    "section": "제4장 제2절 2. PQC 적용 기능 및 호환성 검증"
+   },
+   "quote": "하이브리드 방식을 적용한 경우에는 암호기술의 결합 및 협상 과정이 의도한 방식으로 동작하는지도 확인할 필요가 있다.",
+   "about_en": "For hybrid schemes, check that combination and negotiation work as intended (Table 35: whether the negotiated result uses hybrid key establishment, and no unintended fallback).",
+   "about_ko": "하이브리드 방식이면 결합·협상 과정이 의도대로 동작하는지 확인한다(표 35: 협상 결과의 하이브리드 키 설정 적용 여부, 기존 방식으로의 의도하지 않은 전환 여부).",
+   "status": "partial",
+   "note_en": "b-tls offers each TLS target only the hybrid group and passes it only if that group is negotiated. It also offers the hybrid group first with X25519, P-256 and P-384 after it, and fails a target that picks a classical group there (an unintended classical fallback), whatever CLASSIC says. With CLASSIC=deny, a target that still connects on classical groups alone fails.",
+   "note_ko": "b-tls는 TLS 대상마다 하이브리드 그룹만 제시하고 그 그룹으로 협상해야 통과로 본다. 하이브리드를 먼저, X25519·P-256·P-384를 뒤에 함께 제시해서 서버가 기존 그룹을 고르면(의도하지 않은 기존 방식 전환) CLASSIC 값과 상관없이 실패로 본다. CLASSIC=deny이면 기존 그룹만으로 붙는 대상도 실패로 본다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "HYBRID_GROUPS",
+      "OFFER_CLASSICAL",
+      "def offer_both"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "How the shared secrets are combined is not checked; only TLS key establishment is."
+   ],
+   "remaining_ko": [
+    "공유 비밀을 합치는 방식(결합)은 보지 않고, TLS 키 설정만 본다."
+   ]
+  },
+  {
+   "id": "K12",
+   "ref": {
+    "page": 44,
+    "section": "제4장 제2절 2. PQC 적용 기능 및 호환성 검증"
+   },
+   "quote": "실제 연계 환경에서 PQC 지원 및 미지원 상대방과의 연결 동작, 실제 협상된 암호 방식 및 보안 수준을 확인하는 것이 바람직하다.",
+   "about_en": "Check connections with peers that do and do not support PQC, and the scheme and security level actually negotiated.",
+   "about_ko": "실제 연계 환경에서 PQC 지원·미지원 상대방과의 연결, 실제 협상된 방식과 보안 수준을 확인한다.",
+   "status": "partial",
+   "note_en": "b-tls tests each TLS target with three offers, from a hybrid-only client, an old client (X25519, P-256, P-384) and the two offers combined with the hybrid group first, and records the group each negotiated.",
+   "note_ko": "b-tls는 하이브리드 전용 클라이언트, 옛 클라이언트(X25519, P-256, P-384), 하이브리드를 먼저 둔 함께 제시, 이 세 가지로 검사해 각각 협상된 그룹을 남긴다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "HYBRID_GROUPS",
+      "OFFER_CLASSICAL"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "PQ-Proof connects as a client to the servers listed in TLS_TARGETS only. Outbound connections from the user's system to partners and non-TLS links are not tested."
+   ],
+   "remaining_ko": [
+    "PQ-Proof는 클라이언트로서 TLS_TARGETS에 적은 서버에만 붙는다. 사용자 시스템이 거래처 서버로 나가는 연결과 TLS 밖의 연계는 보지 않는다."
+   ]
+  },
+  {
+   "id": "K13",
+   "ref": {
+    "page": 45,
+    "section": "제4장 제2절 3. 성능·안정성 및 보안성 검증"
+   },
+   "quote": "또한 PQC 적용 과정에서 암호기술의 설정 오류, 부적절한 알고리즘 선택, 의도하지 않은 보안 수준 저하 등이 발생하지 않도록 관련 보안 요구사항의 충족 여부를 검토할 필요가 있다.",
+   "about_en": "Review that the change introduced no misconfiguration, unsuitable algorithm or unintended drop in security level.",
+   "about_ko": "설정 오류, 부적절한 알고리즘 선택, 의도하지 않은 보안 수준 저하가 없는지 검토한다.",
+   "status": "partial",
+   "note_en": "In the converted tree it blocks unexplained classical public-key lines, PQC below security level 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128) and classical keys below 112-bit strength when the key size is written. b-weakening catches TLS weakening introduced during the change, such as switching off certificate verification.",
+   "note_ko": "고친 판에 사유 없이 남은 기존 공개키 줄, 보안레벨 3 미만 PQC(ML-KEM-512, ML-DSA-44, SLH-DSA 128), 키 길이가 적힌 112비트 보안 강도 미만 기존 키를 막는다. b-weakening은 전환 중 인증서 검증 끄기 같은 TLS 약화 변경을 잡는다.",
+   "evidence": [
+    {
+     "file": "pqlite/rules.py",
+     "symbols": [
+      "FAMILIES = "
+     ]
+    },
+    {
+     "file": "scan/residue.sh",
+     "symbols": [
+      "GEN@@G-RSA@@"
+     ]
+    },
+    {
+     "file": "scan/residue.sh",
+     "symbols": [
+      "GEN@@G-WEAK-PQC@@"
+     ]
+    },
+    {
+     "file": "pqlite/rules.py",
+     "symbols": [
+      "def below_floor"
+     ]
+    },
+    {
+     "file": "pqlite/verify.py",
+     "symbols": [
+      "def weakening"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Performance and stability are not tested; known vulnerabilities (CVEs) and implementation safety are not checked.",
+    "Only the offered classical groups (X25519, P-256, P-384) are tried, so a server that prefers another classical group (P-521, Brainpool curves) over the hybrid group is not caught."
+   ],
+   "remaining_ko": [
+    "성능·안정성은 시험하지 않는다. 알려진 취약점(CVE)과 구현 안전성은 보지 않는다.",
+    "제시하는 기존 그룹은 X25519·P-256·P-384뿐이라, 그 밖의 기존 그룹(P-521, 브레인풀 곡선 등)을 하이브리드보다 먼저 고르는 서버는 못 잡는다."
+   ]
+  },
+  {
+   "id": "K14",
+   "ref": {
+    "page": 47,
+    "section": "제4장 제2절 4. 실제 서비스 전환 및 결과 확인"
+   },
+   "quote": "PQC 적용 여부는 통신 과정에서 협상된 키 설정 방식이나 인증서의 공개키·서명 알고리즘 등 적용 대상에 적합한 정보를 통해 확인할 수 있다(확인 방법은 부록 B 참고).",
+   "about_en": "After the switch, confirm PQC use from the negotiated key establishment or the certificate's public-key and signature algorithms.",
+   "about_ko": "전환 뒤 PQC 적용 여부는 협상된 키 설정 방식이나 인증서의 공개키·서명 알고리즘으로 확인한다.",
+   "status": "partial",
+   "note_en": "b-tls records, per TLS target, the negotiated group and cipher suite, the public-key and signature algorithms and expiry of the leaf certificate, and the algorithms of every certificate in the chain the server sent and in the verified chain up to the anchor. With EXPECT=cert, the leaf's public key and its signature algorithm must each be exactly one of the profile's ML-DSA names, so a leaf from an SLH-DSA or composite-signature CA cannot pass.",
+   "note_ko": "b-tls가 TLS 대상마다 협상된 그룹과 암호 스위트, 서버 인증서(leaf)의 공개키·서명 알고리즘과 만료일, 서버가 보낸 사슬과 앵커까지 검증한 사슬의 인증서별 알고리즘을 남긴다. EXPECT=cert이면 leaf의 공개키와 서명 알고리즘이 각각 프로필의 ML-DSA 이름과 정확히 같아야 하므로, SLH-DSA·복합 서명 CA가 발급한 leaf는 통과할 수 없다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "def cert_verdict",
+      "cert_key",
+      "cert_not_after"
+     ]
+    },
+    {
+     "file": "probe/tls_probe.go",
+     "symbols": [
+      "cert_not_after: %s",
+      "tls.CipherSuiteName",
+      "verified_key: %s"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Only TLS services are measured; SSH, VPN and other protocols are not.",
+    "Intermediate and root certificate algorithms are recorded, not judged."
+   ],
+   "remaining_ko": [
+    "TLS 서비스만 잰다. SSH·VPN 등 다른 프로토콜은 보지 않는다.",
+    "중간·루트 인증서의 알고리즘은 기록만 하고 판정하지 않는다."
+   ]
+  },
+  {
+   "id": "K15",
+   "ref": {
+    "page": 47,
+    "section": "제4장 제2절 4. 실제 서비스 전환 및 결과 확인"
+   },
+   "quote": "또한 전환 과정에서 발생한 문제점과 조치 결과를 기록하고, 암호자산 인벤토리 및 CBOM 등 관련 관리자료와 시스템 구성정보에 변경사항을 반영하는 것이 바람직하다.",
+   "about_en": "Record issues and fixes during the switch and update the inventory and CBOM (Table 37 on page 46: record what was applied and the test results).",
+   "about_ko": "전환 중 문제점과 조치 결과를 기록하고, 인벤토리·CBOM 등에 변경사항을 반영한다(46쪽 표 37: 적용 내역 및 검증 결과 기록).",
+   "status": "partial",
+   "note_en": "It judges the trees before and after with the same rules and keeps both CBOMs and the verdict in the evidence. --verify checks the evidence's integrity and that its records agree with each other; judging again needs a new run. With SYSTEMS, the evidence also keeps which system each location and TLS target belongs to and a per-system count of what is left.",
+   "note_ko": "전환 전후 트리를 같은 규칙으로 판정하고, 두 트리의 CBOM과 판정을 검증 증적에 남긴다. --verify는 증적의 무결성과 기록끼리의 일관성을 확인하고, 다시 판정하려면 검사를 다시 돌린다. SYSTEMS를 주면 위치·TLS 대상이 어느 시스템에 속하는지와 시스템별로 남은 것의 수도 증적에 남는다.",
+   "evidence": [
+    {
+     "file": "pqlite/receipt.py",
+     "symbols": [
+      "def compute_id",
+      "def consistency"
+     ]
+    },
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "scan_generic()",
+      "keytext_alg()"
+     ]
+    },
+    {
+     "file": "pqlite/scan.py",
+     "symbols": [
+      "def _classify"
+     ]
+    },
+    {
+     "file": "pqlite/cdx.py",
+     "symbols": [
+      "def build"
+     ]
+    },
+    {
+     "file": "pqlite/systems.py",
+     "symbols": [
+      "def of_loc",
+      "def summary"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Issues and fixes are not recorded, and system configuration is limited to what the SYSTEMS file holds (name, paths, TLS addresses, owner, plan)."
+   ],
+   "remaining_ko": [
+    "문제점·조치 내역은 기록하지 않고, 시스템 구성정보는 SYSTEMS 파일에 적은 것(이름, 경로, TLS 주소, 담당, 계획)뿐이다."
+   ]
+  },
+  {
+   "id": "K16",
+   "ref": {
+    "page": 48,
+    "section": "제4장 제3절 1. PQC 적용 현황 및 암호자산 관리"
+   },
+   "quote": "PQC 전환이 완료되지 않은 시스템에 대해서는 미전환 사유, 기존 암호기술의 사용 현황 및 향후 전환계획 등을 관리하여 후속 조치가 이루어질 수 있도록 할 필요가 있다.",
+   "about_en": "For systems not yet migrated, keep the reason, the classical algorithms still in use and the plan.",
+   "about_ko": "전환하지 못한 시스템은 미전환 사유, 기존 암호 사용 현황, 향후 전환계획을 관리한다.",
+   "status": "partial",
+   "note_en": "Classical lines kept on purpose pass only through allowlist entries with a reason, and r-allow asks for a person's review. Entries can record residual risk, a compensating control, a replacement plan and an expiry date, and an exception entry without all three gets a warning. With SYSTEMS, a per-system table lists the classical public-key locations left, those kept by the allowlist, the TLS result and the system's plan, and each allowlist entry names its systems.",
+   "note_ko": "일부러 남긴 기존 공개키 줄은 사유가 있는 허용 목록 항목으로만 통과하고, r-allow가 사람 확인을 요청한다. 항목에 잔여 위험·보완통제·교체 계획(replacement_plan)과 만료일(expires_at)을 적을 수 있고, 예외 항목에 세 칸이 다 없으면 경고한다. SYSTEMS를 주면 시스템별 집계 표에 남은 기존 공개키 위치 수, 허용 목록으로 남긴 위치 수, TLS 결과, 전환 계획(plan)이 나오고, 허용 목록 항목마다 속한 시스템이 붙는다.",
+   "evidence": [
+    {
+     "file": "pqlite/allowlist.py",
+     "symbols": [
+      "REVIEW_KEYS",
+      "EXCEPTION_FIELDS",
+      "def exception_gaps"
+     ]
+    },
+    {
+     "file": "pqlite/systems.py",
+     "symbols": [
+      "def of_loc",
+      "def summary"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "The tool records the fields and cannot judge what they say; a person reviews them.",
+    "A system with neither code in the scanned tree nor a TLS address listed shows no measured classical use, only its plan."
+   ],
+   "remaining_ko": [
+    "도구는 칸을 남길 뿐 내용을 판단하지 못한다. 사람이 확인한다.",
+    "검사한 트리에 코드도 없고 TLS 주소도 적지 않은 시스템은 잰 기존 암호 사용 현황 없이 계획만 나온다."
+   ]
+  },
+  {
+   "id": "K17",
+   "ref": {
+    "page": 51,
+    "section": "제4장 제3절 4. 주요 산출물 및 점검사항"
+   },
+   "quote": "하이브리드 또는 병행 적용 중인 시스템에서 기존 양자 취약 암호기술의 유지 필요성과 사용 종료 시점을 검토하고 있는가?",
+   "about_en": "Checklist: for hybrid or side-by-side systems, is the need to keep quantum-vulnerable algorithms and the date to retire them reviewed?",
+   "about_ko": "점검사항: 하이브리드나 병행 적용 중인 시스템에서 기존 양자 취약 암호를 계속 둘 필요가 있는지, 언제 끝낼지 검토하는가.",
+   "status": "partial",
+   "note_en": "With CLASSIC=deny, b-tls fails a TLS target that still accepts classical-only clients. Allowlist entries with an expiry date are flagged once it passes.",
+   "note_ko": "CLASSIC=deny이면 기존 그룹만 제시하는 클라이언트를 아직 받는 TLS 대상을 b-tls가 실패로 본다. 허용 목록 항목에 만료일을 적으면 지난 항목을 표시한다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "OFFER_CLASSICAL"
+     ]
+    },
+    {
+     "file": "pqlite/allowlist.py",
+     "symbols": [
+      "def expired"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Choosing the retirement date is left to people. Protocols other than TLS are not checked."
+   ],
+   "remaining_ko": [
+    "종료 시점을 정하는 일은 사람이 한다. TLS 밖의 프로토콜은 보지 않는다."
+   ]
+  },
+  {
+   "id": "K18",
+   "ref": {
+    "page": 59,
+    "section": "부록 B-1 다. CI/CD 파이프라인 확인"
+   },
+   "quote": "SAST 및 SCA 도구를 CI/CD 파이프라인에 연계하면 소스코드와 의존성 변경 시 암호자산 식별 결과를 갱신하는 데 활용할 수 있다.",
+   "about_en": "Running SAST and SCA tools in CI/CD keeps asset findings current as code and dependencies change.",
+   "about_ko": "SAST·SCA 도구를 CI/CD에 연계하면 코드·의존성이 바뀔 때 암호자산 식별 결과를 갱신할 수 있다.",
+   "status": "partial",
+   "note_en": "It runs in CI as a GitHub Action that writes SARIF, and it reads dependency manifests (for example the cryptography version in requirements.txt).",
+   "note_ko": "GitHub Action으로 CI에서 돌고 SARIF를 내며, 의존성 목록(예: requirements.txt의 cryptography 버전)도 읽는다.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "scan_generic()",
+      "keytext_alg()"
+     ]
+    },
+    {
+     "file": "pqlite/scan.py",
+     "symbols": [
+      "def _classify"
+     ]
+    },
+    {
+     "file": "action.yml",
+     "symbols": [
+      "sarif"
+     ]
+    },
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "h_pydep()"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "It is not an SCA tool that resolves every transitive dependency."
+   ],
+   "remaining_ko": [
+    "간접 의존성 전체를 푸는 SCA는 아니다."
+   ]
+  },
+  {
+   "id": "K19",
+   "ref": {
+    "page": 60,
+    "section": "부록 B-1 라. 자가점검 항목"
+   },
+   "quote": "소스코드에서 사용하는 암호 관련 함수·API와 적용 위치를 확인하였는가?",
+   "about_ko": "자가점검: 소스코드에서 쓰는 암호 함수·API와 적용 위치를 확인했는가.",
+   "about_en": "Self-check: were the cryptographic functions and APIs used in the source code, and where they are used, identified?",
+   "status": "partial",
+   "note_ko": "기존 공개키 암호 호출과 약한 대칭·해시 사용을 파일과 줄 단위로 CBOM에 적고, c-classic이 고친 판에 사유 없이 남은 기존 공개키 줄을 위치와 함께 센다.",
+   "note_en": "It lists classical public-key calls and weak symmetric or hash use in the CBOM by file and line, and c-classic counts unexplained classical public-key lines left in the converted tree, with their location.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "scan_generic()",
+      "keytext_alg()"
+     ]
+    },
+    {
+     "file": "pqlite/scan.py",
+     "symbols": [
+      "def _classify"
+     ]
+    },
+    {
+     "file": "pqlite/rules.py",
+     "symbols": [
+      "FAMILIES = "
+     ]
+    }
+   ],
+   "remaining_ko": [
+    "규칙에 없는 이름으로 감싼 함수나 직접 구현한 암호는 놓칠 수 있다."
+   ],
+   "remaining_en": [
+    "Wrappers under names the rules do not know, and home-grown cryptography, can be missed."
+   ]
+  },
+  {
+   "id": "K20",
+   "ref": {
+    "page": 60,
+    "section": "부록 B-1 라. 자가점검 항목"
+   },
+   "quote": "직접·간접 의존성과 암호 라이브러리의 버전을 확인하였는가?",
+   "about_ko": "자가점검: 직접·간접 의존성과 암호 라이브러리 버전을 확인했는가.",
+   "about_en": "Self-check: were direct and transitive dependencies and the versions of cryptographic libraries checked?",
+   "status": "partial",
+   "note_ko": "의존성 목록(requirements.txt·pyproject.toml, package.json, Cargo.toml, go.mod 등)에서 암호 라이브러리와 적힌 버전을 읽어 CBOM에 적는다.",
+   "note_en": "It reads cryptographic libraries and their declared versions from dependency manifests (requirements.txt and pyproject.toml, package.json, Cargo.toml, go.mod and others) into the CBOM.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "h_pydep()",
+      "h_npm()",
+      "h_cargo()",
+      "h_gomod()"
+     ]
+    }
+   ],
+   "remaining_ko": [
+    "직접 의존성만 본다. 잠금 파일(lock)과 간접 의존성은 풀지 않는다."
+   ],
+   "remaining_en": [
+    "Only direct dependencies are read; lock files and transitive dependencies are not resolved."
+   ]
+  },
+  {
+   "id": "K21",
+   "ref": {
+    "page": 60,
+    "section": "부록 B-1 라. 자가점검 항목"
+   },
+   "quote": "하드코딩된 암호키, 패스워드 및 관련 설정값의 존재 여부를 확인하였는가?",
+   "about_en": "Self-check: were hard-coded keys, passwords and related settings looked for?",
+   "about_ko": "자가점검: 하드코딩된 암호키·패스워드·관련 설정값이 있는지 확인했는가.",
+   "status": "partial",
+   "note_en": "It finds PEM keys (including PEM inside strings), key stores (JKS, PKCS#12) and key files in code and configuration and lists them in the CBOM with their algorithm. Values that look secret are masked in the output.",
+   "note_ko": "코드·설정에 들어 있는 PEM 키(문자열 속 PEM 포함), 키 저장소(JKS·PKCS#12), 키 파일을 찾아 알고리즘과 함께 CBOM에 적는다. 출력에서는 비밀처럼 보이는 값을 가린다.",
+   "evidence": [
+    {
+     "file": "scan/cbom-scan.sh",
+     "symbols": [
+      "pem_blocks()",
+      "scan_embedded()",
+      "scan_store()",
+      "scan_keys()"
+     ]
+    },
+    {
+     "file": "prove.py",
+     "symbols": [
+      "def redact"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Symmetric keys written as hex or base64 strings, and hard-coded passwords and tokens, are not looked for."
+   ],
+   "remaining_ko": [
+    "16진수·base64 문자열로 넣은 대칭키, 패스워드·토큰 같은 하드코딩 비밀값은 찾지 않는다."
+   ]
+  },
+  {
+   "id": "K22",
+   "ref": {
+    "page": 75,
+    "section": "부록 B-3 가. TLS 통신 구간"
+   },
+   "quote": "TLS 1.3에서는 CipherSuite 명칭만으로 키 설정 알고리즘을 확인할 수 없으므로, 실제 협상된 키 설정 그룹과 인증서의 공개키·서명 알고리즘을 별도로 확인할 필요가 있다.",
+   "about_en": "In TLS 1.3 the cipher suite does not show key establishment, so check the negotiated group and the certificate's public-key and signature algorithms separately.",
+   "about_ko": "TLS 1.3은 CipherSuite 이름만으로 키 설정 알고리즘을 알 수 없으니, 실제 협상된 그룹과 인증서의 공개키·서명 알고리즘을 따로 확인한다.",
+   "status": "covered",
+   "note_en": "b-tls records the negotiated group of TLS 1.3 targets and, separately, the public-key and signature algorithms of the leaf certificate the server presents and of each certificate in its chain, using a pinned client (tls_probe).",
+   "note_ko": "b-tls가 TLS 1.3 대상의 실제 협상 그룹과, 서버 인증서(leaf)와 사슬의 인증서별 공개키·서명 알고리즘을 따로 남긴다. 고정한 클라이언트(tls_probe)를 쓴다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def target_verdict",
+      "cert_key",
+      "HYBRID_GROUPS",
+      "chain_sig"
+     ]
+    },
+    {
+     "file": "probe/tls_probe.go",
+     "symbols": [
+      "func keyName",
+      "cert_sig: %s",
+      "chain_sig: %s"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Intermediate and root certificate algorithms are recorded but not judged."
+   ],
+   "remaining_ko": [
+    "중간·루트 인증서의 알고리즘은 기록만 하고 판정하지 않는다."
+   ]
+  },
+  {
+   "id": "K23",
+   "ref": {
+    "page": 76,
+    "section": "부록 B-3 가. TLS 통신 구간"
+   },
+   "quote": "하이브리드 키 설정이 확인되더라도 인증서의 전자서명까지 PQC로 전환되었다는 의미는 아니므로, 인증서 알고리즘을 별도로 확인할 필요가 있다.",
+   "about_en": "A hybrid key exchange does not mean the certificate signature moved to PQC; check the certificate algorithms separately.",
+   "about_ko": "하이브리드 키 설정이 확인돼도 인증서 전자서명까지 PQC라는 뜻은 아니니, 인증서 알고리즘을 따로 확인한다.",
+   "status": "covered",
+   "note_en": "b-tls keeps the negotiated group apart from the certificate: per TLS target it records the leaf's public-key and signature algorithms and the algorithms of each certificate in the chain. With EXPECT=cert the leaf's public key and its signature algorithm must each be exactly one of the profile's ML-DSA names, so a hybrid handshake with a classical certificate fails.",
+   "note_ko": "b-tls는 협상 그룹과 인증서를 나눠 본다. TLS 대상마다 서버 인증서(leaf)의 공개키·서명 알고리즘과 사슬의 인증서별 알고리즘을 따로 남긴다. EXPECT=cert이면 leaf의 공개키와 서명 알고리즘이 각각 프로필의 ML-DSA 이름과 정확히 같아야 하므로, 하이브리드로 협상해도 인증서가 기존 방식이면 실패한다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def cert_verdict",
+      "cert_key",
+      "chain_sig"
+     ]
+    },
+    {
+     "file": "probe/tls_probe.go",
+     "symbols": [
+      "cert_sig: %s",
+      "chain_key: %s"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "Without EXPECT=cert the certificate algorithms are recorded, not judged.",
+    "Intermediate and root certificate algorithms are recorded, not judged."
+   ],
+   "remaining_ko": [
+    "EXPECT=cert가 없으면 인증서 알고리즘은 기록만 하고 판정하지 않는다.",
+    "중간·루트 인증서의 알고리즘은 기록만 하고 판정하지 않는다."
+   ]
+  },
+  {
+   "id": "K24",
+   "ref": {
+    "page": 77,
+    "section": "부록 B-3 가. TLS 통신 구간"
+   },
+   "quote": "PQC 알고리즘을 지원한다는 사실만으로 전환이 완료되었다고 판단하기보다는, 실제 서비스 연결에서 의도한 방식이 협상되었는지 확인하는 것이 바람직하다.",
+   "about_en": "Do not treat PQC support as a finished migration; check that the intended method is negotiated on the real service connection.",
+   "about_ko": "PQC를 지원한다는 사실만으로 전환이 끝났다고 보지 말고, 실제 서비스 연결에서 의도한 방식이 협상되는지 확인한다.",
+   "status": "covered",
+   "note_en": "b-tls judges what the server picks on a real handshake, not what it supports. Each TLS target gets three offers: the profile's hybrid group alone, an old client (X25519,P-256,P-384), and the hybrid group followed by X25519,P-256,P-384. A server that supports the hybrid group but picks a classical group on the third offer fails.",
+   "note_ko": "b-tls는 서버가 지원하는지가 아니라 실제 핸드셰이크에서 무엇을 고르는지로 판정한다. TLS 대상마다 세 가지 제시로 검사한다: 프로필의 하이브리드 그룹만, 옛 클라이언트(X25519,P-256,P-384), 하이브리드 그룹 뒤에 X25519,P-256,P-384를 함께. 하이브리드를 지원해도 셋째 제시에서 기존 그룹을 고르면 실패한다.",
+   "evidence": [
+    {
+     "file": "pqlite/tlsprobe.py",
+     "symbols": [
+      "def offer_both",
+      "def target_verdict",
+      "OFFER_CLASSICAL"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "It measures the TLS_TARGETS listed, from where the probe runs; the path through load balancers or proxies to other clients can differ.",
+    "It does not compare negotiation results before and after the switch, or test external linked systems.",
+    "A server that prefers a classical group outside the offers (P-521, Brainpool curves) is not caught."
+   ],
+   "remaining_ko": [
+    "TLS_TARGETS에 적은 대상을 탐침을 돌린 자리에서 잰다. 로드밸런서·프록시를 거치는 다른 클라이언트의 경로는 다를 수 있다.",
+    "전환 전후의 협상 결과를 비교하거나 외부 연계 시스템과의 통신을 시험하지는 않는다.",
+    "제시 목록 밖의 기존 그룹(P-521·브레인풀)을 먼저 고르는 서버는 못 잡는다."
+   ]
+  },
+  {
+   "id": "K25",
+   "ref": {
+    "page": 85,
+    "section": "부록 B-5. 암호자산 식별 결과의 정리 및 활용"
+   },
+   "quote": "확인이 어려운 암호자산은 임의로 미사용 또는 안전한 것으로 판단하지 않고, 미확인 항목으로 관리하여 후속 조사에 반영하는 것이 바람직하다.",
+   "about_en": "Do not assume an asset that is hard to confirm is unused or safe; keep it as unconfirmed for follow-up.",
+   "about_ko": "확인이 어려운 암호자산을 미사용이나 안전한 것으로 보지 말고 미확인 항목으로 관리해 후속 조사에 반영한다.",
+   "status": "partial",
+   "note_en": "A check that could not run is undecided or not applicable and is listed by name. Key material it could not open and public-key API calls it could not read are counted apart as needs review (cbom.*.unresolved), REQUIRE_RESOLVED=1 fails a-cbom on them, and FAIL_ON_REVIEW=1 ends with exit 5 a run whose verdict is pass while a check is at needs review. Skipped folders, links out of the tree and oversized files are kept in the evidence, and a TLS target that could not be measured makes b-tls undecided when no other target fails, and shows as not measured in the per-system table.",
+   "note_ko": "돌지 못한 검사는 이름과 함께 미판정이나 해당 없음으로 남는다. 열지 못한 키 자료와 읽지 못한 공개키 API 호출은 검토 필요로 따로 센다(cbom.*.unresolved). REQUIRE_RESOLVED=1이면 a-cbom이 실패하고, FAIL_ON_REVIEW=1이면 판정이 통과이고 검토 필요인 검사가 있을 때 종료 5로 끝난다. 건너뛴 폴더·트리 밖을 가리키는 링크·크기 초과 파일은 증적에 남고, 재지 못한 TLS 대상은 다른 대상이 실패하지 않으면 b-tls를 미판정으로 만들고, 시스템별 표에 '미측정'으로 나온다.",
+   "evidence": [
+    {
+     "file": "pqlite/receipt.py",
+     "symbols": [
+      "def derive_verdict"
+     ]
+    },
+    {
+     "file": "pqlite/rules.py",
+     "symbols": [
+      "def link_info",
+      "skipped_output",
+      "unmeasured",
+      "UNRESOLVED_KEY = ",
+      "UNRESOLVED_API = ",
+      "require_resolved"
+     ]
+    },
+    {
+     "file": "pqlite/systems.py",
+     "symbols": [
+      "unmeasured"
+     ]
+    }
+   ],
+   "remaining_en": [
+    "With the defaults, items left as needs review do not stop a pass: the verdict is pass with needs review, exit 0.",
+    "Only code in the checked trees and the TLS targets are seen; assets outside them are not listed as unconfirmed.",
+    "It keeps no follow-up list across runs."
+   ],
+   "remaining_ko": [
+    "기본값에서는 검토 필요가 남아도 판정은 pass다(검토 필요 표시, 종료 0).",
+    "검사 트리의 코드와 TLS 대상만 본다. 그 밖의 자산은 미확인으로도 남지 않는다.",
+    "실행 사이에 후속 조사 목록을 이어 관리하지 않는다."
+   ]
+  }
+ ]
 }

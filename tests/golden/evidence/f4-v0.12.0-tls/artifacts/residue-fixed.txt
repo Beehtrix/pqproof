@@ -1,0 +1,35 @@
+$ bash /work/proof-out/artifacts/residue-generic.sh /opt/pqproof-0.12.0/examples/pqc
+== residue /opt/pqproof-0.12.0/examples/pqc  (2026-12-10 01:51:30 KST)
+INFO 검사 파일 6개 · 건너뛴 키·DB·비밀 모양 파일 0개(내용 미열람)
+INFO 레거시 호출처 없음
+
+[1] 서비스별 전환 대상 자리(SITE 규칙이 있을 때만). 전환 뒤 전부 GONE 또는 ALLOW 여야 한다
+
+[2] 일반 고전 패턴: 폴더 전체(주석·문서 줄은 comment, 시험 경로 코드 줄은 test 로 따로)
+GEN  G-RSA              GONE   code=0 allow=0 comment=0 test=0  - RSA 전반(Cipher·KeyFactory·라벨·변수)
+GEN  G-EC               GONE   code=0 allow=0 comment=0 test=0  - EC/ECDSA/ECDH 전반(EC 단독은 낱말일 때만: EC2·#EC4899·0x00EC·AWS::EC2 는 아님)
+GEN  G-CURVE            GONE   code=0 allow=0 comment=0 test=0  - 고전 곡선 이름·OID(대소문자 무관, SSH nistp·Nimbus Curve.P_)
+GEN  G-OAEP-PKCS1       GONE   code=0 allow=0 comment=0 test=0  - RSA 패딩
+GEN  G-CLASSIC-SIG      GONE   code=0 allow=0 comment=0 test=0  - 고전 서명 알고리즘 이름(SHA256withRSA·SHA256withECDSA 등)
+GEN  G-JWT-ALG          GONE   code=0 allow=0 comment=0 test=0  - JWT/JOSE 고전 alg(RS256·ES256·PS256)
+GEN  G-EDDSA            GONE   code=0 allow=0 comment=0 test=0  - EdDSA 서명(소문자 ed25519·ssh-ed25519 포함)
+GEN  G-X25519           GONE   code=0 allow=0 comment=0 test=0  - X25519/ECDH 단독(같은 줄 ML-KEM 이면 하이브리드 허용)
+GEN  G-DH-DSA           GONE   code=0 allow=0 comment=0 test=0  - DH·DSA·KCDSA·ElGamal(diffie-hellman·ssh-dss·작은따옴표 'dh', KCDSA·EC-KCDSA 이름과 OID 포함)
+GEN  G-AES128           GONE   code=0 allow=0 comment=0 test=0  - AES-128(보안레벨 1)
+GEN  G-WEAK-PQC         GONE   code=0 allow=0 comment=0 test=0  - 보안레벨 3 미만 PQC(대소문자·구분자 무관, SLH-DSA 128 은 규칙 묶음 4)
+
+[3] 레거시 파일(Legacy*.java) 쓰기 경로
+LWRITE LW-legacy-write  OK     code=0  - Legacy*.java 는 읽기·검증 전용이어야 함
+
+[4] PQC 실사용 흔적(시험 경로 밖 코드 줄)
+EXPECT E-MLKEM768       PRESENT  n=2  L17,15  - ML-KEM-768 사용(대소문자·구분자 무관)
+EXPECT E-MLKEM1024      MISSING  n=0  L-  - ML-KEM-1024 사용(보안레벨 5)
+EXPECT E-MLDSA65        PRESENT  n=2  L18,14  - ML-DSA-65 사용(대소문자·구분자 무관)
+EXPECT E-MLDSA87        MISSING  n=0  L-  - ML-DSA-87 사용(보안레벨 5)
+EXPECT E-SLHDSA         MISSING  n=0  L-  - SLH-DSA 192·256 사용(FIPS 205, 보안레벨 3·5, 해시 이름이 붙은 FIPS 205 이름만. SPHINCS+ 는 세지 않음)
+EXPECT E-KPQC-KEM       MISSING  n=0  L-  - KpqC KEM 사용(SMAUG-T·NTRU+, 국내 표준, NIST 비승인)
+EXPECT E-KPQC-SIG       MISSING  n=0  L-  - KpqC 서명 사용(HAETAE·AIMer, 국내 표준, NIST 비승인)
+
+SUMMARY files=6 sites=0 LEFT=0 ALLOW=0 GONE=0 | gen_rules=11 LEFT=0 (code=0 allow=0 comment=0 test=0) | legacy_write=0 | pqc_expect MISSING=0/2 | VERDICT=CLEAN
+
+# exit=0

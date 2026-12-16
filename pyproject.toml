@@ -100,8 +100,8 @@ include = [
 ]
 exclude = ["**/__pycache__", "/bin", "/proof-out-*", "/scan/evidence", "/scan/fixtures/gen"]
 
-# 린트(CI lint 작업): 오류 계열만 본다(F 이름·가져오기, E9 구문, B 흔한 버그). 고정물(일부러 틀린 코드)은 빼고,
-# 규칙 파일 여섯(규칙 묶음 해시에 든다)의 지적은 다음 묶음 올림(ruleset 2)에서 함께 고친다.
+# 린트(CI lint 작업). 고정물(일부러 틀린 코드)은 뺀다. 규칙 묶음 파일(pqlite/version.py RULESET_FILES)은 한 바이트만 고쳐도
+# 규칙 묶음 해시가 바뀌므로, 그 파일의 지적은 아래 per-file-ignores·mypy 예외로 두고 다음 묶음 올림 때 함께 고친다.
 [tool.ruff]
 target-version = "py39"
 extend-exclude = ["scan/fixtures", "tests/fixtures", "tests/golden/evidence", "docs"]
@@ -110,8 +110,26 @@ extend-exclude = ["scan/fixtures", "tests/fixtures", "tests/golden/evidence", "d
 # E402·E731·BLE001: noqa 로 표시한 늦은 import·람다·넓은 except 만 허용한다. ERA001: 주석으로 남긴 코드를 막는다.
 # RUF100: 쓰지 않는 noqa 를 막는다(주석으로 남긴 의도는 검사가 지킨다).
 # E·W: pycodestyle 오류와 경고 전부. E501(줄 길이)만 뺀다: 한 줄 메시지와 표 줄을 나누면 읽기 어렵고, 판정 출력 문구가 바뀐다.
-select = ["F", "E", "W", "B", "BLE001", "ERA001", "RUF100"]
-ignore = ["E501"]
+# PLE·PLW: pylint 오류·경고(보이지 않는 글자, 덮어쓴 루프 변수 등). S: bandit 보안 점검.
+# S603·S607: bash·openssl·go·git·docker 같은 바깥 도구를 부르는 것이 이 도구의 일이다. 인자는 리스트로 넘기고 shell=True 는 쓰지 않는다.
+# PLW1510: subprocess.run 의 종료 코드는 check= 대신 returncode 로 직접 읽는다(종료 코드가 판정과 증적 로그에 들어간다).
+select = ["F", "E", "W", "B", "BLE001", "ERA001", "RUF100", "PLE", "PLW", "S"]
+ignore = ["E501", "S603", "S607", "PLW1510"]
 
 [tool.ruff.lint.per-file-ignores]
-"pqlite/allowlist.py" = ["F401"]
+# 규칙 묶음 파일이라 다음 묶음 올림 때 고친다.
+"pqlite/allowlist.py" = ["F401", "PLE2502", "PLE2515", "PLW2901"]
+"pqlite/impl.py" = ["PLW2901"]
+"pqlite/rules.py" = ["PLW2901"]
+# 시험: assert 는 unittest 밖 보조 스크립트의 단언이고, 0o755 는 시험용 가짜 실행 파일, /tmp 문자열은 주입 시험의 입력이다.
+"tests/**" = ["S101", "S103", "S108"]
+
+[tool.mypy]
+# 기본 모드(strict 아님). 런타임 의존이 없어 바깥 패키지 타입은 보지 않는다.
+files = ["prove.py", "pqlite", "src"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# 규칙 묶음 파일이라 다음 묶음 올림 때 고친다(except 밖에서 e 를 다시 쓴다).
+module = ["pqlite.allowlist"]
+disable_error_code = ["misc"]

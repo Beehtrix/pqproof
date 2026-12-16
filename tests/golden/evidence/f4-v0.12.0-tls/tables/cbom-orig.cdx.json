@@ -1,0 +1,473 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ec-77872c0a",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "unknown"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=scan.py; use=key-generation; threat=shor; note=KeyPairGenerator.getInstance: 양자 컴퓨터로 깨지는 공개키 알고리즘",
+            "line": 22,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          }
+        ]
+      },
+      "name": "EC",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "shor"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "key-generation"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ec-secp256r1-598b9dfc",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "curve": "secp256r1",
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "unknown"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명·키교환; threat=쇼어로 깨짐; note=`KeyPairGenerator g = KeyPairGenerator.getInstance(\"EC\");`",
+            "line": 22,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명·키교환; threat=쇼어로 깨짐; note=일반 패턴: 문맥 확인 · `g.initialize(new ECGenParameterSpec(\"secp256r1\"));`",
+            "line": 23,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=scan.py; use=key-generation; threat=shor; note=new ECGenParameterSpec: 양자 컴퓨터로 깨지는 공개키 알고리즘",
+            "line": 23,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명·키교환; threat=쇼어로 깨짐; note=`signing = ec.generate_private_key(ec.SECP256R1())`",
+            "line": 13,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "EC-secp256r1",
+      "properties": [
+        {
+          "name": "pqproof:alg_raw",
+          "value": "EC SECP256R1"
+        },
+        {
+          "name": "pqproof:alg_raw",
+          "value": "EC secp256r1"
+        },
+        {
+          "name": "pqproof:alg_raw",
+          "value": "secp256r1"
+        },
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "shor"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "쇼어로 깨짐"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "key-generation"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명·키교환"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-ecdsa-4fca971c",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명; threat=쇼어로 깨짐; note=일반 패턴: 문맥 확인 · `return signing.sign(manifest, ec.ECDSA(hashes.SHA256()))`",
+            "line": 19,
+            "location": "tools/sign_manifest.py"
+          },
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명; threat=쇼어로 깨짐; note=일반 패턴: 문맥 확인 · `public.verify(signature, manifest, ec.ECDSA(hashes.SHA256()))`",
+            "line": 24,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "ECDSA",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "쇼어로 깨짐"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-rsa-3072-d4a5956b",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 0,
+          "parameterSetIdentifier": "3072",
+          "primitive": "unknown"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명·암호화; threat=쇼어로 깨짐; note=`KeyPairGenerator g = KeyPairGenerator.getInstance(\"RSA\");`",
+            "line": 16,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명·암호화; threat=쇼어로 깨짐; note=`backup = rsa.generate_private_key(public_exponent=65537, key_size=3072)`",
+            "line": 14,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "RSA-3072",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "쇼어로 깨짐"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명·암호화"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-rsa-a4215019",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "unknown"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=scan.py; use=key-generation; threat=shor; note=KeyPairGenerator.getInstance: 양자 컴퓨터로 깨지는 공개키 알고리즘",
+            "line": 16,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명·암호화; threat=쇼어로 깨짐; note=일반 패턴: 문맥 확인 · `from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa`",
+            "line": 7,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "RSA",
+      "properties": [
+        {
+          "name": "pqproof:alg_raw",
+          "value": "rsa"
+        },
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "shor"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "쇼어로 깨짐"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "key-generation"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명·암호화"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-rsa-ecb-oaepwithsha-256andmgf1-1f9501d6",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "pke"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=암호화; threat=쇼어로 깨짐; note=`Cipher c = Cipher.getInstance(\"RSA/ECB/OAEPWithSHA-256AndMGF1Padding\");`",
+            "line": 28,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=scan.py; use=key-encryption; threat=shor; note=Cipher.getInstance: 양자 컴퓨터로 깨지는 공개키 알고리즘",
+            "line": 28,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=암호화; threat=쇼어로 깨짐; note=`Cipher c = Cipher.getInstance(\"RSA/ECB/OAEPWithSHA-256AndMGF1Padding\");`",
+            "line": 34,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=scan.py; use=key-encryption; threat=shor; note=Cipher.getInstance: 양자 컴퓨터로 깨지는 공개키 알고리즘",
+            "line": 34,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          }
+        ]
+      },
+      "name": "RSA/ECB/OAEPWithSHA-256AndMGF1Padding",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "shor"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "쇼어로 깨짐"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "key-encryption"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "암호화"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-rsa-oaep-c3ccbb63",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "pke"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=암호화; threat=쇼어로 깨짐; note=`WRAP = padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256()…`",
+            "line": 9,
+            "location": "tools/sign_manifest.py"
+          }
+        ]
+      },
+      "name": "RSA-OAEP",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "쇼어로 깨짐"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "암호화"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "cryptographic-asset/algorithm-sha256withecdsa-2ca40820",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "signature"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명; threat=쇼어로 깨짐; note=`Signature s = Signature.getInstance(\"SHA256withECDSA\");`",
+            "line": 40,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=scan.py; use=signature; threat=shor; note=Signature.getInstance: 양자 컴퓨터로 깨지는 공개키 알고리즘",
+            "line": 40,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=cbom-scan; use=서명; threat=쇼어로 깨짐; note=`Signature s = Signature.getInstance(\"SHA256withECDSA\");`",
+            "line": 47,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          },
+          {
+            "additionalContext": "status=block; tool=scan.py; use=signature; threat=shor; note=Signature.getInstance: 양자 컴퓨터로 깨지는 공개키 알고리즘",
+            "line": 47,
+            "location": "src/main/java/demo/sealer/Sealer.java"
+          }
+        ]
+      },
+      "name": "SHA256withECDSA",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "block"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "shor"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "쇼어로 깨짐"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "signature"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "서명"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "library/cryptography-42f6d154",
+      "evidence": {
+        "occurrences": [
+          {
+            "additionalContext": "status=info; tool=cbom-scan; use=라이브러리; threat=간접(라이브러리); note=`cryptography>=42`",
+            "line": 1,
+            "location": "requirements.txt"
+          }
+        ]
+      },
+      "name": "cryptography",
+      "properties": [
+        {
+          "name": "pqproof:status",
+          "value": "info"
+        },
+        {
+          "name": "pqproof:threat",
+          "value": "간접(라이브러리)"
+        },
+        {
+          "name": "pqproof:use",
+          "value": "라이브러리"
+        }
+      ],
+      "type": "library"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "tree",
+      "name": "orig",
+      "type": "application"
+    },
+    "properties": [
+      {
+        "name": "cdx:reproducible",
+        "value": "true"
+      },
+      {
+        "name": "pqproof:mode",
+        "value": "pair"
+      },
+      {
+        "name": "pqproof:ruleset_sha256",
+        "value": "bf442ea03d7811d9ea782b892d42b6b3cd9ef2e2d111c4e7c681c184336bade3"
+      },
+      {
+        "name": "pqproof:ruleset_version",
+        "value": "11"
+      },
+      {
+        "name": "pqproof:scope",
+        "value": "all"
+      },
+      {
+        "name": "pqproof:tree",
+        "value": "orig"
+      },
+      {
+        "name": "pqproof:tree_sha256",
+        "value": "1aef8386e537d0f749a92dcc2810b2a7920120498da2be845cecc05ddfa2a6fc"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "name": "pqproof",
+          "type": "application",
+          "version": "0.12.0"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:f946bc28-d88a-53a9-8a8c-92947dc7be69",
+  "specVersion": "1.6",
+  "version": 1
+}

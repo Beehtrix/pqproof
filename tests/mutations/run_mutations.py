@@ -352,9 +352,10 @@ class Runner:
             raise Skip(f"allow-list fixture {m['allow']} missing")
         with open(src, encoding="utf-8") as f:
             data = json.load(f)
-        for key, val in (m.get("allow_set") or {}).items():
-            if isinstance(val, str) and val.startswith("@"):
-                ref_path, _, ref_id = val[1:].partition(":")
+        for key, spec in (m.get("allow_set") or {}).items():
+            val = spec
+            if isinstance(spec, str) and spec.startswith("@"):
+                ref_path, _, ref_id = spec[1:].partition(":")
                 rec = self.receipts.get(ref_id)
                 got = get_path(rec, ref_path) if rec else []
                 if not got or not got[0]:

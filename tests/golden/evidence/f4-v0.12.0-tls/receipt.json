@@ -1,0 +1,832 @@
+{
+  "allowlist": {
+    "auto": false,
+    "composite": [],
+    "entries": [],
+    "expired": 0,
+    "file": null,
+    "file_sha256": null,
+    "hybrid": [],
+    "imports": [],
+    "legacy": [],
+    "source": null,
+    "top_digest": null,
+    "unreviewed": 0,
+    "unused": 0,
+    "unused_orig_lines": 0,
+    "warnings": [],
+    "write_review": 0
+  },
+  "artifacts": [
+    {
+      "bytes": 3270,
+      "path": "artifacts/cbom-fixed/cbom-20261210-015129.csv",
+      "sha256": "ac624d04f631a32ab8ff27e6e6042ee3265a8b99b7f0d7c95ce745ca2dc1fa23"
+    },
+    {
+      "bytes": 4424,
+      "path": "artifacts/cbom-fixed/cbom-20261210-015129.md",
+      "sha256": "f4d8ab0df6449f0675f40af5892f33132873d16f6caf8140713038094d542dda"
+    },
+    {
+      "bytes": 332,
+      "path": "artifacts/cbom-fixed/run.log",
+      "sha256": "d92da65b62462c372bdd63ed096021ebd2636aa310934949ef638df1c0ce9001"
+    },
+    {
+      "bytes": 3192,
+      "path": "artifacts/cbom-orig/cbom-20261210-015129.csv",
+      "sha256": "284f9a78bd2852b9210e2ead64072994b32192677f0ebf04080f105cdb7b8799"
+    },
+    {
+      "bytes": 4285,
+      "path": "artifacts/cbom-orig/cbom-20261210-015129.md",
+      "sha256": "8cb74c935e992fd87693ddc8202bd1340389e96363665366a96aeaa1df4c4300"
+    },
+    {
+      "bytes": 280,
+      "path": "artifacts/cbom-orig/run.log",
+      "sha256": "7e03d1c3326f891710283f981cb62945f265a0bdb38e125768529324f7cf1cc5"
+    },
+    {
+      "bytes": 195,
+      "path": "artifacts/changed-files.json",
+      "sha256": "554120876b694a6fceff8a0f57e98a098f1444d508e2a1714b9c19ea9e405c39"
+    },
+    {
+      "bytes": 3030,
+      "path": "artifacts/residue-fixed.txt",
+      "sha256": "cb9cfbc1d2d87018eb980d328b3f8c7fcf5e9e4953a001e43bf58a08efc8e27f"
+    },
+    {
+      "bytes": 24710,
+      "path": "artifacts/residue-generic.sh",
+      "sha256": "9589c20268bd746ac71b8293748427539fb6a20880287da8a32571bc75dbfd18"
+    },
+    {
+      "bytes": 5488,
+      "path": "artifacts/residue-orig.txt",
+      "sha256": "00653a017ba32d9ec1074a40e8bc0f92cef4313852172f4d34be161b4e233d29"
+    },
+    {
+      "bytes": 2593,
+      "path": "artifacts/scan-fixed.json",
+      "sha256": "921d297310451755b8fb20f39e576ff24ed50613fcbc18867d580b75b76663ef"
+    },
+    {
+      "bytes": 3133,
+      "path": "artifacts/scan-orig.json",
+      "sha256": "1cb9817fe5a934c9ccf8a9d537068f94c2444bc773ee2cee57be99887c9b1f86"
+    },
+    {
+      "bytes": 2292,
+      "path": "artifacts/skip-dirs",
+      "sha256": "685fda3e7ac9ead22c216540301847dfc31b043918e920148ec74a08515ae1f7"
+    },
+    {
+      "bytes": 1569,
+      "path": "artifacts/test-paths.ere",
+      "sha256": "1c57d266eb7365ec1766652c6d43277ce0e59fb9924aa02b6bf3a3a5faf89bfa"
+    },
+    {
+      "bytes": 7610,
+      "path": "artifacts/tls-log.json",
+      "sha256": "72d835092137c852a173ac2b934c4027220750ead42ddc511c3a98d4ddc68e8b"
+    },
+    {
+      "bytes": 550,
+      "path": "artifacts/tls/ref/ca.pem",
+      "sha256": "ff75772b45b1418b30ea3cc319112ccc4b7b9ccb5747614e30e1877fe7cb8d1d"
+    },
+    {
+      "bytes": 603,
+      "path": "artifacts/tls/ref/cert.pem",
+      "sha256": "cfdeba7658fa9a9544a70397af6a41583f1eaee76f6abe05f472457872dd87f5"
+    },
+    {
+      "bytes": 241,
+      "path": "artifacts/tls/ref/key.pem",
+      "sha256": "a8b66ad337624b7ea6821ae72dbd85eaeccd3d75cc0b0af352d25b7a4ac7e87e"
+    },
+    {
+      "bytes": 550,
+      "path": "artifacts/tls/t1-ca.pem",
+      "sha256": "12f82cb5edab54fedb1a189813f53ce6590c05461a9400d744998f9f18995b1d"
+    },
+    {
+      "bytes": 190,
+      "path": "artifacts/weakening.json",
+      "sha256": "23cdbfbf4aabf363acaa3c54a39ecebf6b421741e18e9565d44c638e00945f95"
+    },
+    {
+      "bytes": 1020,
+      "path": "evidence-fragment.json",
+      "sha256": "30921add37edde2d9169ddab3541aef6415a8401c6deb405b09c3c5faab995a8"
+    },
+    {
+      "bytes": 15425,
+      "path": "tables/cbom-fixed.cdx.json",
+      "sha256": "dfca71573b7dfdc0880c2ea837f4df816ea46fe7cae6fca97f7fc08785987f7d"
+    },
+    {
+      "bytes": 4388,
+      "path": "tables/cbom-fixed.csv",
+      "sha256": "bddfef166a6f1a99d0b9f6c2e2e8bead94b6f6a288da8b39749bf9767ebff8dd"
+    },
+    {
+      "bytes": 14478,
+      "path": "tables/cbom-orig.cdx.json",
+      "sha256": "b3db07d905315c832466b167ca94e6b804e837e4e36ca4e2f670e8355397a7d2"
+    },
+    {
+      "bytes": 3867,
+      "path": "tables/cbom-orig.csv",
+      "sha256": "a1783a570018f2a5d862fd504019f4dbd0543d55672ed35f35e9504692bd387f"
+    },
+    {
+      "bytes": 12437,
+      "path": "tables/fragment.html",
+      "sha256": "302cc1dbd517103f4587df2fce2d3086d08754b5d1a94406962904312506ae60"
+    },
+    {
+      "bytes": 2149,
+      "path": "tables/java-usage.csv",
+      "sha256": "87f6d37a695cba09c544009738bcea25f14c18be751553cd08424d5a15997092"
+    },
+    {
+      "bytes": 841,
+      "path": "tables/java.csv",
+      "sha256": "43d072a4fd0fa7352c7f62ed529721203c2669b63533bc5e55d58d0736a2dd66"
+    },
+    {
+      "bytes": 3470,
+      "path": "tables/report.md",
+      "sha256": "5f7c28558ffa42007a5b96f217d774ca5a0f73d9ed5a9e3beb25df888bb480d1"
+    },
+    {
+      "bytes": 1997,
+      "path": "tables/summary.csv",
+      "sha256": "ae0220b2fb27a7ede6811f04dbb954d5ac9d80ae6518263cefccf0a25d3e62dc"
+    },
+    {
+      "bytes": 519,
+      "path": "tables/tls.csv",
+      "sha256": "bb17d899dee7cdd5cc0e111b133ad35efd708e50f5aa2f67d4f95c4ebebdf878"
+    }
+  ],
+  "cbom": {
+    "fixed": {
+      "allowed": 0,
+      "blocking": 0,
+      "cbom_scan_ok": true,
+      "check": 0,
+      "comment_or_test": 0,
+      "csv": "tables/cbom-fixed.csv",
+      "csv_sha256": "bddfef166a6f1a99d0b9f6c2e2e8bead94b6f6a288da8b39749bf9767ebff8dd",
+      "info": 17,
+      "locations": 17,
+      "out_of_scope": 0,
+      "review": 0,
+      "rows": 25,
+      "tests": 0,
+      "unresolved": 0
+    },
+    "orig": {
+      "allowed": 0,
+      "blocking": 13,
+      "cbom_scan_ok": true,
+      "check": 0,
+      "comment_or_test": 0,
+      "csv": "tables/cbom-orig.csv",
+      "csv_sha256": "a1783a570018f2a5d862fd504019f4dbd0543d55672ed35f35e9504692bd387f",
+      "info": 1,
+      "locations": 14,
+      "out_of_scope": 0,
+      "review": 0,
+      "rows": 21,
+      "tests": 0,
+      "unresolved": 0
+    }
+  },
+  "changed": {
+    "added": [],
+    "file": "artifacts/changed-files.json",
+    "file_sha256": "554120876b694a6fceff8a0f57e98a098f1444d508e2a1714b9c19ea9e405c39",
+    "modified": [
+      "README.md",
+      "osv-scanner.toml",
+      "requirements.txt",
+      "src/main/java/demo/sealer/Sealer.java",
+      "tools/sign_manifest.py"
+    ],
+    "removed": []
+  },
+  "checks": [
+    {
+      "actual": "공통 파일 6/6 · 원본 막는 위치 13 · 원본 공개키 code 17 · TLS 실측 대상 1",
+      "expected": "공통 파일 50% 이상, 원본 막는 위치·공개키 code·TLS 실측 중 하나 이상, 검사 밖을 가리키는 링크, 코드 파일이 든 건너뛴 폴더, 크기 한도를 넘은 코드 파일 없음",
+      "id": "a-input",
+      "status": "pass",
+      "title": "입력 확인(같은 서비스의 전·후, 원본에서 전환 대상을 찾음)"
+    },
+    {
+      "actual": "막는 위치 0곳(원본 13) · 허용 0 · 주석·테스트 0 · 확인 0",
+      "expected": "막는 위치 0, cbom-scan 정상 종료",
+      "id": "a-cbom",
+      "status": "pass",
+      "title": "고친 판 CBOM에 막는 위치 0"
+    },
+    {
+      "actual": "deny 0 · 본 파일 5",
+      "expected": "deny 0",
+      "id": "b-weakening",
+      "status": "pass",
+      "title": "TLS 약화 수정 없음"
+    },
+    {
+      "actual": "127.0.0.1:18473@localhost X25519MLKEM768 / 옛 클라이언트 X25519 · 잰 대상 1개, 고친 판 TLS 서버 신호 0곳(신호마다 대상이 있는지 사람이 확인) · tls_probe 릴리스 해시 목록 없음(소스에서 실행)",
+      "expected": "대조 성립, 하이브리드 전용 제시 → X25519MLKEM768(TLS 1.3), 옛 클라이언트 접속",
+      "id": "b-tls",
+      "status": "pass",
+      "title": "TLS 하이브리드 협상·옛 클라이언트"
+    },
+    {
+      "actual": "공개키 code 0(원본 17) · 보안레벨 3 미만 0 · 레거시 쓰기 0",
+      "expected": "모두 0(허용 목록·하이브리드 결합 줄은 사유와 함께 뺀다)",
+      "id": "c-classic",
+      "status": "pass",
+      "title": "고전 공개키 9계열 code 0, 보안레벨 3 미만 PQC 0, 레거시 쓰기 0"
+    },
+    {
+      "actual": "E-MLKEM768 2 + E-MLKEM1024 0 = 2 · E-MLDSA65 2 + E-MLDSA87 0 + E-SLHDSA 0 = 2",
+      "expected": "EXPECT=kem,sig 마다 1줄 이상(tls·cert는 b-tls 통과), 프로필 nist-cat3",
+      "id": "c-expect",
+      "status": "pass",
+      "title": "EXPECT PQC 사용"
+    },
+    {
+      "actual": "0건",
+      "expected": "0 또는 줄마다 사유",
+      "id": "r-review",
+      "status": "pass",
+      "title": "검증 생략 흔적(검토 등급, 실패 아님)"
+    },
+    {
+      "actual": "허용 목록 없음",
+      "expected": "허용 항목마다 reviewed_by·reviewed_at(목록 맨 위 칸은 reviewed_digest 도), 고친 판에서 안 쓰인 항목 0, 만료된 항목 0, 이름 규칙으로만 허용한 줄 0(아니면 검토 필요, 실패 아님)",
+      "id": "r-allow",
+      "status": "na",
+      "title": "허용 항목 사람 확인(검토 등급, REQUIRE_REVIEW=1이면 실패)"
+    }
+  ],
+  "deck_meta": {
+    "ev": "proof-out-20261210-015128.txt",
+    "receipt_file": "/work/proof-out/receipt.json",
+    "verify_cmd": "bash prove.sh --verify /work/proof-out"
+  },
+  "excluded": {
+    "app_roots": [],
+    "count_fixed": 0,
+    "count_orig": 0,
+    "files_fixed": [],
+    "files_orig": [],
+    "items": [],
+    "notes": [],
+    "recon_digest": null,
+    "recon_file": null
+  },
+  "extra": [],
+  "finished_at": "2026-12-09T16:51:30.890Z",
+  "format": "pqc-proof receipt 1",
+  "format_version": 4,
+  "inputs": {
+    "fixed": {
+      "files": 6,
+      "kind": "dir",
+      "oversize": [],
+      "path": "/opt/pqproof-0.12.0/examples/pqc",
+      "root": "/opt/pqproof-0.12.0/examples/pqc",
+      "skipped": [],
+      "tree_sha256": "a1f64d05e336cba72e3fd417b437d10cbc76eb5d6827f540c74ad55d3a499fb0",
+      "zip_sha256": null
+    },
+    "orig": {
+      "files": 6,
+      "kind": "dir",
+      "oversize": [],
+      "path": "/opt/pqproof-0.12.0/examples/classic",
+      "root": "/opt/pqproof-0.12.0/examples/classic",
+      "skipped": [],
+      "tree_sha256": "1aef8386e537d0f749a92dcc2810b2a7920120498da2be845cecc05ddfa2a6fc",
+      "zip_sha256": null
+    }
+  },
+  "java": {
+    "fixed": {
+      "expect": {
+        "E-KPQC-KEM": 0,
+        "E-KPQC-SIG": 0,
+        "E-MLDSA65": 2,
+        "E-MLDSA87": 0,
+        "E-MLKEM1024": 0,
+        "E-MLKEM768": 2,
+        "E-SLHDSA": 0
+      },
+      "families": {
+        "G-CLASSIC-SIG": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-CURVE": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-DH-DSA": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-EC": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-EDDSA": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-JWT-ALG": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-OAEP-PKCS1": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-RSA": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-X25519": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        }
+      },
+      "legacy_write": 0,
+      "listed": {
+        "allowed": 0,
+        "by_family": {
+          "allowed": {},
+          "hybrid": {},
+          "review": {}
+        },
+        "composite": [],
+        "hybrid": 0,
+        "left": [],
+        "lines": [],
+        "name_rule": [],
+        "relisted": 0,
+        "review": 0,
+        "sites_left": null
+      },
+      "output": "artifacts/residue-fixed.txt",
+      "output_sha256": "cb9cfbc1d2d87018eb980d328b3f8c7fcf5e9e4953a001e43bf58a08efc8e27f",
+      "sites_left": null,
+      "tests": {
+        "count": 0,
+        "lines": []
+      },
+      "verdict": "CLEAN",
+      "weak_pqc": 0
+    },
+    "orig": {
+      "expect": {
+        "E-KPQC-KEM": 0,
+        "E-KPQC-SIG": 0,
+        "E-MLDSA65": 0,
+        "E-MLDSA87": 0,
+        "E-MLKEM1024": 0,
+        "E-MLKEM768": 0,
+        "E-SLHDSA": 0
+      },
+      "families": {
+        "G-CLASSIC-SIG": {
+          "allow": 0,
+          "code": 2,
+          "comment": 0,
+          "test": 0
+        },
+        "G-CURVE": {
+          "allow": 0,
+          "code": 2,
+          "comment": 1,
+          "test": 0
+        },
+        "G-DH-DSA": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-EC": {
+          "allow": 0,
+          "code": 5,
+          "comment": 1,
+          "test": 0
+        },
+        "G-EDDSA": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-JWT-ALG": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        },
+        "G-OAEP-PKCS1": {
+          "allow": 0,
+          "code": 3,
+          "comment": 1,
+          "test": 0
+        },
+        "G-RSA": {
+          "allow": 0,
+          "code": 5,
+          "comment": 1,
+          "test": 0
+        },
+        "G-X25519": {
+          "allow": 0,
+          "code": 0,
+          "comment": 0,
+          "test": 0
+        }
+      },
+      "legacy_write": 0,
+      "output": "artifacts/residue-orig.txt",
+      "output_sha256": "00653a017ba32d9ec1074a40e8bc0f92cef4313852172f4d34be161b4e233d29",
+      "sites_left": null,
+      "tests": {
+        "count": 0,
+        "lines": []
+      },
+      "verdict": "RESIDUE",
+      "weak_pqc": 0
+    },
+    "ref": null,
+    "ref_digest": null,
+    "residue_kind": "generic",
+    "script": "artifacts/residue-generic.sh",
+    "script_sha256": "9589c20268bd746ac71b8293748427539fb6a20880287da8a32571bc75dbfd18",
+    "usage": "tables/java-usage.csv",
+    "usage_sha256": "87f6d37a695cba09c544009738bcea25f14c18be751553cd08424d5a15997092"
+  },
+  "note": "검증 증적: receipt_id는 receipt_id 칸을 뺀 이 JSON의 RFC 8785 정규형(키 정렬, 공백 없음, UTF-8) SHA-256이고, artifacts·tables의 모든 파일과 evidence-fragment.json이 SHA-256과 함께 적혀 있다. `pqproof --verify DIR`(또는 `bash prove.sh --verify DIR`)이 다시 계산한다. 해시는 파일이 이 증적이 말하는 그 파일임을 보일 뿐, 누가 만들었는지는 보이지 않는다. receipt_id를 믿을 수 있는 곳에서 받은 값과 비교할 것.",
+  "params": {
+    "allow": "",
+    "classic": "allow",
+    "exclude": [],
+    "expect": [
+      "kem",
+      "sig"
+    ],
+    "expect_from": "names",
+    "fail_on_review": false,
+    "max_file_bytes": 1048576,
+    "mode": "pair",
+    "profile": "nist-cat3",
+    "recon": "",
+    "require_resolved": false,
+    "require_review": false,
+    "residue": "/work/proof-out/artifacts/residue-generic.sh",
+    "review_max_age_days": null,
+    "scope": "all",
+    "tls_targets": [
+      "127.0.0.1:18473@localhost#/work/tls/ca.pem"
+    ],
+    "tls_targets_orig": [],
+    "tls_via": "host"
+  },
+  "receipt_id": "819c2c127701e6a445c4865cc70ae4595207329655a61569cec62ebcd9de6a54",
+  "ruleset_sha256": "bf442ea03d7811d9ea782b892d42b6b3cd9ef2e2d111c4e7c681c184336bade3",
+  "ruleset_version": "11",
+  "skip_dirs": {
+    "file": "artifacts/skip-dirs",
+    "file_sha256": "685fda3e7ac9ead22c216540301847dfc31b043918e920148ec74a08515ae1f7"
+  },
+  "started_at": "2026-12-09T16:51:28.679Z",
+  "test_paths": {
+    "file": "artifacts/test-paths.ere",
+    "file_sha256": "1c57d266eb7365ec1766652c6d43277ce0e59fb9924aa02b6bf3a3a5faf89bfa"
+  },
+  "timeline": [
+    {
+      "ended_at": "2026-12-09T16:51:28.680Z",
+      "name": "준비(입력·트리 해시·제외·허용 목록)",
+      "started_at": "2026-12-09T16:51:28.679Z"
+    },
+    {
+      "ended_at": "2026-12-09T16:51:30.668Z",
+      "name": "(a) CBOM(cbom-scan + scan.py)",
+      "started_at": "2026-12-09T16:51:28.680Z"
+    },
+    {
+      "ended_at": "2026-12-09T16:51:30.785Z",
+      "name": "(c) 공개키 집계(residue)",
+      "started_at": "2026-12-09T16:51:30.668Z"
+    },
+    {
+      "ended_at": "2026-12-09T16:51:30.791Z",
+      "name": "(b) TLS 약화 수정 검사",
+      "started_at": "2026-12-09T16:51:30.785Z"
+    },
+    {
+      "ended_at": "2026-12-09T16:51:30.876Z",
+      "name": "(b) TLS 탐침",
+      "started_at": "2026-12-09T16:51:30.791Z"
+    },
+    {
+      "ended_at": "2026-12-09T16:51:30.890Z",
+      "name": "(d) 표·검증 증적",
+      "started_at": "2026-12-09T16:51:30.888Z"
+    }
+  ],
+  "tls": {
+    "applicable": true,
+    "baseline": [],
+    "client_signals": [],
+    "control_problem": null,
+    "controls": {
+      "negative_classical": {
+        "addr": "127.0.0.1:60100",
+        "cert_key": "ECDSA-P-256",
+        "cert_not_after": "2026-12-10T16:51:30Z",
+        "cert_sig": "ECDSA-SHA256",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "client": "tls_probe",
+        "error": null,
+        "group": "X25519",
+        "kind": "classical",
+        "ok": true,
+        "protocol": "TLS 1.3",
+        "trust": "ca-file"
+      },
+      "negative_hybrid": {
+        "addr": "127.0.0.1:60100",
+        "cert_key": null,
+        "cert_not_after": null,
+        "cert_sig": null,
+        "cipher": null,
+        "client": "tls_probe",
+        "error": "remote error: tls: handshake failure",
+        "group": null,
+        "kind": "failed",
+        "ok": false,
+        "protocol": null,
+        "trust": "ca-file"
+      },
+      "positive": {
+        "addr": "127.0.0.1:60099",
+        "cert_key": "ECDSA-P-256",
+        "cert_not_after": "2026-12-10T16:51:30Z",
+        "cert_sig": "ECDSA-SHA256",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "client": "tls_probe",
+        "error": null,
+        "group": "X25519MLKEM768",
+        "kind": "hybrid",
+        "ok": true,
+        "protocol": "TLS 1.3",
+        "trust": "ca-file"
+      }
+    },
+    "log": "artifacts/tls-log.json",
+    "log_sha256": "72d835092137c852a173ac2b934c4027220750ead42ddc511c3a98d4ddc68e8b",
+    "probe_build": "unchecked",
+    "signals": [],
+    "targets": [
+      {
+        "addr": "127.0.0.1:18473",
+        "classical": {
+          "cert_key": "ECDSA-P-256",
+          "cert_not_after": "2026-12-10T16:51:28Z",
+          "cert_sig": "ECDSA-SHA256",
+          "cipher": "TLS_AES_128_GCM_SHA256",
+          "client": "tls_probe",
+          "error": null,
+          "group": "X25519",
+          "kind": "classical",
+          "ok": true,
+          "protocol": "TLS 1.3",
+          "trust": "ca-file"
+        },
+        "hybrid": {
+          "cert_key": "ECDSA-P-256",
+          "cert_not_after": "2026-12-10T16:51:28Z",
+          "cert_sig": "ECDSA-SHA256",
+          "cipher": "TLS_AES_128_GCM_SHA256",
+          "client": "tls_probe",
+          "error": null,
+          "group": "X25519MLKEM768",
+          "kind": "hybrid",
+          "ok": true,
+          "protocol": "TLS 1.3",
+          "trust": "ca-file"
+        },
+        "ok": true,
+        "openssl": {
+          "cert_key": null,
+          "cert_not_after": null,
+          "cert_sig": "ecdsa_secp256r1_sha256",
+          "cipher": "TLS_AES_128_GCM_SHA256",
+          "client": "openssl",
+          "error": null,
+          "group": "X25519MLKEM768",
+          "kind": "hybrid",
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "trust": null
+        },
+        "openssl_agrees": true,
+        "servername": "localhost",
+        "target": "127.0.0.1:18473@localhost#/work/tls/ca.pem",
+        "trust": "ca-file",
+        "why": []
+      }
+    ],
+    "via": "host"
+  },
+  "tool_version": "0.12.0",
+  "tools": [
+    {
+      "name": "cbom-scan.sh",
+      "path": "/opt/pqproof-0.12.0/scan/cbom-scan.sh",
+      "sha256": "5523bcb581ffa92d981404aaf0d377f007eeb7caf17bfaaa17617d121e033945",
+      "version": ""
+    },
+    {
+      "name": "residue",
+      "path": "/work/proof-out/artifacts/residue-generic.sh",
+      "sha256": "9589c20268bd746ac71b8293748427539fb6a20880287da8a32571bc75dbfd18",
+      "version": "generic"
+    },
+    {
+      "name": "test-paths.ere",
+      "path": "/opt/pqproof-0.12.0/scan/test-paths.ere",
+      "sha256": "1c57d266eb7365ec1766652c6d43277ce0e59fb9924aa02b6bf3a3a5faf89bfa",
+      "version": ""
+    },
+    {
+      "name": "skip-dirs",
+      "path": "/opt/pqproof-0.12.0/scan/skip-dirs",
+      "sha256": "685fda3e7ac9ead22c216540301847dfc31b043918e920148ec74a08515ae1f7",
+      "version": ""
+    },
+    {
+      "name": "profiles",
+      "path": "/opt/pqproof-0.12.0/scan/profiles.json",
+      "sha256": "3a5fa9f1d8d8ebdafa53b1dc136e561a580eb5df4b86e9ec4d4ec5651788fdab",
+      "version": ""
+    },
+    {
+      "name": "kat-kpqc",
+      "path": "/opt/pqproof-0.12.0/scan/kat-kpqc.json",
+      "sha256": "628d6e88552908d9a2eaf7c827a698f84278cd320531f1c8f7324f8947bcd9f5",
+      "version": ""
+    },
+    {
+      "name": "kat-excerpts",
+      "path": "/opt/pqproof-0.12.0/scan/kat",
+      "sha256": "182a5384a6acf8f789f2e068d834d1d968d37aff4ae8e0275dbdd96aaef741e9",
+      "version": ""
+    },
+    {
+      "name": "prove.py",
+      "path": "/opt/pqproof-0.12.0/prove.py",
+      "sha256": "42708411deebd59c4023d20dbe97d983c839926c279088d3037632b186a5cafd",
+      "version": ""
+    },
+    {
+      "name": "prove.sh",
+      "path": "/opt/pqproof-0.12.0/prove.sh",
+      "sha256": "87e2378118556cf2c88b93b95aff818f2a4a319b5f8f7ae467f87c8855cfe768",
+      "version": ""
+    },
+    {
+      "name": "pqlite/scan.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/scan.py",
+      "sha256": "524969cad2b05a2a9dcbda6b5ebf1904072fa02c93900b1f8a242ed186a78d27",
+      "version": ""
+    },
+    {
+      "name": "pqlite/verify.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/verify.py",
+      "sha256": "8829cc3849554cb51e7cd1059b70e7066308f3766e116551b25ce43d59192c00",
+      "version": ""
+    },
+    {
+      "name": "pqlite/tlsprobe.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/tlsprobe.py",
+      "sha256": "c3159005af7010934be6f90f47c1df8ec1b24ada352d3f086934535e97f83889",
+      "version": ""
+    },
+    {
+      "name": "pqlite/receipt.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/receipt.py",
+      "sha256": "33e81b3ec642c43309ae5e2ae1649cf3b60903be25b6e65dd097137c082d297d",
+      "version": ""
+    },
+    {
+      "name": "pqlite/allowlist.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/allowlist.py",
+      "sha256": "2125dd8d71f762ab1a0d67efd306799235e1862d653934355291c09001718e8b",
+      "version": ""
+    },
+    {
+      "name": "pqlite/version.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/version.py",
+      "sha256": "e6cb1bb5d2c168447dd43b8799f9ed133ab06ba677e079196958d0586f63346a",
+      "version": ""
+    },
+    {
+      "name": "pqlite/rules.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/rules.py",
+      "sha256": "0ddf6fad5f52979c1e73661d02a0fc8b4b89c40404424c6c101706a2abf1f821",
+      "version": ""
+    },
+    {
+      "name": "pqlite/skipdirs.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/skipdirs.py",
+      "sha256": "99928889442aa1808fef94ed18dd063a169bc626c75d198bd7602cef338e3c25",
+      "version": ""
+    },
+    {
+      "name": "pqlite/impl.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/impl.py",
+      "sha256": "274ba53d95c161d8adbf136a53c6fe31e5e746c254b3c2b1cf25df83a389457a",
+      "version": ""
+    },
+    {
+      "name": "pqlite/cdx.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/cdx.py",
+      "sha256": "1a0775cdb7628f4887a7dcea09de977808ba6c86744cbd87282bc831bf9dde8b",
+      "version": ""
+    },
+    {
+      "name": "pqlite/console.py",
+      "path": "/opt/pqproof-0.12.0/pqlite/console.py",
+      "sha256": "6024039861da5226c6a6f4bd8355ff9a7cc7425a23b8cc560f5fdf462bef782a",
+      "version": ""
+    },
+    {
+      "name": "tls_probe",
+      "path": "/opt/pqproof-0.12.0/bin/tls_probe-darwin-arm64",
+      "sha256": "e18406fbf1177e727c544d12810db3396924886401a6fce7f6625b456b432a47",
+      "version": "0.7.0 (unchecked)"
+    },
+    {
+      "name": "tls_probe source",
+      "path": "/opt/pqproof-0.12.0/probe",
+      "sha256": "ed4bfd1d2d8b1fc674c3e6978a41fe3a87fb53e5de4f7e333e4f32911b875a1a",
+      "version": "0.7.0"
+    },
+    {
+      "name": "python",
+      "path": "/opt/pqproof-0.12.0/venv/bin/python3",
+      "sha256": null,
+      "version": "3.15.2"
+    },
+    {
+      "name": "openssl",
+      "path": "/usr/local/bin/openssl",
+      "sha256": "8375038693057a63eff8c32463eb9fdbeb14116713668d9c4ae934071c2bd86f",
+      "version": "OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)"
+    }
+  ],
+  "verdict": "pass",
+  "weakening": {
+    "deny": [],
+    "file": "artifacts/weakening.json",
+    "file_sha256": "23cdbfbf4aabf363acaa3c54a39ecebf6b421741e18e9565d44c638e00945f95",
+    "review": []
+  }
+}

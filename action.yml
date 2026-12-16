@@ -2,7 +2,7 @@
 # 입력값은 모두 환경 변수로 넘긴다(스크립트에 ${{ inputs.* }} 를 직접 넣지 않는다: 셸 주입 방지).
 # 받은 소스의 코드는 실행하지 않는다(grep·awk·파이썬 읽기만). 인터넷·AI 호출 없음.
 name: "PQ-Proof PQC migration check"
-description: "Judge the original and the converted tree by the same rules; outputs the verdict, the evidence hash (RFC 8785 + SHA-256) and a SARIF file."
+description: "Judge the original and the converted tree by the same rules; outputs the verdict, the evidence hash and a SARIF file."
 author: "g1mn"
 branding:
   icon: "shield"
@@ -41,7 +41,7 @@ inputs:
     required: false
     default: "all"
   classic:
-    description: "Old clients (X25519, P-256): allow or deny (CLASSIC)"
+    description: "Old clients offering X25519, P-256 and P-384: allow or deny (CLASSIC)"
     required: false
     default: "allow"
   exclude:

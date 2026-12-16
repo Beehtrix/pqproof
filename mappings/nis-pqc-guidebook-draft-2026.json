@@ -394,8 +394,8 @@
    "about_en": "In a long hybrid period, verify interoperability, performance and operating procedures together.",
    "about_ko": "기존 체계와 양자내성암호가 오래 병행될 것이므로 하이브리드 환경의 상호운용성·성능·운영 절차를 함께 검증한다.",
    "status": "partial",
-   "note_en": "b-tls also connects as an old client (X25519, P-256); with CLASSIC=allow that client must still get in, which checks compatibility during the hybrid period.",
-   "note_ko": "b-tls는 옛 클라이언트(X25519, P-256)로도 접속한다. CLASSIC=allow이면 그 클라이언트가 여전히 붙어야 하므로 병행 기간의 호환성을 확인한다.",
+   "note_en": "b-tls also connects as an old client (X25519, P-256 and from 0.13.0 P-384); with CLASSIC=allow that client must still get in, which checks compatibility during the hybrid period.",
+   "note_ko": "b-tls는 옛 클라이언트(X25519, P-256, 0.13.0부터 P-384)로도 접속한다. CLASSIC=allow이면 그 클라이언트가 여전히 붙어야 하므로 병행 기간의 호환성을 확인한다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",

@@ -137,7 +137,9 @@ def receipt_values(r):
     for x in (t.get("targets") or []) + (t.get("baseline") or []):
         vals += list(_strings(x, "target", "addr", "servername"))
     p = r.get("params") or {}
-    vals += list(_strings(p, "exclude", "allow", "recon", "residue", "tls_targets", "tls_targets_orig"))
+    vals += list(_strings(p, "exclude", "allow", "recon", "residue", "tls_targets", "tls_targets_orig", "systems"))
+    for d in (r.get("systems") or {}).get("systems") or []:
+        vals += list(_strings(d, "name", "paths", "tls", "owner", "plan"))
     ex = r.get("excluded") or {}
     vals += list(_strings(ex, "files_orig", "files_fixed", "app_roots", "recon_file"))
     im = r.get("impl") or {}
@@ -170,7 +172,7 @@ def _days(m):
     return f": expires {'today' if m[1] == '0' else 'in ' + _pl(m[1], 'day')} ({m[2]})"
 
 
-RULES = [
+_RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수가 줄마다 달라 원소 타입을 묶지 않는다
     # a-input
     (r"단일 트리 점검: 공통 파일·원본 근거·사라진 파일은 보지 않음",
      "one-tree check: common files, evidence in the original and vanished files are not looked at"),
@@ -232,6 +234,12 @@ RULES = [
     (r"TLS 서버·클라이언트 신호 0", "TLS server and client signals 0"),
     (r"TLS 서버 신호 " + N + r"곳인데 TLS_TARGETS 없음", r"TLS server signals \1 but no TLS_TARGETS"),
     (r"TLS 실측을 믿을 수 없음: ", "the TLS measurement cannot be trusted: "),
+    (r"함께 제시 양성 대조 실패\(참조 서버에서 (\S+?)가 나와야 한다\):",
+     r"combined-offer positive control failed (the reference server must negotiate \1):"),
+    (r"함께 제시 음성 대조 실패\(기존 그룹을 먼저 고르는 참조 서버에서 X25519가 나와야 한다\):",
+     "combined-offer negative control failed (the reference server that prefers a classical group must negotiate X25519):"),
+    (r"함께 제시 음성 대조 실패\(P-384를 먼저 고르는 참조 서버에서 P-384가 나와야 한다\):",
+     "combined-offer negative control failed (the reference server that prefers P-384 must negotiate P-384):"),
     (r"양성 대조 실패\(참조 서버에서 (\S+?)가 나와야 한다\):", r"positive control failed (the reference server must negotiate \1):"),
     (r"음성 대조 실패\(하이브리드 전용 클라이언트가 X25519 전용 참조 서버에 붙었다고 함, 이 자리의 탐침 출력은 믿을 수 없다\):",
      "negative control failed (the hybrid-only client reports a connection to the X25519-only reference server, so the probe output "
@@ -247,15 +255,23 @@ RULES = [
                 "(pqproof build-probe, from source bash build-probe.sh) or point PROBE_BIN_DIR to the release binaries of that version")),
     (r"하이브리드 전용 제시에 (\S+?)가 아님\(", r"the hybrid-only offer did not negotiate \1 ("),
     (r"프로토콜이 TLS 1\.3이 아님\(", "the protocol is not TLS 1.3 ("),
-    (r"옛 클라이언트\(X25519,P-256\) 접속이 고전 그룹이 아님\(", "the old client (X25519,P-256) did not get a classical group ("),
-    (r"옛 클라이언트\(X25519,P-256\)가 붙었다\(", "the old client (X25519,P-256) connected ("),
+    (r"옛 클라이언트\((X25519,P-256(?:,P-384)?)\) 접속이 고전 그룹이 아님\(", r"the old client (\1) did not get a classical group ("),
+    (r"옛 클라이언트\((X25519,P-256(?:,P-384)?)\)가 붙었다\(", r"the old client (\1) connected ("),
+    (r"함께 제시\((\S+?)\)에 붙었다는데 협상 그룹 줄이 없음", r"the combined offer (\1) reports a connection without a group line"),
     (r"인증서 공개키가 (\S+?)가 아님\(", r"the certificate public key is not \1 ("),
+    (r"잎 인증서 서명 알고리즘\(발급 CA 키\)이 (\S+?)가 아님\(", r"the leaf certificate signature algorithm (the issuing CA key) is not \1 ("),
+    (r"함께 제시\((\S+?)\)에 서버가 기존 그룹을 고름\(", r"the combined offer (\1) made the server pick a classical group ("),
+    (r"함께 제시\((\S+?)\)에 (\S+?)가 아님\(", r"the combined offer (\1) did not negotiate \2 ("),
     (r"인증서 검증 실패로 재지 못함\(하이브리드 전용 제시, ", "not measured, certificate verification failed (hybrid-only offer, "),
     (r"인증서 검증 실패로 재지 못함\(옛 클라이언트, ", "not measured, certificate verification failed (old client, "),
+    (r"인증서 검증 실패로 재지 못함\(함께 제시, ", "not measured, certificate verification failed (combined offer, "),
     (r"서버 인증서를 믿을 CA 를 '#/절대경로/ca\.pem' 으로 주거나, 더 약한 처음 본 인증서 믿기를 '#tofu' 로 명시",
      "give the CA to trust for the server certificate as '#/abs/path/ca.pem', or opt in to the weaker trust on first use with '#tofu'"),
     (r"OpenSSL 3\.5 교차 확인이 다름: ", "the OpenSSL 3.5 cross-check disagrees: "),
     (r" \(OpenSSL 인증서 검증 실패\)", " (OpenSSL certificate verification failed)"),
+    (r" / 함께 제시 ", " / combined offer "),
+    (r" / 사슬 서명 ", " / chain signatures "),
+    (r" / 검증 사슬 키 ", " / verified chain keys "),
     (r" / 옛 클라이언트 거부", " / old client refused"),
     (r" / 옛 클라이언트 ", " / old client "),
     (r"잰 대상 " + N + r"개, 고친 판 TLS 서버 신호 " + N + r"곳\(신호마다 대상이 있는지 사람이 확인\)",
@@ -530,7 +546,7 @@ RULES = [
     (r"\((통과|실패|미판정|해당 없음|검토 필요): ", lambda m: f"({KO_TO_EN[m[1]]}: "),
     (r" 외(?![\w])", " and more"),
 ]
-RULES = [(re.compile(x[0]), x[1], frozenset(x[2]) if len(x) > 2 else frozenset()) for x in RULES]
+RULES = [(re.compile(x[0]), x[1], frozenset(x[2]) if len(x) > 2 else frozenset()) for x in _RULE_TABLE]
 HANGUL_WORD = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]+")
 TOOL_WORDS = frozenset(w for rx, _, _ in RULES for w in HANGUL_WORD.findall(rx.pattern)) | frozenset(
     w for v in STATUS_KO.values() for w in v.split())

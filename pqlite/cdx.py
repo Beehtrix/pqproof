@@ -100,7 +100,7 @@ def _ref(ctype, name):
 
 
 def _context(it):
-    parts = [(k, (it.get(k) or "").strip()) for k in ("status", "tool", "use", "threat", "reason", "note")]
+    parts = [(k, (it.get(k) or "").strip()) for k in ("status", "tool", "use", "threat", "reason", "note", "system")]
     return "; ".join(f"{k}={v}" for k, v in parts if v)
 
 
@@ -129,7 +129,7 @@ def build(items, meta):
         raw = (it.get("alg") or "").strip()
         if raw and raw != name:
             c["props"].add(("pqproof:alg_raw", raw))
-        for k in ("status", "threat", "use"):
+        for k in ("status", "threat", "use", "system"):  # system: SYSTEMS 를 줬을 때만 있다(pqlite/systems.py)
             v = (it.get(k) or "").strip()
             if v:
                 c["props"].add((f"pqproof:{k}", v))

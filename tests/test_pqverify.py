@@ -290,8 +290,8 @@ class FakeRuns(unittest.TestCase):
         os.makedirs(os.path.dirname(self.lib))
         pathlib.Path(self.lib).write_bytes(b"not a real library\n")
         self.lib_sha = prove.sha256_file(self.lib)
-        for name, doc in (("good.json", REPORT_GOOD), ("bad.json", REPORT_BAD)):
-            doc = json.loads(json.dumps(doc))
+        for name, report in (("good.json", REPORT_GOOD), ("bad.json", REPORT_BAD)):
+            doc = json.loads(json.dumps(report))
             doc["artifact"]["sha256"] = self.lib_sha
             doc["artifact"]["path"] = doc["library"] = self.lib
             pathlib.Path(self.tmp, name).write_text(json.dumps(doc, indent=2), encoding="utf-8")

@@ -43,12 +43,18 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 - The console prints in English with `--lang en` or `PQPROOF_LANG=en`: settings, progress, check lines, summary and next steps. Korean stays the default, and the result folder is the same in both languages.
 
-## When the KISA PQC migration guide is published
+## 0.13.0
 
-KISA's plan to publish a PQC migration guide in 2026 was [reported in January 2026](https://byline.network/2026/01/28-578/). It is not out yet, so nothing here assumes what it will say. The draft PQC migration guidebook for national and public institutions from NIS and NSR (posted 2026-11-16) is already mapped, and that table follows its final version. When it is published:
+- Each TLS target gets a third handshake that offers the profile's hybrid group followed by `X25519,P-256,P-384`. A server that picks a classical group there fails, whatever `CLASSIC` says (item K24 of the KISA draft guide mapping). Four reference servers check the probe before each run (`tls_probe` 0.8.0, ruleset 12).
+- `EXPECT=cert` also checks the leaf certificate's signature algorithm. The chain the server sent and the verified chain are recorded and shown, not judged.
+- `SYSTEMS=<file>` names information systems by path globs and TLS addresses and shows what is left per system (items K3 and K7 of the KISA draft guide mapping). It changes no verdict.
+- Evidence format 5 records the new fields (`systems`, `params.systems`, `tls.targets[].both`, `tls.baseline[].both`); `--verify` reads formats 1 to 5.
 
-1. `mappings/kisa-pqc-guide.json` gets one item per guide item, quoting the published text, each marked covered, partial or gap. `tools/mapping_draft.py` turns the published PDF into reviewable stubs; `mappings/README.md` has the steps.
-2. A release closes the gaps PQ-Proof can close and the site shows the table.
+## KISA PQC migration guide (draft)
+
+The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 25 of its items, each quoting the draft and marked covered, partial or gap. 0.13.0 covers K23 (the certificate checked apart from the key exchange) and K24 (the negotiated method on a combined offer) and helps with K3 and K7, which stay partial; the site shows the table.
+
+Next: the table follows the final version of the guide when it comes out.
 
 ## Next
 
@@ -56,8 +62,18 @@ KISA's plan to publish a PQC migration guide in 2026 was [reported in January 20
 - A PQC-only profile that does not count a hybrid result as finished (NIST IR 8547, section 3.2).
 - An agility signal: algorithm names fixed in code against names read from configuration (NIST IR 8547, section 1.1).
 - LMS and XMSS (NIST SP 800-208) as expected firmware signatures under the cnsa2 profile (CNSA 2.0 FAQ).
-- More mappings as public documents come out, the KISA guide first.
+- More mappings as public documents come out.
 - FIPS 206 (FN-DSA) and FIPS 207 (HQC) once NIST publishes them.
+
+## Under review
+
+Ideas for new checks. None has a release or a date, and some may never become a check.
+
+- Composite certificates (a classical and a post-quantum signature in one certificate).
+- How long an old certificate may stay valid next to its replacement.
+- Size and transfer limits: larger post-quantum keys and signatures against message and handshake size limits.
+- Time limits: handshake time against TLS targets.
+- A run on the previous release's tree after a rollback.
 
 ## Not planned
 

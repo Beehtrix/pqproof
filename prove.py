@@ -12,7 +12,7 @@
     ML-KEM-768·ML-DSA-65 사용, NIST 보안레벨 3 미만 PQC, 레거시 쓰기를 읽는다.
 (d) 검증 증적: receipt.json(RFC 8785 + SHA-256), receipt.html, tables/*.csv, tables/fragment.html, evidence-fragment.json.
 --impl(구현 검증, KpqC): 문제지를 내고(prompt), 사용자 하네스가 쓴 답안 JSON 이나 PQCgenKAT .rsp 를 참조판 KAT 와 대조한다(judge).
-    검사 대상 구현은 빌드하거나 실행하지 않는다(pqlite/impl.py). 증적은 같은 꼴의 receipt.json(형식 4, params.mode impl).
+    검사 대상 구현은 빌드하거나 실행하지 않는다(pqlite/impl.py). 증적은 같은 꼴의 receipt.json(형식 5, params.mode impl).
     judge --pq-verify "<인자>" 를 주면 사용자가 켠 바깥 도구 pq-verify 로 NIST PQC 구현 감사도 하고 같은 증적에 담는다(검사 i-nist).
     대상 라이브러리를 불러 실행하는 것은 pq-verify 다. PQ-Proof 는 셸 없이 부르고 그 JSON 보고서·종료 코드·출력만 읽는다.
 받은 소스는 믿지 않는 입력이다. 그 안의 코드는 실행하지 않는다(cbom-scan·residue는 grep·awk, scan.py는 읽기만).
@@ -47,7 +47,7 @@ from pqlite import receipt as rc  # noqa: E402
 from pqlite import rules  # noqa: E402
 from pqlite import skipdirs  # noqa: E402
 from pqlite import scan as scanmod  # noqa: E402
-from pqlite import tlsprobe, verify  # noqa: E402
+from pqlite import systems, tlsprobe, verify  # noqa: E402
 from pqlite import version as ver  # noqa: E402
 # 판정 규칙(공개키 9계열, 허용 규칙, 하이브리드 창, residue 해석, 검사 판정식)은 pqlite/rules.py 한 곳에 있다(규칙 묶음 해시에 든다)
 from pqlite.rules import (FAMILIES, HYBRID_REASON, LEGACY_REASONS, RANK, STATUS_LABEL, Lines, hybrid_ok,  # noqa: E402
@@ -70,7 +70,8 @@ class UsageError(Exception):
 # 설정 이름(환경 변수). 흔한 오타(REQUIRE_REVEIW 등)는 실행 머리에 경고한다(교차 리뷰 X50)
 SETTINGS = ("OUT", "TLS_TARGETS", "TLS_TARGETS_ORIG", "TLS_VIA", "CLASSIC", "EXPECT", "SCOPE", "RESIDUE", "EXTRA_EV", "OPENSSL",
             "CBOM_SCAN", "ALLOW", "EXCLUDE", "RECON", "EV_NAME", "REQUIRE_REVIEW", "PROBE_BIN_DIR", "PROFILE", "FAIL_ON_REVIEW",
-            "EXPECT_FROM", "REVIEW_MAX_AGE_DAYS", "MAX_FILE_MIB", "REQUIRE_RESOLVED", "PQ_VERIFY", "PQ_VERIFY_TIMEOUT", "PQPROOF_LANG")
+            "EXPECT_FROM", "REVIEW_MAX_AGE_DAYS", "MAX_FILE_MIB", "REQUIRE_RESOLVED", "PQ_VERIFY", "PQ_VERIFY_TIMEOUT", "PQPROOF_LANG",
+            "SYSTEMS")
 EXIT_TOOL_ERROR = 4  # 예상 못 한 예외(도구 오류, 교차 리뷰 X62). 판정 실패(1)·입력 오류(2)와 가른다
 EXIT_REVIEW = 5  # FAIL_ON_REVIEW=1 이고 판정은 통과인데 검토 필요인 검사가 있다(교차 리뷰 X30)
 OTHER_ENV = ("PYTHON", "STRICT", "SELFTEST_DIR", "KEEP", "ORDERS_EDGE", "TEST_PATHS", "SARIF_SCHEMA", "PQPROOF_HOME",
@@ -230,6 +231,22 @@ class Params:
             raise UsageError(f"EXPECT에 모르는 값 {bad} (쓸 수 있는 값: kem, sig, tls, cert, none)")
         for t in self.tls_targets + self.tls_targets_orig:
             parse_target(t)
+        # SYSTEMS=<파일>: 경로·TLS 대상을 정보시스템 이름으로 묶는다(판정에는 안 쓴다). 출력 폴더를 만들기 전에 읽고 검사한다
+        self.systems = (env.get("SYSTEMS") or "").strip() or None
+        self.systems_raw, self.systems_defs = None, None
+        if self.systems:
+            if not os.path.isfile(self.systems):
+                raise UsageError(f"SYSTEMS 파일 없음: {self.systems}")
+            if os.path.getsize(self.systems) > systems.MAX_BYTES:
+                raise UsageError(f"SYSTEMS 파일이 {systems.MAX_BYTES} 바이트를 넘는다: {self.systems}")
+            try:
+                self.systems_raw = slurp(self.systems, True)
+            except OSError as e:
+                raise UsageError(f"SYSTEMS 파일을 읽지 못함({self.systems}): {e.strerror or e}") from None
+            try:
+                self.systems_defs = systems.load(self.systems_raw)
+            except systems.SystemsError as e:
+                raise UsageError(f"SYSTEMS 파일 오류({self.systems}): {e}") from None
 
 
 def flag(env, name):
@@ -503,16 +520,18 @@ def redact(text):
     return text, n
 
 
-def cbom_csv(items):
+def cbom_csv(items, with_system=False):
     """CBOM 표 CSV 와 비고 칸에서 가린 곳 수. 비고 칸의 발췌는 redact() 를 거친다. 규칙 묶음 2부터 cbom-scan.sh 가 발췌에서
-    먼저 가린 값(***)도 가린 곳으로 센다(교차 리뷰 X33)."""
+    먼저 가린 값(***)도 가린 곳으로 센다(교차 리뷰 X33). with_system: SYSTEMS 를 줬을 때만 시스템 칸을 더한다(안 주면 표가 예전과 같다)."""
     rows, masked = [], 0
     for i in sorted(items, key=lambda x: (-RANK[x["status"]], x["loc"], x["tool"])):
         pre = redact(i["note"].replace(MASK, "x" * 8))[1] if MASK in i["note"] else 0
         note, n = redact(i["note"])
         masked += max(n, pre)
-        rows.append([i["loc"], i["source"], i["use"], i["alg"], i["threat"], STATUS_LABEL[i["status"]], i["reason"], note])
-    return csv_text(["위치", "출처", "용도·종류", "알고리즘", "양자 위협", "판정", "허용·참고 사유", "비고"], rows), masked
+        rows.append([i["loc"], i["source"], i["use"], i["alg"], i["threat"], STATUS_LABEL[i["status"]], i["reason"], note]
+                    + ([i.get("system", "")] if with_system else []))
+    return csv_text(["위치", "출처", "용도·종류", "알고리즘", "양자 위협", "판정", "허용·참고 사유", "비고"]
+                    + (["시스템"] if with_system else []), rows), masked
 
 
 def write_cdx(art, path, items, meta):
@@ -561,10 +580,10 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
         problem = tlsprobe.version_problem(tlsprobe.reported_version(runner.run(["version"])[1]))
         if problem:
             return None, problem, [], []
-        results, problem, addrs = tlsprobe.references(runner, cert_runner)
+        results, problem, addrs = tlsprobe.references(runner, cert_runner, group)
         if results:
-            controls = {k: dict(h.to_json(), addr=addrs["positive"] if k == "positive" else addrs["negative"])
-                        for k, (h, raw) in results.items()}
+            where = {"positive": "positive", "positive_both": "positive", "negative_both": "classic_first", "p384_both": "p384_first"}
+            controls = {k: dict(h.to_json(), addr=addrs[where.get(k, "negative")]) for k, (h, raw) in results.items()}
         for label, specs, out in (("t", targets, results_t), ("b", baseline, results_b)):
             for i, spec in enumerate(specs, 1):
                 addr, name, ca, trust = parse_target(spec)
@@ -575,19 +594,19 @@ def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
                     ca_in = runner.path(f"{tag}-ca.pem")
                 res = tlsprobe.probe_target(runner, addr, servername=name, ca=ca_in, label=tag, hybrid_group=group,
                                             tofu=trust == tlsprobe.TRUST_TOFU)
-                hyb, cls = res["hybrid"][0], res["classical"][0]
+                hyb, cls, both = res["hybrid"][0], res["classical"][0], res["both"][0]
                 # exit 0·1 만 핸드셰이크 결과다. 2(사용법 오류)·시간 초과의 빈 출력을 parse 하면 'no cipher negotiated' 실패로 읽힌다
                 broken = [f"{tag} {k}: exit={rc}" for k, (_, _, rc) in res.items() if rc not in (0, 1)]
                 if broken and not problem:
                     problem = f"tls_probe 도구 오류({', '.join(broken)}), 핸드셰이크 결과로 읽지 않음"
-                ok, why = tlsprobe.target_verdict(hyb, cls, params.classic, group)
-                # 검증 실패면 인증서를 재지 못했으니 공개키 이유를 더하지 않는다(더하면 잰 실패로 세어진다)
-                if "cert" in expect and not tlsprobe.verify_failed(hyb) and not any((hyb.cert_key or "").startswith(k) for k in cert_keys):
-                    ok, why = False, why + [f"인증서 공개키가 {'·'.join(cert_keys)}가 아님({hyb.cert_key})"]
+                ok, why = tlsprobe.target_verdict(hyb, cls, params.classic, group, both)
+                cert_why = tlsprobe.cert_verdict(hyb, cert_keys) if "cert" in expect else []
+                if cert_why:
+                    ok, why = False, why + cert_why
                 # openssl·openssl_agrees 칸은 늘 둔다. 교차 확인을 못 하면 둘 다 null 이고 openssl_note 에 '교차 확인 불가'와 까닭을 적는다
                 # (OpenSSL 3.5 미만 러너에서 칸이 없어 읽는 쪽이 KeyError 로 죽던 것을 원인 쪽에서 막는다)
                 item = {"target": spec, "addr": addr, "servername": name, "trust": trust,
-                        "hybrid": hyb.to_json(), "classical": cls.to_json(), "ok": ok, "why": why, "openssl": None,
+                        "hybrid": hyb.to_json(), "classical": cls.to_json(), "both": both.to_json(), "ok": ok, "why": why, "openssl": None,
                         "openssl_agrees": None}
                 if not xcheck:
                     item["openssl_note"] = (f"교차 확인 불가: OpenSSL 3.5 이상 아님({openssl_version(params.openssl) or '없음'})"
@@ -721,6 +740,13 @@ def report_md(r, fixed_items, ev):
     for i, c in enumerate(r["checks"], 1):
         rows.append([f"V{i}", c["title"], f"`{STEP.get(c['id'], c['id'])}`", c["expected"], f"{STATUS_KO[c['status']]}: {c['actual']}"])
     out += ["검사 결과", "", md_table(["#", "검사", "도구", "기대", "실제"], rows), ""]
+    if r.get("systems"):
+        rows = [[x["name"], str(x["blocking"]), str(x["allowed"]), systems.tls_text(x["tls"]), x["owner"] or "", x["plan"] or ""]
+                for x in r["systems"]["summary"]]
+        out += ["시스템별 집계(판정과 무관한 기록)", "",
+                md_table(["시스템", "남은 기존 공개키 위치", "허용 목록으로 남긴 위치", "TLS 대상", "담당", "전환 계획"], rows), ""]
+        note = systems.unmatched_text(r["systems"].get("unmatched", []))
+        out += [md_cell(note), ""] if note else []  # 글롭·시스템 이름은 입력이 정한다
     blocks = sorted({it["loc"]: it for it in fixed_items if it["status"] == "block"}.items(), key=lambda kv: al._loc_key(kv[0]))
     jf = (r.get("java") or {}).get("fixed") or {}
     res_left = ((jf.get("listed") or {}).get("left") or []) if (r.get("params") or {}).get("scope") != "kex" else []
@@ -762,6 +788,7 @@ def report_md(r, fixed_items, ev):
     out += (["", " ".join(notes)] if notes else []) + [""]
     if r["tls"]["targets"]:
         rows = []
+        hg = rules.PROFILES[p.get("profile") or rules.DEFAULT_PROFILE]["tls_group"]
         for i, t in enumerate(r["tls"]["targets"], 1):
             h, c, o = t["hybrid"], t["classical"], t.get("openssl") or {}
             seen = f"`group: {h.get('group') or h.get('error')}` `protocol: {h.get('protocol') or ''}`"
@@ -769,9 +796,13 @@ def report_md(r, fixed_items, ev):
                 seen += f" `cert_key: {h['cert_key']}`"
             if o.get("ok"):
                 seen += f", OpenSSL 3.5 `Negotiated TLS1.3 group: {o.get('group')}`"
-            seen += f"; 옛 클라이언트(X25519,P-256) `{c.get('group') or c.get('error')}`"
+            seen += f"; 옛 클라이언트({tlsprobe.OFFER_CLASSICAL}) `{c.get('group') or c.get('error')}`"
+            if t.get("both"):
+                seen += f"; 함께 제시 `{t['both'].get('group') or t['both'].get('error')}`"
+            if h.get("chain_sig"):
+                seen += f"; 사슬 서명 `{h['chain_sig']}` 검증 사슬 공개키 `{h.get('verified_key') or ''}`"
             rows.append([str(i), f"`{t['addr']}` ({t['servername']})",
-                         f"X25519MLKEM768(TLS 1.3), 옛 클라이언트 {'고전 그룹 허용' if p['classic'] == 'allow' else '거부'}", seen])
+                         f"{hg}(TLS 1.3), 옛 클라이언트 {'고전 그룹 허용' if p['classic'] == 'allow' else '거부'}, 함께 제시도 {hg}", seen])
         out += ["TLS 대상별 실측", "", md_table(["#", "대상", "기대", "실제 협상(출력 원문)"], rows), ""]
     out += ["이 도구는 기능·성능을 재지 않는다. 앱 기능 시험과 성능 측정은 따로 한다. "
             f"다시 확인: `{entry_cmd()} --verify <출력 폴더>`(트리·zip sha256과 receipt_id를 다시 계산).", ""]
@@ -810,12 +841,12 @@ def settings_line(params, out):
         return (f"settings: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope} · CLASSIC={params.classic} · "
                 f"REQUIRE_REVIEW={1 if params.require_review else 0} · ALLOW={params.allow or 'empty (<W>/notes/unconverted.json if present)'} · "
                 f"EXCLUDE={' '.join(params.exclude) or ('none' if params.exclude_off else 'not set')} · "
-                f"TLS_TARGETS {len(params.tls_targets)} · output {out}")
+                f"TLS_TARGETS {len(params.tls_targets)}" + (f" · SYSTEMS={params.systems}" if params.systems else "") + f" · output {out}")
     allow = params.allow or "비움(<W>/notes/unconverted.json 자동)"
     return (f"설정: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope} · CLASSIC={params.classic} · "
             f"REQUIRE_REVIEW={1 if params.require_review else 0} · ALLOW={allow} · "
             f"EXCLUDE={' '.join(params.exclude) or ('none' if params.exclude_off else '없음')} · "
-            f"TLS_TARGETS {len(params.tls_targets)}개 · 출력 {out}")
+            f"TLS_TARGETS {len(params.tls_targets)}개" + (f" · SYSTEMS={params.systems}" if params.systems else "") + f" · 출력 {out}")
 
 
 def run(orig, fixed, params, out=None, cache=None, quiet=False):
@@ -841,6 +872,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     os.makedirs(out)
     art = rc.Artifacts(out)
     timeline = []
+    sysdef = params.systems_defs
     steps = T(["준비", "(a) CBOM", "(c) 공개키 집계", "(b) 약화 수정", "(b) TLS 탐침", "(d) 표·증적"],
               ["prepare", "(a) CBOM", "(c) public-key count", "(b) weakening", "(b) TLS probe", "(d) tables and evidence"])
 
@@ -883,13 +915,14 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
             ex_notes += notes
         elif recon is not None:
             app_roots = al.recon_paths(recon)[0]
-    for pat in params.exclude:
-        if pat.startswith("/"):
-            hit = [x for x in sorted(app_roots, key=len, reverse=True) if pat.startswith(x.rstrip("/") + "/")]
+    for given in params.exclude:
+        pat = given
+        if given.startswith("/"):
+            hit = [x for x in sorted(app_roots, key=len, reverse=True) if given.startswith(x.rstrip("/") + "/")]
             if not hit:
-                ex_notes.append(f"EXCLUDE {pat}: 앱 폴더 밖이거나 앱 루트를 몰라 뺄 것 없음(상대 글롭으로 준다)")
+                ex_notes.append(f"EXCLUDE {given}: 앱 폴더 밖이거나 앱 루트를 몰라 뺄 것 없음(상대 글롭으로 준다)")
                 continue
-            pat = pat[len(hit[0].rstrip("/")) + 1:]
+            pat = given[len(hit[0].rstrip("/")) + 1:]
         before = excl.patterns
         if not excl.add(pat, "EXCLUDE"):
             ex_notes.append(f"EXCLUDE {pat}: " + ("recon.json 에서 이미 뺀 글롭" if al.Exclusions.norm(pat) in before
@@ -943,6 +976,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     cbom = {}
     cbom_items = {}
     masked = 0  # 표 발췌에서 가린 비밀 값 수(콘솔에만 적는다: 증적 형식 2에는 칸이 없다)
+    merged = {}
     for side, root, rows, sig, lns, tree in (("orig", root_so, scan_o, sig_o, lines_o, tree_so),
                                              ("fixed", root_sf, scan_f, sig_f, lines_f, tree_sf)):
         d = os.path.join(out, "artifacts", f"cbom-{side}")
@@ -952,9 +986,28 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         ok, _, crow = run_cbom_scan(params.cbom_scan, root, d, params.openssl, cache, tree, tp_file, sd_file)
         say(T(f"  cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} {now() - t1:.1f}초", f"  cbom-scan.sh {'original' if side == 'orig' else 'converted'} {now() - t1:.1f}s"))
         art.register_dir(f"artifacts/cbom-{side}")
-        items, counts, nloc = merge_cbom(crow, rows, lns, sig[2], params.scope, allow if side == "fixed" else None)
+        merged[side] = (ok, *merge_cbom(crow, rows, lns, sig[2], params.scope, allow if side == "fixed" else None))
+    # 행 수는 스캔 뒤에야 안다. --verify 가 다시 풀지 않을 만큼 크면 시스템 집계 없이 진행한다(증적이 스스로 다시 확인되게)
+    sys_skip, n_rows, n_fixed = [], sum(len(m[1]) for m in merged.values()), len(merged["fixed"][1])
+    n_targets = sum(len(e["targets"]) for e in allow.entries) if allow else 0
+    if sysdef is not None and rc.glob_work(sysdef, n_rows, n_fixed, n_targets) > rc.MAX_GLOB_WORK:
+        globs, work = sum(len(x["paths"]) for x in sysdef), rc.glob_work(sysdef, n_rows, n_fixed, n_targets)
+        how = (f"{globs} x (3 x {n_rows} + {n_fixed} + {n_targets}) = {work:,} > {rc.MAX_GLOB_WORK:,} "
+               f"(globs x (3 x CBOM rows + fixed rows + allowlist targets))")
+        sys_skip = [(f"글롭 대조 수 {how} 가 --verify 가 다시 푸는 한도를 넘어 SYSTEMS 가 더하는 것(시스템 칸·CycloneDX 속성·사본·"
+                     "params.systems·표)을 모두 뺐다(판정은 그대로)",
+                     f"glob matches {how} are more than --verify rechecks, so everything SYSTEMS adds (system columns, CycloneDX "
+                     "properties, the copy, params.systems, the table) is left out (the verdict is the same)")]
+        sysdef = None
+    sys_art = sys_sha = None
+    if sysdef is not None:  # 허용 목록처럼 사본과 해시를 남긴다. --verify 가 사본으로 시스템 칸을 다시 푼다
+        sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
+    for side in ("orig", "fixed"):
+        ok, items, counts, nloc = merged[side]
+        for it in items if sysdef is not None else ():
+            it["system"] = systems.of_loc(sysdef, it["loc"])
         cbom_items[side] = items
-        table, n_masked = cbom_csv(items)
+        table, n_masked = cbom_csv(items, sysdef is not None)
         masked += n_masked
         p, s = art.add(f"tables/cbom-{side}.csv", table)
         cbom[side] = {"rows": len(items), "locations": nloc, "blocking": counts["block"], "allowed": counts["allow"],
@@ -1093,13 +1146,18 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     for t in t_results:
         hg = rules.PROFILES[params.profile]["tls_group"]
         for k, offered, want in (("hybrid", hg, hg),
-                                 ("classical", tlsprobe.OFFER_CLASSICAL, "고전 그룹" if params.classic == "allow" else "거부")):
+                                 ("classical", tlsprobe.OFFER_CLASSICAL, "고전 그룹" if params.classic == "allow" else "거부"),
+                                 ("both", tlsprobe.offer_both(hg), hg)):
             h = t[k]
             tls_rows.append([t["target"], params.tls_via, offered, want, h.get("group") or h.get("error") or "",
                              h.get("protocol") or "", h.get("cipher") or "", h.get("cert_sig") or "", h.get("cert_key") or "",
-                             h.get("cert_not_after") or "", t["trust"], "예" if t["ok"] else "아니오"])
+                             h.get("cert_not_after") or "", t["trust"], "예" if t["ok"] else "아니오",
+                             h.get("chain_sig") or "", h.get("chain_key") or "", h.get("verified_key") or ""]
+                            + ([systems.of_target(sysdef, t)] if sysdef is not None else []))
+    # 새 칸은 0.12.0 의 칸 뒤에만 붙인다(칸 위치로 읽는 쪽이 깨지지 않게)
     art.add("tables/tls.csv", csv_text(["대상", "이름공간", "제시 그룹", "기대", "협상 그룹(또는 오류)", "프로토콜", "암호 스위트", "cert_sig",
-                                        "cert_key", "인증서 만료(UTC)", "신뢰 방식", "통과"], tls_rows))
+                                        "cert_key", "인증서 만료(UTC)", "신뢰 방식", "통과", "사슬 서명(잎부터)", "사슬 공개키(잎부터)",
+                                        "검증 사슬 공개키(앵커까지)"] + (["시스템"] if sysdef is not None else []), tls_rows))
     art.add("tables/summary.csv", csv_text(["검사", "제목", "판정", "기준", "실제"],
                                            [[c["id"], c["title"], STATUS_KO[c["status"]], c["expected"], c["actual"]]
                                             for c in checks]))
@@ -1139,7 +1197,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
              tool("profiles", rules.PROFILES_FILE), tool("kat-kpqc", impl.KAT_FILE), tool("kat-excerpts", os.path.join(HERE, "scan", "kat"))]
     pyfiles = ["prove.py", "prove.sh", "pqlite/scan.py", "pqlite/verify.py", "pqlite/tlsprobe.py", "pqlite/receipt.py",
                "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py",
-               "pqlite/console.py"]
+               "pqlite/console.py", "pqlite/systems.py"]
     tools += [tool(p, os.path.join(HERE, p)) for p in pyfiles]
     if probe:
         tools.append(probe)
@@ -1188,6 +1246,17 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                      "recon_digest": recon_digest, "count_orig": len(ex_o), "count_fixed": len(ex_f),
                      "files_orig": ex_o[:200], "files_fixed": ex_f[:200]}
     r["deck_meta"] = deck_meta
+    if sysdef is not None:  # SYSTEMS 를 안 주면 칸이 없다(증적이 예전과 같은 꼴)
+        r["params"]["systems"] = params.systems
+        b_tls = next(c["status"] for c in checks if c["id"] == "b-tls")
+        planned = [systems.spec_addr(x) for x in params.tls_targets]
+        r["systems"] = systems.record(sysdef, params.systems, sys_art, sys_sha,
+                                      [(it["loc"], it["status"], it["reason"]) for it in cbom_items["fixed"]], t_results,
+                                      r["allowlist"]["entries"], b_tls != "undecided", planned,
+                                      systems.unmatched(sysdef, sorted({x[0] for x in files_o} | {x[0] for x in files_f}
+                                                                     | {systems.loc_path(it["loc"]) for v in cbom_items.values() for it in v}),
+                                                       planned))  # CBOM 위치도 넣어 --verify 의 대조(CBOM 위치에 맞지 않는가)와 같은 집합
+    sys_warn = (systems.unused(r["systems"]["unmatched"]) if sysdef else []) + sys_skip
     t0 = now()
     say(T(f"[6/{len(steps)}] (d) 표·검증 증적", f"[6/{len(steps)}] (d) tables and evidence"))
     art.add("tables/fragment.html", rc.render_fragment(r))  # 다른 HTML에 붙일 조각(md 문서에는 report.md)
@@ -1238,8 +1307,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                          + ("".join(f"\n  제외 메모 {n}" for n in ex_notes)))
     if allow_path or allow.warnings:
         st = {}
-        for e in allow.entries:
-            st[e["status"]] = st.get(e["status"], 0) + 1
+        for ent in allow.entries:
+            st[ent["status"]] = st.get(ent["status"], 0) + 1
         lines.append(T(f"허용 목록: {allow_path or '없음'}{' (자동)' if allow_auto else ''} · 항목 {len(allow.entries)}"
                        f" (허용 {st.get('allowed', 0)} · 검토 필요 {st.get('review', 0)} · 고전 줄 없음 {st.get('unused', 0)}"
                        f" · 무효 {st.get('invalid', 0)} · 제외 파일 {st.get('excluded', 0)} · 트리 밖 {st.get('outside', 0)})"
@@ -1270,6 +1339,14 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                        f"{' 외' if len(legacy_locs) > 4 else ''}",
                        f"allowed only by the name rule (legacy), locations {len(legacy_locs)} (outside the allowlist, not a write path, "
                        f"without human review): {', '.join(legacy_locs[:4])}{' and more' if len(legacy_locs) > 4 else ''}"))
+    for x in (r.get("systems") or {}).get("summary", []):  # 판정과 무관한 기록(SYSTEMS)
+        tls_en = ", ".join(f"{t['target']} {systems.STATE_EN[t['state']]}" for t in x["tls"]) or "-"
+        lines.append(T(f"시스템 {x['name']}: 남은 기존 공개키 위치 {x['blocking']} · 허용 목록으로 남긴 위치 {x['allowed']} · "
+                       f"TLS {systems.tls_text(x['tls'])}" + (f" · 계획 {x['plan']}" if x["plan"] else ""),
+                       f"system {x['name']}: classical public-key locations left {x['blocking']} · kept by the allowlist {x['allowed']} · "
+                       f"TLS {tls_en}" + (f" · plan {x['plan']}" if x["plan"] else "")))
+    for ko, en in sys_warn:  # 판정과 무관: 시스템 정의를 고치라는 알림
+        lines.append(T(f"  경고  SYSTEMS {ko}", f"  warning  SYSTEMS {en}"))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
     for d in deny:
@@ -1338,8 +1415,14 @@ def inventory(tree, params, out=None, quiet=False):
     ok, _, crow = run_cbom_scan(params.cbom_scan, root, os.path.join(out, "artifacts", "cbom"), params.openssl, None, None, tp_file, sd_file)
     art.register_dir("artifacts/cbom")
     items, counts, nloc = merge_cbom(crow, rows, Lines(root), sig[2], params.scope, None)
-    table, _ = cbom_csv(items)
+    sysdef = params.systems_defs
+    for it in items if sysdef is not None else ():
+        it["system"] = systems.of_loc(sysdef, it["loc"])
+    table, _ = cbom_csv(items, sysdef is not None)
     art.add("tables/cbom.csv", table)
+    sys_art = sys_sha = None
+    if sysdef is not None:
+        sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
     code, text = run_residue(params.residue or GENERIC_RESIDUE, root, tp_file, sd_file)
     art.add("artifacts/residue.txt", text)
     parsed = parse_residue(text)
@@ -1360,6 +1443,18 @@ def inventory(tree, params, out=None, quiet=False):
         "tls": {"server_signals": sig[0], "client_signals": sig[1]},
         "note": "판정이 아니다. 한 트리의 지금 상태(인벤토리)이고 같은 규칙 묶음으로 센 수다. 전환 판정은 두 트리를 넣어 돌린다.",
         "artifacts": None}
+    sys_lines = []
+    if sysdef is not None:  # 인벤토리에는 허용 목록·TLS 실측이 없다: 시스템별로 막는 위치만 센다
+        summary["systems"] = systems.record(sysdef, params.systems, sys_art, sys_sha,
+                                            [(it["loc"], it["status"], it["reason"]) for it in items], [], [], with_tls=False,
+                                            unmatched_items=systems.unmatched(sysdef, sorted({x[0] for x in files}
+                                                                                     | {systems.loc_path(it["loc"]) for it in items}), ()))
+        en = params.lang == "en"
+        for x in summary["systems"]["summary"]:
+            sys_lines.append(f"system {x['name']}: classical public-key locations left {x['blocking']}" if en
+                             else f"시스템 {x['name']}: 남은 기존 공개키 위치 {x['blocking']}")
+        for ko, en_w in systems.unused(summary["systems"]["unmatched"], inventory=True):
+            sys_lines.append(f"  warning  SYSTEMS {en_w}" if en else f"  경고  SYSTEMS {ko}")
     summary["artifacts"] = art.manifest()
     with open(os.path.join(out, "inventory.json"), "x", encoding="utf-8") as f:
         f.write(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
@@ -1373,6 +1468,8 @@ def inventory(tree, params, out=None, quiet=False):
                   + f" (total {summary['classic_code_lines']}) · PQC below NIST level 3: {summary['weak_pqc']}")
             print("PQC name lines: " + " · ".join(f"{k} {v}" for k, v in (summary["expect"] or {}).items()))
         print(f"TLS server signals {len(sig[0])} · client signals {len(sig[1])} · ruleset {summary['ruleset_version']}")
+        for line in sys_lines:
+            print(line)
         print(f"output: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
     elif not quiet:
         c = summary["cbom"]
@@ -1384,6 +1481,8 @@ def inventory(tree, params, out=None, quiet=False):
                   + f" (합 {summary['classic_code_lines']}) · 보안레벨 3 미만 PQC {summary['weak_pqc']}")
             print("PQC 이름 줄: " + " · ".join(f"{k} {v}" for k, v in (summary["expect"] or {}).items()))
         print(f"TLS 서버 신호 {len(sig[0])} · 클라이언트 신호 {len(sig[1])} · 규칙 묶음 {summary['ruleset_version']}")
+        for line in sys_lines:
+            print(line)
         print(f"출력: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
     return summary, 0
 
@@ -1391,7 +1490,7 @@ def inventory(tree, params, out=None, quiet=False):
 # ---------------------------------------------------------------------------------------------
 # 구현 검증(--impl, KpqC KAT 대조). 문제지를 내고(prompt), 사용자 하네스가 쓴 답안(JSON 또는 PQCgenKAT .rsp)을 참조판 KAT 와
 # 대조한다(judge). 검사 대상 구현은 빌드하거나 실행하지 않는다. 대조 규칙은 pqlite/impl.py, 받아 줄 판은 scan/profiles.json 의
-# impl_accept(PROFILE, 구현 검증의 기본은 kpqc). 판정은 검사 두 줄 i-kpqc·i-nist(pqlite/rules.py judge_impl)이고 증적은 형식 4다.
+# impl_accept(PROFILE, 구현 검증의 기본은 kpqc). 판정은 검사 두 줄 i-kpqc·i-nist(pqlite/rules.py judge_impl)이고 증적은 형식 5다.
 # judge --pq-verify "<인자>"(사용자가 켤 때만): 바깥 도구 pq-verify 를 셸 없이 하위 프로세스로 불러 NIST PQC 구현 감사를 하고(대상
 # 라이브러리를 실행하는 것은 pq-verify), 보고서(artifacts/impl/pq-verify/report.json)와 실행 기록(log.json)을 증적에 담아 i-nist 를 정한다.
 IMPL_USAGE = ("사용: bash prove.sh --impl prompt [--param 이름 ...] [-o 파일]      문제지(JSON)를 쓴다(파일을 안 주면 표준 출력)\n"
@@ -2128,13 +2227,13 @@ def selftest(base=None, keep=False):
            json.dumps(r["weakening"]["deny"]))
     else:
         skip("S4·S5 orders-edge(Go·nginx)", f"orders-edge 사본 없음({ORDERS_EDGE})")
-    # S6 TLS: 참조 서버 셋을 대상으로(tls_probe 바이너리가 없으면 건너뛴다)
+    # S6 TLS: 시험용 서버 여덟 개를 대상으로(tls_probe 바이너리가 없으면 건너뛴다)
     try:
         has_probe = os.access(str(tlsprobe.host_binary()), os.X_OK)
     except RuntimeError:
         has_probe = False
     if not has_probe:
-        skip("S6 TLS 참조 서버(S6a~S6f)", "tls_probe 바이너리 없음(build-probe.sh로 만든다, PROBE_BIN_DIR)")
+        skip("S6 TLS 참조 서버(S6a~S6j)", "tls_probe 바이너리 없음(build-probe.sh로 만든다, PROBE_BIN_DIR)")
     else:
         tiny_o, tiny_f = os.path.join(tmp, "s6-orig"), os.path.join(tmp, "s6-fixed")
         for d in (tiny_o, tiny_f):
@@ -2147,10 +2246,16 @@ def selftest(base=None, keep=False):
         mdir = os.path.join(tdir, "mldsa")
         os.makedirs(mdir)
         host.run(["cert", "-alg=mldsa65", "-hosts=localhost,127.0.0.1", mdir])
+        ldir = os.path.join(tdir, "mldsa-leaf")  # 잎만 ML-DSA-65, 발급 CA 는 ECDSA
+        os.makedirs(ldir)
+        host.run(["cert", "-alg=mldsa65-leaf", "-hosts=localhost,127.0.0.1", ldir])
         addrs = {}
         try:
             for name, groups, d in (("both", "X25519MLKEM768,X25519", tdir), ("classic", "X25519", tdir),
-                                    ("pqonly", "X25519MLKEM768", tdir), ("mldsa", "X25519MLKEM768,X25519", mdir)):
+                                    ("pqonly", "X25519MLKEM768", tdir), ("mldsa", "X25519MLKEM768,X25519", mdir),
+                                    ("classic_first", tlsprobe.REFERENCE_CLASSIC_FIRST, tdir),
+                                    ("mldsa_leaf", "X25519MLKEM768,X25519", ldir),
+                                    ("p384_first", "P-384,X25519MLKEM768", tdir), ("cnsa_p384_first", "P-384,SecP384r1MLKEM1024", tdir)):
                 addr = host.ref_addr()
                 while addr in addrs.values():
                     addr = host.ref_addr()
@@ -2159,7 +2264,8 @@ def selftest(base=None, keep=False):
             ca = os.path.join(tdir, "ca.pem")
             r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls", TLS_TARGETS=f"{addrs['both']}@localhost#{ca}"), os.path.join(tmp, "s6a"),
                              cache, quiet=True)
-            ok("S6a 하이브리드+X25519 서버, CLASSIC=allow → 통과(OpenSSL 3.5 이상이면 교차 확인 포함)", r["verdict"] == "pass",
+            ok("S6a 하이브리드+X25519 서버, CLASSIC=allow → 통과(OpenSSL 3.5 이상이면 교차 확인 포함), 함께 제시도 하이브리드",
+               r["verdict"] == "pass" and r["tls"]["targets"][0]["both"]["group"] == "X25519MLKEM768",
                json.dumps(r["tls"]["targets"], ensure_ascii=False)[:600])
             r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls", TLS_TARGETS=f"{addrs['classic']}@localhost#{ca}"), os.path.join(tmp, "s6b"),
                              cache, quiet=True)
@@ -2173,9 +2279,10 @@ def selftest(base=None, keep=False):
             ok("S6d 하이브리드+X25519 서버, CLASSIC=deny → 실패", r["verdict"] == "fail")
             r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls,cert", TLS_TARGETS=f"{addrs['mldsa']}@localhost#{os.path.join(mdir, 'ca.pem')}"),
                              os.path.join(tmp, "s6e"), cache, quiet=True)
-            ok("S6e ML-DSA-65 인증서 서버, EXPECT=cert → 통과, cert_key ML-DSA-65",
-               r["verdict"] == "pass" and r["tls"]["targets"][0]["hybrid"]["cert_key"] == "ML-DSA-65",
-               json.dumps(r["tls"]["targets"][0]["hybrid"], ensure_ascii=False))
+            h0 = r["tls"]["targets"][0]["hybrid"]
+            ok("S6e ML-DSA-65 인증서 서버, EXPECT=cert → 통과, 잎 공개키·서명 ML-DSA-65, 검증 사슬(앵커 포함) ML-DSA-65 둘",
+               r["verdict"] == "pass" and (h0["cert_key"], h0["cert_sig"], h0["chain_sig"], h0["verified_key"])
+               == ("ML-DSA-65", "ML-DSA-65", "ML-DSA-65", "ML-DSA-65,ML-DSA-65"), json.dumps(h0, ensure_ascii=False))
             # 시험 CA 는 시스템 신뢰 저장소에 없으므로 기본(system) 검증은 실패해야 하고, 그것은 통과도 '거부'도 아니다
             r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls", CLASSIC="deny", TLS_TARGETS=f"{addrs['pqonly']}@localhost"),
                              os.path.join(tmp, "s6f"), cache, quiet=True)
@@ -2185,6 +2292,38 @@ def selftest(base=None, keep=False):
                r["verdict"] != "pass" and bt["status"] == "undecided" and t0["trust"] == "system"
                and tlsprobe.verify_failed(t0["hybrid"]),
                json.dumps(t0, ensure_ascii=False)[:600])
+            # 기존 그룹을 먼저 고르는 서버: 하이브리드 전용 제시는 붙지만, 하이브리드를 먼저 두고 기존 그룹을 함께 제시하면 X25519 를 고른다.
+            # CLASSIC=allow 여도 실패. SYSTEMS 를 같이 줘서 시스템 칸과 --verify 의 다시 풀기도 본다
+            sfile = os.path.join(tmp, "s6g-systems.json")
+            spit(sfile, json.dumps({"systems": [{"name": "시험 TLS", "paths": ["README.md"], "tls": [addrs["classic_first"]],
+                                                 "plan": "2027-06 하이브리드 우선"}]}, ensure_ascii=False))
+            r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls", SYSTEMS=sfile, TLS_TARGETS=f"{addrs['classic_first']}@localhost#{ca}"),
+                             os.path.join(tmp, "s6g"), cache, quiet=True)
+            t0 = r["tls"]["targets"][0]
+            sy = (r.get("systems") or {}).get("summary") or [{}]
+            res = rc.verify(os.path.join(tmp, "s6g"))
+            ok("S6g 기존 그룹 선호 서버(X25519,X25519MLKEM768), CLASSIC=allow → 함께 제시에 X25519 라 실패, 시스템 집계에 실패, verify ok",
+               r["verdict"] == "fail" and t0["hybrid"]["group"] == "X25519MLKEM768" and t0["both"]["group"] == "X25519"
+               and any("기존 그룹을 고름" in w for w in t0["why"]) and sy[0].get("name") == "시험 TLS"
+               and sy[0].get("tls") == [{"target": t0["target"], "state": "fail"}] and all(o for o, _ in res),
+               json.dumps([t0["why"], sy, [w for o, w in res if not o]], ensure_ascii=False)[:600])
+            # 잎 공개키는 ML-DSA-65 인데 발급 CA 서명이 ECDSA: EXPECT=cert 는 잎 서명 알고리즘도 보므로 실패
+            lca = os.path.join(ldir, "ca.pem")
+            r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls,cert", TLS_TARGETS=f"{addrs['mldsa_leaf']}@localhost#{lca}"),
+                             os.path.join(tmp, "s6h"), cache, quiet=True)
+            t0 = r["tls"]["targets"][0]
+            ok("S6h ML-DSA-65 잎 + ECDSA CA 서명, EXPECT=cert → 실패(잎 서명 알고리즘), 사슬은 기록만",
+               r["verdict"] == "fail" and t0["hybrid"]["cert_key"] == "ML-DSA-65" and t0["hybrid"]["cert_sig"] == "ECDSA-SHA256"
+               and t0["why"] == ["잎 인증서 서명 알고리즘(발급 CA 키)이 ML-DSA-65·ML-DSA-87가 아님(ECDSA-SHA256)"]
+               and t0["hybrid"]["verified_key"] == "ML-DSA-65,ECDSA-P-256", json.dumps(t0, ensure_ascii=False)[:600])
+            # P-384 를 먼저 고르는 서버: 0.12.0 의 제시 목록(P-384 없음)으로는 하이브리드가 나와 CLASSIC=deny 에서도 통과했다
+            for tag, prof, name in (("S6i", "nist-cat3", "p384_first"), ("S6j", "cnsa2", "cnsa_p384_first")):
+                r, code, _ = run(tiny_o, tiny_f, P(EXPECT="tls", CLASSIC="deny", PROFILE=prof, TLS_TARGETS=f"{addrs[name]}@localhost#{ca}"),
+                                 os.path.join(tmp, tag.lower()), cache, quiet=True)
+                t0 = r["tls"]["targets"][0]
+                ok(f"{tag} P-384 선호 서버(PROFILE={prof}), CLASSIC=deny → 함께 제시·옛 클라이언트에 P-384 라 실패",
+                   r["verdict"] == "fail" and t0["both"]["group"] == "P-384" and t0["classical"]["group"] == "P-384"
+                   and t0["hybrid"]["group"] == rules.PROFILES[prof]["tls_group"], json.dumps(t0["why"], ensure_ascii=False)[:600])
         finally:
             host.stop()
     # S7 검증 증적 변조
@@ -2203,13 +2342,14 @@ def selftest(base=None, keep=False):
     # REQUIRE_REVIEW=1 이면 실패다. 안 쓰인 항목을 지운 목록(여기서는 빈 목록)이면 막는 위치가 다시 나온다
     lst = os.path.join(tmp, "s8-allow.json")
     spit(lst, json.dumps([{"where": "src/main/java/demo/sealer/Sealer.java:1-52", "why": "전환 전 기록 열람", "kind": "fallback"},
-                          {"where": "tools/sign_manifest.py:1-44", "why": "옛 서명 보관 내보내기", "kind": "kept"}], ensure_ascii=False))
+                          {"where": "tools/sign_manifest.py:1-44", "why": "옛 서명 보관 내보내기", "kind": "kept"},
+                          {"where": "tools/seal_key.go:1-56", "why": "전환 전 데이터 키 열람", "kind": "fallback"}], ensure_ascii=False))
     r, code, lines = run(classic, pqc, P(ALLOW=lst), os.path.join(tmp, "s8a"), cache, quiet=True)
     a, ra = r["allowlist"], next(c for c in r["checks"] if c["id"] == "r-allow")
-    ok("S8a 고친 판에서 안 쓰인 항목 2 → 판정 통과 그대로, r-allow 검토 필요, 원본에서 덮는 줄 기록",
-       (r["verdict"], code, ra["status"], a["unused"]) == ("pass", 0, "review", 2) and a["unused_orig_lines"] > 0
+    ok("S8a 고친 판에서 안 쓰인 항목 3 → 판정 통과 그대로, r-allow 검토 필요, 원본에서 덮는 줄 기록",
+       (r["verdict"], code, ra["status"], a["unused"]) == ("pass", 0, "review", 3) and a["unused_orig_lines"] > 0
        and all(e["lines_fixed"] == 0 and e["lines_orig"] > 0 for e in a["entries"])
-       and any(x.startswith("VERDICT=PASS (2 allowlist entries unused in the fixed tree)") for x in lines),
+       and any(x.startswith("VERDICT=PASS (3 allowlist entries unused in the fixed tree)") for x in lines),
        json.dumps([ra, a["unused"], a.get("unused_orig_lines")], ensure_ascii=False)[:400])
     r, code, _ = run(classic, pqc, P(ALLOW=lst, REQUIRE_REVIEW="1"), os.path.join(tmp, "s8b"), cache, quiet=True)
     ok("S8b 같은 목록, REQUIRE_REVIEW=1 → r-allow 실패", (r["verdict"], code, st_of(r)["r-allow"]) == ("fail", 1, "fail"),

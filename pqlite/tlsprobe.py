@@ -1,13 +1,17 @@
 # from g1mn/pq-proof 7b7803f (MIT)
 # 수정: prove.py에서 순수 함수만(Handshake, parse, control_problem, 상수, connect·serve argv, source_sha256) 가져오고
 #       microVM 세션 함수(build_probe·install_probe·verify_probe·listeners·controls·probe_target)는 버렸다.
-#       대신 맥(host)과 컨테이너 이름공간(container:<이름>) 두 실행기를 새로 썼다. parse는 cert_sig·cert_key·trust 줄도 읽는다.
+#       대신 맥(host)과 컨테이너 이름공간(container:<이름>) 두 실행기를 새로 썼다. parse는 cert_sig·cert_key·trust 줄과
+#       사슬 줄(chain_sig·chain_key·verified_key)도 읽는다. 하이브리드와 기존 그룹을 함께 제시하는 셋째 접속(both)을 더했다.
+#       참조 대조는 프로필의 하이브리드 그룹으로 한다.
 """고정 버전 TLS 탐침(tls_probe)을 돌리고 출력을 읽는다. 양성·음성 대조가 성립할 때만 대상 판정이 유효하다.
 
-- 양성 대조: 같은 자리(맥 또는 대상 컨테이너의 네트워크 이름공간)에 띄운 참조 서버(X25519MLKEM768,X25519)에
-  X25519MLKEM768만 제시하면 X25519MLKEM768로 붙어야 한다.
-- 음성 대조: X25519 전용 참조 서버에 X25519MLKEM768만 제시하면 실패하고, X25519,P-256을 제시하면 X25519로 붙어야 한다.
+하이브리드 그룹 G 는 프로필이 정한다(기본 X25519MLKEM768, cnsa2 는 SecP384r1MLKEM1024).
+- 양성 대조: 같은 자리(맥 또는 대상 컨테이너의 네트워크 이름공간)에 띄운 참조 서버(G,X25519)에 G만 제시하면 G로 붙어야 한다.
+- 음성 대조: X25519 전용 참조 서버에 G만 제시하면 실패하고, X25519,P-256,P-384를 제시하면 X25519로 붙어야 한다.
   늘 하이브리드라고 답하는 가짜 탐침은 여기서 걸린다.
+- 함께 제시 대조: G,X25519,P-256,P-384를 제시하면 양성 참조 서버에서는 G, 기존 그룹을 먼저 고르는 참조 서버 둘
+  (X25519,G 와 P-384,G 순서)에서는 X25519와 P-384가 나와야 한다. 서버가 고른 것을 그대로 찍는지 본다.
 판정은 탐침 출력의 `key: value` 줄로만 한다. parse()는 `openssl s_client` 출력도 읽어 OpenSSL 3.5로 교차 확인한다.
 - 하이브리드: "Negotiated TLS1.3 group: X25519MLKEM768"
 - 고전: "Negotiated TLS1.3 group" 줄 없이 "Peer Temp Key: X25519, 253 bits"
@@ -28,15 +32,30 @@ import time
 from dataclasses import asdict, dataclass
 
 PROBE_NAME = "tls_probe"
-PROBE_VERSION = "0.7.0"
+PROBE_VERSION = "0.8.0"
 HERE = pathlib.Path(__file__).resolve().parent.parent
 PROBE_SRC = HERE / "probe"
 BIN_DIR = pathlib.Path(os.environ.get("PROBE_BIN_DIR") or HERE / "bin")  # build-probe.sh 와 같은 PROBE_BIN_DIR
 HYBRID_GROUPS = ("X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024")
 OFFER_HYBRID = "X25519MLKEM768"  # 하이브리드만 아는 클라이언트: 붙으면 ML-KEM으로 협상한 것
-OFFER_CLASSICAL = "X25519,P-256"  # ML-KEM 이전 클라이언트
+# ML-KEM 이전 클라이언트. P-384 는 CNSA 1.0 클라이언트와 브라우저가 보낸다: 빠지면 P-384 를 먼저 고르는 서버를 함께 제시에서,
+# CLASSIC=deny 에서 P-384 로 받아 주는 서버를 옛 클라이언트에서 놓친다
+OFFER_CLASSICAL = "X25519,P-256,P-384"
 NEGATIVE_GROUPS = "X25519"
 REFERENCE_POSITIVE = f"{OFFER_HYBRID},X25519"
+REF_SERVERS = 4  # references() 가 띄우는 참조 서버 수(ContainerRunner.ref_addr 의 포트 보폭)
+
+
+def reference_positive(group=OFFER_HYBRID):
+    return f"{group},X25519"
+
+
+def reference_classic_first(group=OFFER_HYBRID, first="X25519"):
+    """기존 그룹을 먼저 고르는 참조 서버의 -groups. tls_probe serve 는 순서를 서버 선호로 쓴다(Go 자체는 순서를 보지 않는다, 0.8.0)."""
+    return f"{first},{group}"
+
+
+REFERENCE_CLASSIC_FIRST = reference_classic_first()
 TRUST_SYSTEM, TRUST_CA, TRUST_TOFU = "system", "ca-file", "tofu"
 # tls_probe 가 검증 실패 error 줄 앞에 붙이는 말. 옛 탐침은 Go 의 기본 낱말을 그대로 찍었다
 VERIFY_FAILED = "certificate verification failed: "
@@ -56,6 +75,10 @@ class Handshake:
     trust: str | None = None
     cipher: str | None = None  # 0.5.0 탐침부터(옛 출력·openssl 은 None)
     cert_not_after: str | None = None  # 잎 인증서 만료 시각(RFC 3339 UTC), 국정원 가이드북 초안 G7
+    # 0.8.0 탐침부터(KISA 가이드 초안 K14·K22): 서버가 보낸 사슬의 서명 알고리즘·공개키, 검증에 쓰인 사슬의 공개키(잎부터, 쉼표로)
+    chain_sig: str | None = None
+    chain_key: str | None = None
+    verified_key: str | None = None
 
     @property
     def kind(self):
@@ -91,7 +114,9 @@ def parse(text):
                          error=None if ok else (_field(text, "error") or "handshake failed"), client="tls_probe",
                          cert_sig=_field(text, "cert_sig") if ok else None, cert_key=_field(text, "cert_key") if ok else None,
                          trust=_field(text, "trust"), cipher=_field(text, "cipher") if ok else None,
-                         cert_not_after=_field(text, "cert_not_after") if ok else None)
+                         cert_not_after=_field(text, "cert_not_after") if ok else None,
+                         chain_sig=_field(text, "chain_sig") if ok else None, chain_key=_field(text, "chain_key") if ok else None,
+                         verified_key=_field(text, "verified_key") if ok else None)
     cipher = re.search(r"^(?:New|Reused), (\S+), Cipher is (\S+)", text, re.M)
     alert = re.search(r"^.*alert.*$", text, re.M | re.I)
     # -verify_return_error 로 끊겨도 s_client 는 ServerHello 에서 고른 "Cipher is ..." 와 그룹을 찍는다. 그래서 검증 실패를 먼저 본다
@@ -112,21 +137,36 @@ def parse(text):
                      error=None, client="openssl", cert_sig=sig[1] if sig else None, cipher=cipher[2])
 
 
-def control_problem(results):
-    """대조가 성립하지 않는 이유, 성립하면 None. results: {'positive': (Handshake, 원문), 'negative_hybrid': ..., 'negative_classical': ...}"""
+def offer_both(group=OFFER_HYBRID):
+    """함께 제시: 하이브리드 그룹을 먼저, 그다음 옛 클라이언트 그룹 X25519,P-256,P-384. 서버가 무엇을 고르는지 본다.
+    이 목록 밖의 기존 그룹(P-521, 브레인풀 등)을 먼저 고르는 서버는 잡지 못한다."""
+    return f"{group},{OFFER_CLASSICAL}"
+
+
+def control_problem(results, group=OFFER_HYBRID):
+    """대조가 성립하지 않는 이유, 성립하면 None. results: {'positive': (Handshake, 원문), 'negative_hybrid': ..., 'negative_classical': ...,
+    'positive_both': ..., 'negative_both': ..., 'p384_both': ...}. group: 프로필의 하이브리드 그룹."""
     (pos, pr), (neg, nr), (cls, cr) = results["positive"], results["negative_hybrid"], results["negative_classical"]
-    if pos.kind != "hybrid" or pos.group != OFFER_HYBRID:
-        return f"양성 대조 실패(참조 서버에서 {OFFER_HYBRID}가 나와야 한다):\n{pr}"
+    (pb, pbr), (nb, nbr), (p3, p3r) = results["positive_both"], results["negative_both"], results["p384_both"]
+    if pos.kind != "hybrid" or pos.group != group:
+        return f"양성 대조 실패(참조 서버에서 {group}가 나와야 한다):\n{pr}"
     if neg.kind != "failed":
         return f"음성 대조 실패(하이브리드 전용 클라이언트가 X25519 전용 참조 서버에 붙었다고 함, 이 자리의 탐침 출력은 믿을 수 없다):\n{nr}"
     if cls.kind != "classical" or cls.group != NEGATIVE_GROUPS:
         return f"음성 대조 실패(고전 X25519 핸드셰이크가 나와야 한다):\n{cr}"
+    if pb.kind != "hybrid" or pb.group != group:
+        return f"함께 제시 양성 대조 실패(참조 서버에서 {group}가 나와야 한다):\n{pbr}"
+    if nb.kind != "classical" or nb.group != NEGATIVE_GROUPS:
+        return f"함께 제시 음성 대조 실패(기존 그룹을 먼저 고르는 참조 서버에서 X25519가 나와야 한다):\n{nbr}"
+    if p3.kind != "classical" or p3.group != "P-384":
+        return f"함께 제시 음성 대조 실패(P-384를 먼저 고르는 참조 서버에서 P-384가 나와야 한다):\n{p3r}"
     return None
 
 
-def target_verdict(hybrid, classical, classic="allow", group=OFFER_HYBRID):
-    """대상 하나의 판정: (통과 여부, 이유 목록). hybrid·classical은 Handshake. group: 홀로 제시한 하이브리드 그룹(PROFILE 이 정한다,
-    기본 X25519MLKEM768, cnsa2 는 SecP384r1MLKEM1024. 교차 리뷰 X11).
+def target_verdict(hybrid, classical, classic="allow", group=OFFER_HYBRID, both=None):
+    """대상 하나의 판정: (통과 여부, 이유 목록). hybrid·classical·both는 Handshake. group: 홀로 제시한 하이브리드 그룹(PROFILE 이 정한다,
+    기본 X25519MLKEM768, cnsa2 는 SecP384r1MLKEM1024. 교차 리뷰 X11). both: 하이브리드와 기존 그룹을 함께 제시한 접속(0.8.0 탐침부터,
+    그 전 결과는 None). 서버가 거기서 기존 그룹을 고르면 CLASSIC 값과 상관없이 실패다(KISA 가이드 초안 표 35, 의도하지 않은 기존 방식 전환).
     핸드셰이크마다 따로 본다. 검증 실패한 쪽은 재지 못한 것이라 규칙에 대 보지 않고 UNVERIFIED_WHY 이유만 남긴다. 다른 쪽에서 실제로
     잰 실패(하이브리드 전용 제시 거부 등)는 버리지 않는다: 그것만으로 대상이 실패다(only_unverified 가 거짓)."""
     why = []
@@ -139,13 +179,37 @@ def target_verdict(hybrid, classical, classic="allow", group=OFFER_HYBRID):
     if verify_failed(classical):
         pass
     elif classic == "allow" and classical.kind != "classical":
-        why.append(f"옛 클라이언트(X25519,P-256) 접속이 고전 그룹이 아님({classical.group or classical.error})")
+        why.append(f"옛 클라이언트({OFFER_CLASSICAL}) 접속이 고전 그룹이 아님({classical.group or classical.error})")
     elif classic == "deny" and classical.kind != "failed":
-        why.append(f"옛 클라이언트(X25519,P-256)가 붙었다({classical.group}), CLASSIC=deny")
+        why.append(f"옛 클라이언트({OFFER_CLASSICAL})가 붙었다({classical.group}), CLASSIC=deny")
+    if both is None or verify_failed(both):
+        pass
+    elif both.ok and not both.group:
+        why.append(f"함께 제시({offer_both(group)})에 붙었다는데 협상 그룹 줄이 없음")
+    elif both.ok and both.kind == "classical":
+        why.append(f"함께 제시({offer_both(group)})에 서버가 기존 그룹을 고름({both.group})")
+    elif both.group != group:
+        why.append(f"함께 제시({offer_both(group)})에 {group}가 아님({both.group or both.error})")
     # 검증 실패는 서버가 거부한 것도 고전으로 붙은 것도 아니다: 재지 못했다
     why += [f"{UNVERIFIED_WHY}({name}, trust={h.trust or '?'}): {h.error}"
-            for name, h in (("하이브리드 전용 제시", hybrid), ("옛 클라이언트", classical)) if verify_failed(h)]
+            for name, h in (("하이브리드 전용 제시", hybrid), ("옛 클라이언트", classical), ("함께 제시", both))
+            if h is not None and verify_failed(h)]
     return not why, why
+
+
+def cert_verdict(h, cert_keys):
+    """EXPECT=cert 의 이유 목록(통과면 []). h: 하이브리드 전용 제시의 Handshake. 잎 인증서 공개키(cert_key)와 잎 서명 알고리즘
+    (cert_sig, 발급 CA 의 키)이 모두 프로필의 PQC 서명이어야 한다. 중간·루트는 증적에 남기기만 하고 판정하지 않는다: 공개 신뢰
+    저장소에 PQC 루트가 아직 없다. 검증 실패면 인증서를 재지 못했고, 접속이 실패하면 인증서를 받지 못했으니 이유를 더하지 않는다
+    (접속 실패는 target_verdict 가 이미 센다). 이름은 완전 일치로 본다: 접두사로 보면 ML-DSA-65-ECDSA-P256 같은 복합 이름이 통과한다."""
+    if verify_failed(h) or not h.ok:
+        return []
+    why = []
+    if h.cert_key not in cert_keys:
+        why.append(f"인증서 공개키가 {'·'.join(cert_keys)}가 아님({h.cert_key})")
+    if h.cert_sig not in cert_keys:
+        why.append(f"잎 인증서 서명 알고리즘(발급 CA 키)이 {'·'.join(cert_keys)}가 아님({h.cert_sig})")
+    return why
 
 
 def only_unverified(item):
@@ -327,7 +391,7 @@ class ContainerRunner(HostRunner):
 
     def ref_addr(self):
         self.n += 1
-        return f"127.0.0.1:{44300 + (os.getpid() % 500) * 2 + self.n}"
+        return f"127.0.0.1:{44300 + (os.getpid() % 500) * REF_SERVERS + self.n}"
 
     def start(self, args):
         name = f"pqcproof-ref-{os.getpid()}-{len(self.names) + 1}"
@@ -345,33 +409,39 @@ class ContainerRunner(HostRunner):
         self.names = []
 
 
-def references(runner, cert_runner):
-    """참조 서버 두 개(양성: 하이브리드+X25519, 음성: X25519 전용)를 띄우고 대조 세 번을 돌린다.
-    cert_runner는 맥에서 인증서를 만드는 HostRunner(컨테이너 모드여도 인증서는 맥에서 만든다).
-    반환: (results, problem, addrs)"""
+def references(runner, cert_runner, group=OFFER_HYBRID):
+    """참조 서버 넷(양성: G+X25519, 음성: X25519 전용, 기존 그룹 먼저: X25519+G 와 P-384+G)을 띄우고 대조 여섯 번을 돌린다.
+    group(G): 프로필의 하이브리드 그룹, 대상에 제시하는 것과 같다. cert_runner는 맥에서 인증서를 만드는 HostRunner
+    (컨테이너 모드여도 인증서는 맥에서 만든다). 반환: (results, problem, addrs)"""
     os.makedirs(os.path.join(runner.tls_dir, "ref"), exist_ok=True)
     rc, out, err = cert_runner.run(["cert", "-hosts=localhost,127.0.0.1", os.path.join(runner.tls_dir, "ref")])
     if rc != 0:
         return None, f"참조 인증서를 못 만듦: {err.strip()}", {}
     ca, cert, key = runner.path("ref", "ca.pem"), runner.path("ref", "cert.pem"), runner.path("ref", "key.pem")
-    pos, neg = runner.ref_addr(), runner.ref_addr()
-    while neg == pos:
-        neg = runner.ref_addr()
-    runner.start(serve_args(pos, REFERENCE_POSITIVE, cert, key))
+    addrs = []
+    while len(addrs) < REF_SERVERS:
+        a = runner.ref_addr()
+        if a not in addrs:
+            addrs.append(a)
+    pos, neg, first, p384 = addrs
+    runner.start(serve_args(pos, reference_positive(group), cert, key))
     runner.start(serve_args(neg, NEGATIVE_GROUPS, cert, key))
+    runner.start(serve_args(first, reference_classic_first(group), cert, key))
+    runner.start(serve_args(p384, reference_classic_first(group, "P-384"), cert, key))
     results = {}
-    for name, addr, groups in (("positive", pos, OFFER_HYBRID), ("negative_hybrid", neg, OFFER_HYBRID),
-                               ("negative_classical", neg, OFFER_CLASSICAL)):
+    for name, addr, groups in (("positive", pos, group), ("negative_hybrid", neg, group),
+                               ("negative_classical", neg, OFFER_CLASSICAL), ("positive_both", pos, offer_both(group)),
+                               ("negative_both", first, offer_both(group)), ("p384_both", p384, offer_both(group))):
         rc, out, err = runner.run(connect_args(addr, groups, ca=ca))
         results[name] = (parse(out), out + err)
-    return results, control_problem(results), {"positive": pos, "negative": neg}
+    return results, control_problem(results, group), {"positive": pos, "negative": neg, "classic_first": first, "p384_first": p384}
 
 
 def probe_target(runner, target, servername="localhost", ca=None, label="t", hybrid_group=OFFER_HYBRID, tofu=False):
-    """대상 하나에 하이브리드 전용·옛 클라이언트 두 번 접속. ca가 있으면 그 CA로, tofu(명시적으로 고를 때만)면 처음 받은 사슬의
+    """대상 하나에 하이브리드 전용·옛 클라이언트·함께 제시 세 번 접속. ca가 있으면 그 CA로, tofu(명시적으로 고를 때만)면 처음 받은 사슬의
     마지막 인증서를 믿고 다시 검증, 둘 다 아니면 시스템 신뢰 저장소로 검증한다."""
     out = {}
-    for name, groups in (("hybrid", hybrid_group), ("classical", OFFER_CLASSICAL)):
+    for name, groups in (("hybrid", hybrid_group), ("classical", OFFER_CLASSICAL), ("both", offer_both(hybrid_group))):
         tofu_path = runner.path(f"{label}-{name}-tofu-ca.pem") if tofu and not ca else None
         rc, so, se = runner.run(connect_args(target, groups, ca=ca, tofu=tofu_path, servername=servername))
         out[name] = (parse(so), so + se, rc)

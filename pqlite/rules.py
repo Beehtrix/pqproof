@@ -775,6 +775,15 @@ def review_kinds(items):
                                   (f"열지 못한 키 자료·못 읽은 공개키 API {len(unres)}곳: " + ", ".join(unres[:4]) if unres else "")) if x)
 
 
+def _seen_more(t):
+    """통과 줄에 덧붙이는 0.8.0 탐침의 값: 함께 제시에서 서버가 고른 그룹, 서버가 보낸 사슬의 서명 알고리즘, 검증 사슬의 공개키.
+    사슬은 기록만 하고 판정하지 않는다(잎만 EXPECT=cert 로 본다)."""
+    both, h = t.get("both") or {}, t["hybrid"]
+    return ((f" / 함께 제시 {both['group']}" if both.get("group") else "")
+            + (f" / 사슬 서명 {h['chain_sig']}" if h.get("chain_sig") else "")
+            + (f" / 검증 사슬 키 {h['verified_key']}" if h.get("verified_key") else ""))
+
+
 def tls_status(t_results, problem, sig_f, tls):
     """b-tls 의 (판정, 실제 칸): TLS_TARGETS 를 잰 경우. 우선순위는 탐침 문제(판 불일치·대조 실패·도구 오류) → 잰 실패 → 인증서 검증 실패만(재지 못함)
     → OpenSSL 교차 확인 불일치 → 통과. sig_f: (서버 신호, 클라이언트 신호), tls: 증적 tls 칸(via·probe_build)."""
@@ -797,7 +806,7 @@ def tls_status(t_results, problem, sig_f, tls):
     else:
         st = "pass"
         act = "; ".join(f"{t['addr']}@{t['servername']} {t['hybrid']['group']} / 옛 클라이언트 "
-                        f"{t['classical']['group'] or '거부'}" for t in t_results)
+                        f"{t['classical']['group'] or '거부'}" + _seen_more(t) for t in t_results)
         act += f" · 잰 대상 {len(t_results)}개, 고친 판 TLS 서버 신호 {len(sig_f[0])}곳(신호마다 대상이 있는지 사람이 확인)"
         if sig_f[1]:
             act += f" · 클라이언트 TLS 신호 {len(sig_f[1])}곳은 재지 않음"
@@ -920,7 +929,9 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     else:
         st, act = tls_status(t_results, problem, sig_f, tls)
         check("b-tls", "TLS 하이브리드 협상·옛 클라이언트", st,
-              f"대조 성립, 하이브리드 전용 제시 → {prof['tls_group']}(TLS 1.3), 옛 클라이언트 {'접속' if params.classic == 'allow' else '거부'}",
+              f"대조 성립, 하이브리드 전용 제시 → {prof['tls_group']}(TLS 1.3), 옛 클라이언트 {'접속' if params.classic == 'allow' else '거부'}"
+              f", 함께 제시({tlsprobe.offer_both(prof['tls_group'])}) → {prof['tls_group']}"
+              + (f", 잎 인증서 공개키·서명 {'·'.join(prof['cert_keys'])}" if "cert" in params.expect else ""),
               act)
     jf = java_rec["fixed"]
     if kex:

@@ -114,7 +114,7 @@ def doc_shape(path):
 
 @unittest.skipUnless(all((PROOF / ko).is_file() for _, ko in KO_PAIRS), "한국어 사본 없음(설치본)")
 class KoreanCopies(unittest.TestCase):
-    """README.md·CONTRIBUTING.md 와 한국어 사본은 같은 커밋에서 함께 고친다(CONTRIBUTING.md, Layout). 한쪽만 고치면 여기서 어긋난다."""
+    """README.md·CONTRIBUTING.md 와 한국어 사본은 같은 풀 리퀘스트에서 함께 고친다(CONTRIBUTING.md, Layout). 한쪽만 고치면 여기서 어긋난다."""
 
     def test_korean_copies_match_the_english_files(self):
         for en, ko in KO_PAIRS:

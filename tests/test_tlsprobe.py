@@ -28,7 +28,10 @@ cert_key: ML-DSA-65
 cert_chain: 1
 """
 FAILED_OUT = "probe: tls_probe 0.4.0\ntarget: x\noffered: X25519MLKEM768\ntrust: ca-file\nresult: failed\nerror: remote error: tls: handshake failure\n"
-CLASSIC_OUT = HYBRID_OUT.replace("offered: X25519MLKEM768", "offered: X25519,P-256").replace("group: X25519MLKEM768", "group: X25519")
+CLASSIC_OUT = HYBRID_OUT.replace("offered: X25519MLKEM768", "offered: X25519,P-256,P-384").replace("group: X25519MLKEM768", "group: X25519")
+# tls_probe 0.8.0 이 ML-DSA-65 잎과 ECDSA CA 인 서버에 함께 제시해 받은 꼴(사슬 줄)
+CHAIN_OUT = HYBRID_OUT.replace("cert_sig: ML-DSA-65", "cert_sig: ECDSA-SHA256") + (
+    "chain_sig: ECDSA-SHA256\nchain_key: ML-DSA-65\nverified_key: ML-DSA-65,ECDSA-P-256\n")
 OPENSSL_HYBRID = """CONNECTED(00000003)
 Peer signature type: ecdsa_secp256r1_sha256
 Negotiated TLS1.3 group: X25519MLKEM768
@@ -42,7 +45,8 @@ OPENSSL_FAILED = ("4001E0F7:error:0A000410:SSL routines:ssl3_read_bytes:ssl/tls 
 # tls_probe 0.6.0 이 시스템 신뢰 저장소로 검증하다 실패한 출력(맥에서 자체 서명 참조 서버에 붙여 받은 꼴)
 VERIFY_OUT = ("probe: tls_probe 0.6.0 (go1.27.4)\ntarget: 127.0.0.1:8443\noffered: X25519MLKEM768\ntrust: system\nresult: failed\n"
               "error: certificate verification failed: x509: \u201ctls_probe test server\u201d certificate is not trusted\n")
-VERIFY_CLASSIC_OUT = VERIFY_OUT.replace("offered: X25519MLKEM768", "offered: X25519,P-256")
+VERIFY_CLASSIC_OUT = VERIFY_OUT.replace("offered: X25519MLKEM768", "offered: X25519,P-256,P-384")
+P384_OUT = CLASSIC_OUT.replace("group: X25519", "group: P-384")
 # OpenSSL 3.5 s_client -verify_return_error 가 시스템 기본 경로로 검증하다 끊은 출력(같은 서버에서 받은 꼴, 앞부분)
 OPENSSL_VERIFY = ("Connecting to 127.0.0.1\ndepth=0 CN=tls_probe test server\nverify error:num=20:unable to get local issuer certificate\n"
                   "0093F2EE01000000:error:0A000086:SSL routines:tls_post_process_server_certificate:certificate verify failed:"
@@ -61,6 +65,14 @@ class Parse(unittest.TestCase):
         f = T.parse(FAILED_OUT)
         self.assertEqual((f.ok, f.kind, f.group), (False, "failed", None))
         self.assertIn("handshake failure", f.error)
+
+    def test_chain_lines(self):
+        h = T.parse(CHAIN_OUT)
+        self.assertEqual((h.chain_sig, h.chain_key, h.verified_key), ("ECDSA-SHA256", "ML-DSA-65", "ML-DSA-65,ECDSA-P-256"))
+        self.assertEqual(h.to_json()["verified_key"], "ML-DSA-65,ECDSA-P-256")
+        old = T.parse(HYBRID_OUT)
+        self.assertEqual((old.chain_sig, old.chain_key, old.verified_key), (None, None, None), "a 0.7.0 probe prints no chain lines")
+        self.assertIsNone(T.parse(FAILED_OUT).chain_sig)
 
     def test_verification_failure_is_marked(self):
         v = T.parse(VERIFY_OUT)
@@ -102,11 +114,19 @@ class Parse(unittest.TestCase):
 class Verdicts(unittest.TestCase):
     def test_controls(self):
         good = {"positive": (T.parse(HYBRID_OUT), ""), "negative_hybrid": (T.parse(FAILED_OUT), ""),
-                "negative_classical": (T.parse(CLASSIC_OUT), "")}
+                "negative_classical": (T.parse(CLASSIC_OUT), ""), "positive_both": (T.parse(HYBRID_OUT), ""),
+                "negative_both": (T.parse(CLASSIC_OUT), ""), "p384_both": (T.parse(P384_OUT), "")}
         self.assertIsNone(T.control_problem(good))
         liar = dict(good, negative_hybrid=(T.parse(HYBRID_OUT), "always hybrid"))
         self.assertIn("음성 대조", T.control_problem(liar))
         self.assertIn("양성 대조", T.control_problem(dict(good, positive=(T.parse(CLASSIC_OUT), ""))))
+        # 함께 제시: 늘 하이브리드라고 답하는 탐침은 기존 그룹을 먼저 고르는 참조 서버에서 걸린다
+        self.assertIn("함께 제시 음성 대조", T.control_problem(dict(good, negative_both=(T.parse(HYBRID_OUT), "always hybrid"))))
+        self.assertIn("함께 제시 음성 대조", T.control_problem(dict(good, negative_both=(T.parse(FAILED_OUT), ""))))
+        self.assertIn("함께 제시 양성 대조", T.control_problem(dict(good, positive_both=(T.parse(CLASSIC_OUT), ""))))
+        # P-384 를 먼저 고르는 서버에서 P-384 가 안 나오면(제시 목록에서 P-384 가 빠지면) 대조가 깨진다
+        self.assertIn("P-384를 먼저", T.control_problem(dict(good, p384_both=(T.parse(HYBRID_OUT), ""))))
+        self.assertIn("P-384를 먼저", T.control_problem(dict(good, p384_both=(T.parse(FAILED_OUT), ""))))
 
     def test_target(self):
         hyb, cls, fail = T.parse(HYBRID_OUT), T.parse(CLASSIC_OUT), T.parse(FAILED_OUT)
@@ -118,6 +138,52 @@ class Verdicts(unittest.TestCase):
         tls12 = T.parse(HYBRID_OUT.replace("TLS 1.3", "TLS 1.2"))
         self.assertFalse(T.target_verdict(tls12, cls, "allow")[0])
         self.assertTrue(T.target_verdict(T.parse(OPENSSL_HYBRID), cls, "allow")[0])
+
+    def test_combined_offer(self):
+        hyb, cls, fail = T.parse(HYBRID_OUT), T.parse(CLASSIC_OUT), T.parse(FAILED_OUT)
+        self.assertEqual(T.offer_both(), "X25519MLKEM768,X25519,P-256,P-384")
+        self.assertEqual(T.offer_both("SecP384r1MLKEM1024"), "SecP384r1MLKEM1024,X25519,P-256,P-384")
+        self.assertEqual(T.OFFER_CLASSICAL, "X25519,P-256,P-384")
+        # P-384 를 먼저 고르는 서버: 0.12.0 판 제시(P-384 없음)에서는 하이브리드가 나와 통과했다
+        ok, why = T.target_verdict(hyb, fail, "deny", both=T.parse(P384_OUT))
+        self.assertFalse(ok)
+        self.assertEqual(why, ["함께 제시(X25519MLKEM768,X25519,P-256,P-384)에 서버가 기존 그룹을 고름(P-384)"])
+        # 붙었다는데 그룹 줄이 없는 출력은 '기존 그룹을 고름'이 아니다
+        nogroup = T.parse(HYBRID_OUT.replace("group: X25519MLKEM768\n", ""))
+        ok, why = T.target_verdict(hyb, cls, "allow", both=nogroup)
+        self.assertFalse(ok)
+        self.assertIn("협상 그룹 줄이 없음", why[0])
+        self.assertEqual(T.target_verdict(hyb, cls, "allow", both=hyb), (True, []))
+        self.assertEqual(T.target_verdict(hyb, fail, "deny", both=hyb), (True, []))
+        # 서버가 함께 제시에서 기존 그룹을 고르면 CLASSIC 값과 상관없이 실패(의도하지 않은 기존 방식 전환)
+        for classic, c in (("allow", cls), ("deny", fail)):
+            ok, why = T.target_verdict(hyb, c, classic, both=cls)
+            self.assertFalse(ok)
+            self.assertEqual(why, ["함께 제시(X25519MLKEM768,X25519,P-256,P-384)에 서버가 기존 그룹을 고름(X25519)"])
+        ok, why = T.target_verdict(hyb, cls, "allow", both=fail)
+        self.assertFalse(ok)
+        self.assertIn("handshake failure", why[0])
+        # 다른 하이브리드 그룹도 프로필 그룹이 아니면 실패
+        other = T.parse(HYBRID_OUT.replace("group: X25519MLKEM768", "group: SecP256r1MLKEM768"))
+        self.assertFalse(T.target_verdict(hyb, cls, "allow", both=other)[0])
+        # 검증 실패는 재지 못한 것: 실패로 세지 않는다
+        vb = T.parse(VERIFY_OUT.replace("offered: X25519MLKEM768", "offered: X25519MLKEM768,X25519,P-256,P-384"))
+        ok, why = T.target_verdict(hyb, cls, "allow", both=vb)
+        self.assertFalse(ok)
+        self.assertTrue(T.only_unverified({"ok": ok, "why": why}), why)
+        self.assertIn("(함께 제시, trust=system)", why[0])
+        # 옛 증적처럼 both 가 없으면 예전 판정 그대로
+        self.assertEqual(T.target_verdict(hyb, cls, "allow"), T.target_verdict(hyb, cls, "allow", both=None))
+
+    def test_cert_verdict(self):
+        keys = ["ML-DSA-65", "ML-DSA-87"]
+        self.assertEqual(T.cert_verdict(T.parse(HYBRID_OUT), keys), [])
+        why = T.cert_verdict(T.parse(CHAIN_OUT), keys)
+        self.assertEqual(why, ["잎 인증서 서명 알고리즘(발급 CA 키)이 ML-DSA-65·ML-DSA-87가 아님(ECDSA-SHA256)"])
+        ecdsa = T.parse(HYBRID_OUT.replace("cert_sig: ML-DSA-65", "cert_sig: ECDSA-SHA256").replace("cert_key: ML-DSA-65", "cert_key: ECDSA-P-256"))
+        self.assertEqual(len(T.cert_verdict(ecdsa, keys)), 2)
+        self.assertEqual(len(T.cert_verdict(T.parse(HYBRID_OUT), ["ML-DSA-87"])), 2, "cnsa2 takes ML-DSA-87 only")
+        self.assertEqual(T.cert_verdict(T.parse(VERIFY_OUT), keys), [], "an unverified certificate was not measured")
 
     def test_verification_failure_is_never_a_refusal_or_a_pass(self):
         hyb, vh, vc = T.parse(HYBRID_OUT), T.parse(VERIFY_OUT), T.parse(VERIFY_CLASSIC_OUT)
@@ -302,7 +368,8 @@ class Args(unittest.TestCase):
             T.probe_target(r, "h:1", label="c", tofu=True)
             T.probe_target(r, "h:1", label="d", ca="/c.pem", tofu=True)
             flags = [[a.split("=")[0] for a in args if a.startswith(("-ca=", "-tofu="))] for args in r.log]
-            self.assertEqual(flags, [[], [], ["-ca"], ["-ca"], ["-tofu"], ["-tofu"], ["-ca"], ["-ca"]])
+            self.assertEqual(flags, [[], [], [], ["-ca"], ["-ca"], ["-ca"], ["-tofu"], ["-tofu"], ["-tofu"], ["-ca"], ["-ca"], ["-ca"]])
+            self.assertEqual([a for a in r.log[2] if a.startswith("-groups=")], ["-groups=X25519MLKEM768,X25519,P-256,P-384"])
 
     def test_openssl_cross_check_always_verifies(self):
         calls = []
@@ -359,6 +426,14 @@ class Live(unittest.TestCase):
             try:
                 results, problem, addrs = T.references(r, r)
                 self.assertIsNone(problem)
+                self.assertEqual(results["negative_both"][0].group, "X25519", "the classical-first reference server picks X25519")
+                self.assertEqual(results["positive_both"][0].group, "X25519MLKEM768")
+                first = T.probe_target(r, addrs["classic_first"], ca=r.path("ref", "ca.pem"), label="f")
+                self.assertEqual((first["hybrid"][0].group, first["both"][0].group), ("X25519MLKEM768", "X25519"))
+                self.assertEqual(results["p384_both"][0].group, "P-384", "the P-384-first reference server picks P-384")
+                p384 = T.probe_target(r, addrs["p384_first"], ca=r.path("ref", "ca.pem"), label="q")
+                self.assertEqual((p384["hybrid"][0].group, p384["both"][0].group), ("X25519MLKEM768", "P-384"))
+                self.assertFalse(T.target_verdict(p384["hybrid"][0], p384["classical"][0], "allow", both=p384["both"][0])[0])
                 # 기본: 시스템 신뢰 저장소. 시험 CA 는 거기 없으니 검증 실패이고, TOFU 파일은 생기지 않는다
                 out = T.probe_target(r, addrs["positive"], label="s")
                 for name in ("hybrid", "classical"):

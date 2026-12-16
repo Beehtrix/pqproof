@@ -16,6 +16,7 @@ from unittest import mock
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
 import prove  # noqa: E402
+from pqlite import version as V  # noqa: E402
 from pqlite import impl  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 
@@ -486,7 +487,7 @@ class Evidence(unittest.TestCase):
     def test_receipt(self):
         r = self.r
         self.assertEqual((r["verdict"], self.code, r["checks"][0]["status"]), ("pass", 0, "review"))
-        self.assertEqual((r["format_version"], r["params"]["mode"], r["params"]["profile"]), (4, "impl", "kpqc"))
+        self.assertEqual((r["format_version"], r["params"]["mode"], r["params"]["profile"]), (V.FORMAT_VERSION, "impl", "kpqc"))
         self.assertEqual([x["status"] for x in r["impl"]["results"]], ["pass", "review"])
         self.assertEqual(r["impl"]["accept"], ["smaug-t/modet@1.2.0", "haetae/mode2@1.2.0"])
         self.assertTrue(r["impl"]["control"]["ok"])
@@ -745,10 +746,10 @@ class ReviewFixes(unittest.TestCase):
         key = key_for("smaug-t/mode1")
         good = impl.example_answers(key, {"smaug-t/mode1": "1.2.0"})
         self.assertIsNone(as_parsed(dict(good, implementation="lib \U0001FAE0 　 build"))["problem"])  # 유니코드 14 글자
-        for bad in ("lib‮build", "lib⁦x", "a​b", "a\x85b", "a b"):
+        for bad in ("lib\u202ebuild", "lib\u2066x", "a\u200bb", "a\x85b", "a\u2028b"):
             with self.subTest(bad=repr(bad)):
                 self.assertIn("인쇄할 수 없는", as_parsed(dict(good, implementation=bad))["problem"])
-        self.assertEqual(impl.shown("a‮b\U0001FAE0\x85\t"), "a\\u202eb\U0001FAE0\\x85\\t")
+        self.assertEqual(impl.shown("a\u202eb\U0001FAE0\x85\t"), "a\\u202eb\U0001FAE0\\x85\\t")
         comma = impl.parse_input(b'{"format": "pqproof impl response 1",}')["problem"]
         self.assertEqual(comma, "답안 JSON 을 읽을 수 없다: 답안: JSON 이 아니다(문법 오류. 위치는 python3 -m json.tool 로 본다)")
         self.assertEqual(impl.parse_input(b'{"format": 1, "x": }')["problem"], comma)

@@ -6,8 +6,10 @@
 # 판정 고정 기록: 변이 시험의 트리 항목(예제 대조군 포함)은 tests/golden/verdicts.json 과 판정·검사 칸·숫자가 같아야 한다.
 # 버전 정책: 판정이 바뀌는 변경은 PATCH 로 낼 수 없다. version-policy 작업이 tests/version_policy.py 로 ruleset.json·CHANGELOG 와
 # 마지막 릴리스 태그를 대조한다(버전이 그대로면 다음 릴리스가 MINOR 여야 하는지 알림만).
-# 린트: ruff(오류 계열 F·E9·B), shellcheck(셸 파일 여섯, 규칙 파일과 시험용 라이브러리 빌드 스크립트 둘 포함), zizmor(워크플로·액션 보안 점검). 도구는
-# .github/requirements/lint.txt 에 해시로 고정한다. Windows 칸은 bash 없이 증적 재검증만 돈다.
+# 린트: ruff·mypy(고르는 규칙과 그 까닭은 pyproject.toml), shellcheck(셸 파일 여섯, 규칙 파일과 시험용 라이브러리 빌드 스크립트 둘 포함),
+# zizmor(워크플로·액션 보안 점검). 파이썬 도구는 .github/requirements/lint.txt 에 해시로 고정한다. lint-go 작업은 probe/ 를
+# staticcheck·govulncheck 로 본다(go install 판 고정, 내려받은 모듈은 Go 체크섬 DB(sum.golang.org)로 맞춘다). Windows 칸은 bash 없이 증적 재검증만 돈다.
+# 커버리지: 최신 Python 의 ubuntu 칸 하나에서 단위 시험을 coverage.py 로 한 번 더 돌려 요약만 작업 요약에 적는다. 기준선·실패 조건은 없다.
 # 릴리스 워크플로(release.yml)가 이 파일을 workflow_call 로 그대로 부른다: 릴리스도 이 칸 전부를 통과해야 나간다.
 # 액션은 모두 커밋 SHA 로 고정한다(주석은 그 SHA 의 태그). Dependabot 이 갱신 PR 을 연다(.github/dependabot.yml).
 name: CI
@@ -134,6 +136,22 @@ jobs:
 
       - name: Unit tests (no skips allowed)
         run: STRICT=1 bash prove.sh --unit 2>&1 | tee unit.log
+
+      - name: Coverage of the unit tests (measured only, no threshold)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
+        continue-on-error: true  # 측정만 한다: 이 칸의 합격은 위 단위 시험이 정한다
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage
+        run: |
+          python3 -m pip install --quiet --only-binary=:all: --require-hashes -r .github/requirements/coverage.txt
+          STRICT=1 python3 -B -m coverage run --branch --include='prove.py,pqlite/*,src/pqproof/*' tests/run_unit.py > "$RUNNER_TEMP/unit-coverage.log" 2>&1
+          tail -1 "$RUNNER_TEMP/unit-coverage.log"
+          {
+            echo "### Unit test coverage (prove.py, pqlite, src/pqproof; in-process only, subprocess runs are not counted)"
+            echo
+            python3 -m coverage report --format=markdown --sort=cover
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 -m coverage report --format=total
 
       - name: Unit tests with LibreSSL (OpenSSL below 3.5, macOS only)
         if: runner.os == 'macOS'
@@ -265,8 +283,11 @@ jobs:
       - name: Lint tools (hash-pinned)
         run: python3 -m pip install --quiet --require-hashes -r .github/requirements/lint.txt
 
-      - name: ruff (pycodestyle E and W, pyflakes, bugbear; settings in pyproject.toml)
+      - name: ruff (rules and the reasons for each exception in pyproject.toml)
         run: ruff check --no-cache .
+
+      - name: mypy (default mode; settings in pyproject.toml)
+        run: mypy
 
       - name: shellcheck
         run: |
@@ -280,6 +301,36 @@ jobs:
 
       - name: Schemas match the code
         run: python3 -I -B tests/make_schemas.py --check
+
+  lint-go:
+    name: lint (probe/, staticcheck and govulncheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: probe/go.mod
+          cache: false
+
+      - name: Go lint tools (locked in probe/go.mod)
+        working-directory: probe
+        run: |
+          go tool staticcheck -version
+          go tool govulncheck -version
+
+      - name: staticcheck (probe, Linux and macOS builds)
+        working-directory: probe
+        run: |
+          go tool staticcheck -version
+          go tool staticcheck ./...
+          GOOS=darwin go tool staticcheck ./...
+
+      - name: govulncheck (probe)
+        working-directory: probe
+        run: go tool govulncheck ./...
 
   verify-windows:
     name: re-verify evidence on Windows (Python only, no bash)

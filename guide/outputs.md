@@ -7,7 +7,7 @@ Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with 
 | File | For |
 |---|---|
 | `receipt.html` | people: the whole evidence on one self-contained page, dark and light theme |
-| `receipt.json` | programs: the verification evidence ([schema](../schemas/receipt-v4.schema.json), format 4 from 0.3.0) |
+| `receipt.json` | programs: the verification evidence ([schema](../schemas/receipt-v5.schema.json), format 5 from 0.13.0) |
 | `tables/report.md` | a document: the check table, the blocking locations after a failure, and what is left after the migration |
 | `README.txt` | the folder itself: the verdict, what to open first, the re-check command and what to look at before sharing (from 0.2.0) |
 
@@ -17,7 +17,7 @@ Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with 
 - `tables/cbom-orig.csv`, `tables/cbom-fixed.csv`: the CBOM of both trees, one row per location, with its verdict and reason. `tables/fragment.html`: the report as an HTML fragment.
 - `tables/cbom-orig.cdx.json`, `tables/cbom-fixed.cdx.json` (from 0.7.0; `tables/cbom.cdx.json` for `pqproof inventory`): the same rows as a CycloneDX 1.6 CBOM, for tools that read that format. One component per algorithm, one occurrence per CSV row; the status, threat and reason of each row are copied into `additionalContext` and `pqproof:*` properties, and the verdict of record stays in `receipt.json` and the CSV. The file has no timestamp and its `serialNumber` comes from its content, so the same trees give the same bytes.
 - `tables/summary.csv` (the checks), `tables/java.csv` and `tables/java-usage.csv` (classical lines per rule and per location), `tables/tls.csv` (TLS results).
-- `artifacts/`: raw scanner output, the copies of `residue.sh`, `scan/test-paths.ere` and `scan/skip-dirs` (`artifacts/skip-dirs`) that ran, TLS probe transcripts, the weakening result, the list of changed files and a copy of the allowlist. `artifacts/cbom-orig/` and `artifacts/cbom-fixed/` hold the CBOM scanner's own output for each tree: `cbom-<date>-<time>.csv`, `cbom-<date>-<time>.md` and its log `run.log`.
+- `artifacts/`: raw scanner output, the copies of `residue.sh`, `scan/test-paths.ere` and `scan/skip-dirs` (`artifacts/skip-dirs`) that ran, TLS probe transcripts, the weakening result, the list of changed files, a copy of the allowlist and, with `SYSTEMS`, a copy of the systems file (`artifacts/systems.json`, [systems.md](systems.md)). `artifacts/cbom-orig/` and `artifacts/cbom-fixed/` hold the CBOM scanner's own output for each tree: `cbom-<date>-<time>.csv`, `cbom-<date>-<time>.md` and its log `run.log`.
 - `in/`: zip inputs, unpacked.
 - An implementation check (`pqproof impl judge`, folder `impl-out-YYYYMMDD-HHMMSS`) writes the same `receipt.*`, `deck.json`, `README.txt`, `tables/report.md` and `tables/summary.csv`, plus `tables/impl.csv` (one row per parameter set and version) and `artifacts/impl/` (the answer, the answer key, the question sheet, and the pq-verify report and run record when `--pq-verify` ran). See [impl.md](impl.md).
 
@@ -37,7 +37,7 @@ The screen output is in Korean by default and in English with `--lang en` or `PQ
 
 ## Machine-readable contract
 
-`schemas/receipt-v4.schema.json` (JSON Schema draft 2020-12) describes evidence format 4 (0.3.0 and later; two-tree and one-tree receipts keep the fields of format 3, and an implementation check adds `params.mode` `impl` and the `impl` field), `schemas/receipt-v3.schema.json` format 3 (0.2.x), `schemas/receipt-v2.schema.json` format 2 (0.1.x), and `schemas/unconverted.schema.json` the allowlist. Within one `format_version` these fields keep their name, type and meaning:
+`schemas/receipt-v5.schema.json` (JSON Schema draft 2020-12) describes evidence format 5 (0.13.0 and later; it adds the optional `systems` field and `params.systems`, written only with `SYSTEMS`, and the third TLS handshake `tls.targets[].both` and `tls.baseline[].both`), `schemas/receipt-v4.schema.json` format 4 (0.3.0 to 0.12.0; two-tree and one-tree receipts keep the fields of format 3, and an implementation check adds `params.mode` `impl` and the `impl` field), `schemas/receipt-v3.schema.json` format 3 (0.2.x), `schemas/receipt-v2.schema.json` format 2 (0.1.x), and `schemas/unconverted.schema.json` the allowlist. Within one `format_version` these fields keep their name, type and meaning:
 
 - `format_version`, `tool_version`, `ruleset_version`, `ruleset_sha256`, `receipt_id`, `verdict`
 - `checks[].id`, `checks[].status` (the values the schema lists; only `pass` counts as passed)
@@ -45,4 +45,4 @@ The screen output is in Korean by default and in English with `--lang en` or `PQ
 - the counts under `cbom`, `java` and `allowlist`
 - the exit codes (0 pass, 1 fail, 2 usage or input error, 3 undecided, 4 tool error, 5 pass that needs review under `FAIL_ON_REVIEW=1`) and the Action outputs (`verdict`, `evidence-hash`, `exit-code`, `output-dir`, `sarif-file`, `review-checks`)
 
-Text meant for people (`checks[].title`, `expected`, `actual`, `note`, warnings, the Korean words in tables) can change in any release. Do not parse it. `format` is the fixed string `pqc-proof receipt 1` from the first public copy; read `format_version`. The schema is closed, so adding, removing or renaming a field, or changing its type or meaning, raises `format_version`, and `--verify` keeps reading the older formats.
+Text meant for people (`checks[].title`, `expected`, `actual`, `note`, warnings, the Korean words in tables) can change in any release. Do not parse it. `format` is the fixed string `pqc-proof receipt 1` from the first public copy; read `format_version`. The schema is closed, so adding, removing or renaming a field, or changing its type or meaning, raises `format_version`, and `--verify` keeps reading the older formats. A released schema file never changes. An older pqproof does not read a newer format: 0.12.0 stops on a format 5 receipt and says which formats it reads.

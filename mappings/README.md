@@ -14,7 +14,7 @@ Each file maps the items of one public document to what PQ-Proof checks. A mappi
 | `nis-pqc-guidebook-draft-2026.json` | NIS and NSR, PQC migration guidebook for national and public institutions (draft, posted 2026-11-16) | 17 |
 | `nis-crypto-criteria-draft-2026.json` | NIS and NSR, cryptographic security guideline for national and public institutions (draft, posted 2026-11-16) | 5 |
 | `nis-pqc-candidates-2026.json` | NIS notice of PQC candidates for cryptographic module validation (2026-09-01) | 2 |
-| `kisa-pqc-guide.json` | KISA PQC migration guide, not published yet | 0 |
+| `kisa-pqc-guide.json` | MSIT and KISA, PQC migration guide for the private sector (draft, posted 2026-12-09) | 25 |
 
 The site shows them as tables. `tests/test_mappings.py` checks every file.
 
@@ -33,7 +33,7 @@ The site shows them as tables. `tests/test_mappings.py` checks every file.
 
 ## When a document comes out
 
-For the KISA guide, once it is published:
+For a new document or a new edition:
 
 1. Record the source in `source`: title, edition, publisher, date, URL. Keep the SHA-256 of the file you read.
 2. `python3 -I tools/mapping_draft.py extract guide.pdf > guide.txt` prints the text with page markers. Pick the items a migration check can speak to and write them to a TSV with the columns `id`, `page`, `section`, `quote` (short and verbatim), `about_ko`, `about_en`.

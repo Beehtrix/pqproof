@@ -1,6 +1,6 @@
 """mappings/*.json(기준 대응표) 형식 검사: 상태 값, 출처, 근거 파일·이름이 이 저장소에 실제로 있는지.
 
-가이드처럼 아직 나오지 않은 문서는 published false 이고 항목이 없어야 한다(내용을 추측해 적지 않는다).
+아직 나오지 않은 문서는 published false 이고 항목이 없어야 한다(내용을 추측해 적지 않는다).
 """
 import json
 import pathlib

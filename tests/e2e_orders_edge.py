@@ -92,7 +92,7 @@ def build_variants(work):
 
 
 def main(argv):
-    global ORDERS_EDGE
+    global ORDERS_EDGE  # noqa: PLW0603 명령줄로 받은 클론 경로를 copy_trees 등 모듈 함수가 읽는다
     ap = argparse.ArgumentParser()
     ap.add_argument("--orders-edge", default=ORDERS_EDGE, help="g1mn/orders-edge 클론 경로(vendor/ 포함, 읽기만 한다)")
     ap.add_argument("--work", required=True, help="새로 만들 작업 폴더")
