@@ -55,7 +55,7 @@ STATUS_FROM_LABEL = {"막음": "block", "검토 필요": "review", "허용": "al
 
 
 # 이름은 CSV 칸(표 프로그램이 = + - @ 로 시작하는 칸을 수식으로 읽는다)과 CycloneDX additionalContext('k=v; k=v')에 들어간다
-NAME_BAD = re.compile(r"(?:^[=+\-@]|[;=])")
+NAME_BAD = re.compile(r"(?:^[=+\-@])|[;=]")
 
 
 class SystemsError(ValueError):
