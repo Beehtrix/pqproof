@@ -1836,6 +1836,7 @@ a{color:var(--accent)}button{background:var(--panel);color:var(--text);border:1p
 border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
 .num,.nowrap{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (max-width:600px){main{padding:16px 16px 40px}}""")
+STYLE_CSP = "'sha256-" + base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode() + "'"
 STATUS_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정", "na": "해당 없음", "review": "검토 필요", "check": "확인"}
 VERDICT_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정"}
 
@@ -2179,7 +2180,7 @@ def render_html(r):
         for label, i in (("원본", r["inputs"]["orig"]), ("고친 판", r["inputs"]["fixed"])))
     parts = [f"""<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {STYLE_CSP}; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
 <title>{w['title']}</title><style>{STYLE}</style></head><body><main>
 <header><h1>{w['h1']} {verdict}</h1><button id="theme" type="button">라이트</button></header>
 <section><div class="grid">{inputs}
@@ -2284,7 +2285,7 @@ def render_impl_html(r):
         + f"<p class=\"muted\">{_e(IMPL_PQV_NOTE)}</p></section>")
     parts = [f"""<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {STYLE_CSP}; script-src {SCRIPT_CSP}; img-src 'none'; base-uri 'none'; form-action 'none'">
 <title>{_e(title)}</title><style>{STYLE}</style></head><body><main>
 <header><h1>{_e(title)} 증적 {verdict}</h1><button id="theme" type="button">라이트</button></header>
 <section><div class="grid">{answer}

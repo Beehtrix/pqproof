@@ -143,7 +143,7 @@ jobs:
         env:
           COVERAGE_FILE: ${{ runner.temp }}/.coverage
         run: |
-          python3 -m pip install --quiet --require-hashes -r .github/requirements/coverage.txt
+          python3 -m pip install --quiet --only-binary=:all: --require-hashes -r .github/requirements/coverage.txt
           STRICT=1 python3 -B -m coverage run --branch --include='prove.py,pqlite/*,src/pqproof/*' tests/run_unit.py > "$RUNNER_TEMP/unit-coverage.log" 2>&1
           tail -1 "$RUNNER_TEMP/unit-coverage.log"
           {
@@ -315,22 +315,22 @@ jobs:
           go-version-file: probe/go.mod
           cache: false
 
-      - name: Go lint tools (version-pinned)
+      - name: Go lint tools (locked in probe/go.mod)
+        working-directory: probe
         run: |
-          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
-          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go tool staticcheck -version
+          go tool govulncheck -version
 
       - name: staticcheck (probe, Linux and macOS builds)
         working-directory: probe
         run: |
-          staticcheck -version
-          staticcheck ./...
-          GOOS=darwin staticcheck ./...
+          go tool staticcheck -version
+          go tool staticcheck ./...
+          GOOS=darwin go tool staticcheck ./...
 
       - name: govulncheck (probe)
         working-directory: probe
-        run: govulncheck ./...
+        run: go tool govulncheck ./...
 
   verify-windows:
     name: re-verify evidence on Windows (Python only, no bash)
