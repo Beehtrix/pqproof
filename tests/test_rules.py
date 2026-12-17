@@ -187,6 +187,9 @@ RESIDUE_CASES = [
     R("c/Wq11.java", 'String a = "SLH-DSA-SHA2-128s";', G_WEAK_PQC=L),
     R("c/Wq12.py", 'a = "slh_dsa_shake_128f"', G_WEAK_PQC=L),
     R("c/Wq13.py", 'p = slhdsa.SHA2_128s', G_WEAK_PQC=L),
+    R("c/Wq14.py", 'sig = oqs.Signature("Falcon-512")', G_WEAK_PQC=L),
+    R("c/Wq15.rs", 'let alg = "fn_dsa_512";', G_WEAK_PQC=L),
+    R("c/WqNo5.py", 'sig = oqs.Signature("Falcon-1024")', G_WEAK_PQC=None),
     R("c/WqNo1.java", 'String a = "ML-KEM-768";', G_WEAK_PQC=None),
     R("c/WqNo3.java", 'String a = "SLH-DSA-SHA2-192s";', G_WEAK_PQC=None),
     R("c/WqNo2.java", 'String a = "Dilithium3";', G_WEAK_PQC=None),
@@ -255,6 +258,8 @@ EXPECT_TREE = {
     "e/SigSlh.py": 'a = "SLH-DSA-SHA2-192s"\nb = "slh_dsa_shake_256f"\nc = "SLHDSA-SHA2-256s"\nd = "SLH-DSA-SHA2-128s"\ne = "SPHINCS+-SHA2-192s-simple"\nf = "SLHDSA_SHA2_192s"\ng = "slh-dsa-shake-128f"\nh = slhdsa.SHA2_192s\n',
     "e/KpqcKem.py": 'kem = kpqc.KEM("SMAUG-T3")\nkem2 = kpqc.KEM("NTRU+576")\nkem3 = "ntruplus"\n',
     "e/KpqcSig.py": 'sig = kpqc.Signature("HAETAE3")\nsig2 = kpqc.Signature("AIMer128f")\nnote = "disclaimer"\n',
+    "e/SigFn.py": 'a = "Falcon-1024"\nb = "fn_dsa_1024"\nc = "FN-DSA-512"\n',
+    "e/SigHbs.java": 'String a = "XMSS-SHA2_10_256";\nString b = "LMS_SHA256_M32_H10";\nKeyPairGenerator k = KeyPairGenerator.getInstance("XMSS", "BCPQC");\nString d = "leanXMSS";\n',
     "e/Cm.java": "// ML-KEM-768 ML-DSA-65\n",
     "e/README.md": "ML-KEM-768 and ML-DSA-65\n",
     "src/test/java/e/KemTest.java": 'String a = "ML-KEM-768"; String b = "ML-DSA-65";\n',
@@ -361,7 +366,7 @@ class ResidueRules(unittest.TestCase):
 
     def test_level5_names_are_counted_apart(self):
         self.assertEqual(self.gaps["expect"], {"E-MLKEM768": 0, "E-MLKEM1024": 1, "E-MLDSA65": 0, "E-MLDSA87": 1, "E-SLHDSA": 0,
-                                               "E-KPQC-KEM": 0, "E-KPQC-SIG": 0})
+                                               "E-KPQC-KEM": 0, "E-KPQC-SIG": 0, "E-FNDSA1024": 0, "E-HBS": 0})
 
     def test_x21_residue_alone_misses_a_newline_name_so_prove_refuses_it(self):
         # residue.sh reads the file list line by line, hence the miss.
@@ -372,7 +377,7 @@ class ResidueRules(unittest.TestCase):
 
     def test_expect_counts_code_lines_outside_test_paths(self):
         self.assertEqual(self.expect["expect"], {"E-MLKEM768": 6, "E-MLKEM1024": 2, "E-MLDSA65": 4, "E-MLDSA87": 1, "E-SLHDSA": 5,
-                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2})
+                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 2, "E-HBS": 3})
 
     def test_every_rule_and_alternative_has_rows(self):
         rules = rulesrc.residue_rules()

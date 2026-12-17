@@ -1,5 +1,5 @@
 {
- "about": "Algorithm profiles for c-expect and b-tls (PROFILE=<name>). Each profile lists the residue.sh EXPECT rules that count for EXPECT=kem and EXPECT=sig, the hybrid TLS group b-tls offers alone, and the certificate keys EXPECT=cert accepts. This file is in the ruleset hash, and receipt.json records the profile name in params.profile. nist-cat3 is the default: NIST security category 3 or above (ML-KEM-768 or ML-KEM-1024; ML-DSA-65, ML-DSA-87 or an SLH-DSA 192 or 256 parameter set from FIPS 205, ruleset 4). cnsa2 asks for category 5 only (ML-KEM-1024, ML-DSA-87, SecP384r1MLKEM1024), as CNSA 2.0 does; it does not count SLH-DSA. kpqc also counts the Korean KpqC algorithms (SMAUG-T, NTRU+, HAETAE, AIMer), which NIST has not approved. impl_accept (kpqc only) lists the KpqC reference KAT versions that pqproof impl judge accepts: latest, <parameter>@<version> or <algorithm>@<version>; a match with any other version needs review. A profile never makes a classical line pass.",
+ "about": "Algorithm profiles for c-expect and b-tls (PROFILE=<name>). Each profile lists the residue.sh EXPECT rules that count for EXPECT=kem and EXPECT=sig, the hybrid TLS group b-tls offers alone, and the certificate keys EXPECT=cert accepts. This file is in the ruleset hash, and receipt.json records the profile name in params.profile. nist-cat3 is the default: NIST security category 3 or above (ML-KEM-768 or ML-KEM-1024; ML-DSA-65, ML-DSA-87 or an SLH-DSA 192 or 256 parameter set from FIPS 205, ruleset 4). cnsa2 asks for category 5 only (ML-KEM-1024, ML-DSA-87, SecP384r1MLKEM1024), as CNSA 2.0 does; it does not count SLH-DSA. kpqc also counts the Korean KpqC algorithms (SMAUG-T, NTRU+, HAETAE, AIMer), which NIST has not approved. chain is for blockchain wallets: it counts what nist-cat3 counts, plus FN-DSA-1024 or Falcon-1024 (FIPS 206 is a draft) and the stateful hash-based signatures LMS, HSS, XMSS and XMSS^MT from SP 800-208 (ruleset 14); a stateful scheme is only safe if no signing state is ever reused, which PQ-Proof cannot see. Falcon-512 and FN-DSA-512 are below category 3 in every profile. impl_accept (kpqc only) lists the KpqC reference KAT versions that pqproof impl judge accepts: latest, <parameter>@<version> or <algorithm>@<version>; a match with any other version needs review. A profile never makes a classical line pass.",
  "default": "nist-cat3",
  "profiles": {
   "nist-cat3": {
@@ -23,6 +23,13 @@
    "tls_group": "X25519MLKEM768",
    "cert_keys": ["ML-DSA-65", "ML-DSA-87"],
    "impl_accept": ["latest"]
+  },
+  "chain": {
+   "title": "Blockchain wallets: NIST category 3 or above, FN-DSA-1024 (draft) or LMS/XMSS (SP 800-208)",
+   "kem": ["E-MLKEM768", "E-MLKEM1024"],
+   "sig": ["E-MLDSA65", "E-MLDSA87", "E-SLHDSA", "E-FNDSA1024", "E-HBS"],
+   "tls_group": "X25519MLKEM768",
+   "cert_keys": ["ML-DSA-65", "ML-DSA-87"]
   }
  }
 }

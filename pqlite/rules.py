@@ -13,7 +13,7 @@ from . import verify
 from .receipt import STATUS_KO
 
 FAMILIES = ["G-RSA", "G-EC", "G-CURVE", "G-OAEP-PKCS1", "G-CLASSIC-SIG", "G-JWT-ALG", "G-EDDSA", "G-X25519", "G-DH-DSA"]
-EXPECT_IDS = ("E-MLKEM768", "E-MLKEM1024", "E-MLDSA65", "E-MLDSA87", "E-SLHDSA", "E-KPQC-KEM", "E-KPQC-SIG")
+EXPECT_IDS = ("E-MLKEM768", "E-MLKEM1024", "E-MLDSA65", "E-MLDSA87", "E-SLHDSA", "E-KPQC-KEM", "E-KPQC-SIG", "E-FNDSA1024", "E-HBS")
 PROFILES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scan", "profiles.json")
 
 
@@ -724,7 +724,9 @@ EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem
              "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024(?![A-Za-z0-9_]))",
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
              "E-SLHDSA": r"(?i)slh[-_]?dsa[-_.]?(sha2|shake)[-_]?(192|256)",
-             "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])"}
+             "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])",
+             "E-FNDSA1024": r"(?i)falcon[-_]?1024|fn[-_]?dsa[-_]?1024",
+             "E-HBS": r"(?i:(?<![a-z])(xmss|lms)[-_]?(mt[-_]?)?sha)|[\"'](XMSS|XMSSMT|LMS|HSS)[\"']"}
 API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange", "key-encryption"}
 
 

@@ -1,0 +1,4 @@
+[dependencies]
+k256 = "0.13"
+secp256k1 = "0.29"
+schnorrkel = "0.11"

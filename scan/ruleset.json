@@ -1,6 +1,6 @@
 {
  "about": "Ruleset versions: a name for each hash of the rule files (pqlite/version.py RULESET_FILES). A run records ruleset_version and ruleset_sha256 in receipt.json. Each version lists sha256, since (the first tool version that shipped it), verdict_impact (yes when the same trees can get a different verdict, check status or count than under the previous ruleset; no when only comments, wording or code layout changed) and files (path and sha256 of each rule file). The file list can differ between versions: ruleset 1 hashed six files, ruleset 2 hashes eleven: it adds scan/skip-dirs, scan/profiles.json, pqlite/rules.py, pqlite/skipdirs.py and pqlite/tlsprobe.py. Ruleset 3 hashes fourteen: it adds pqlite/impl.py, scan/kat-kpqc.json and scan/kat (the reference KAT excerpts, one digest over the *.json files of the folder, pqlite/version.py path_sha256). Ruleset 4 hashes the same fourteen and counts SLH-DSA 192 and 256 (FIPS 205) as an expected signature (E-SLHDSA) and blocks SLH-DSA 128 as below category 3. --verify recomputes a receipt's ruleset_sha256 from the files of the ruleset it names. Changing a rule file needs a new name here, a new current, and a CHANGELOG entry with its verdict impact. A ruleset with verdict_impact yes first ships in a MINOR release (MAJOR from 1.0), never a PATCH release (tests/version_policy.py). pqlite/version.py --ruleset-json prints sha256 and files for the rule files on disk. Ruleset 5 hashes the same fourteen files with the same rules as ruleset 4; only comments changed. From ruleset 5 a record also keeps comment_free (the hash of the rule files without comments) and aliases: a later edit that changes only comments is recorded as an alias of the same name (pqlite/version.py --alias), so comments no longer rename a ruleset. --verify accepts the recorded hash or an alias. Ruleset 6 hashes the same fourteen files: one awk mask (MASKFN, the same text in scan/cbom-scan.sh and scan/residue.sh) hides the same values as prove.py REDACT, residue.sh masks its excerpts too, and both add ssh-keygen -N. Verdict impact yes only for a file over MAX_FILE_MIB, where prove falls back to the residue.sh excerpt and a masked secret value could hold a rule word. Ruleset 7 hashes the same fourteen files: a classical row whose stated size is below 112-bit security (RSA, DSA, DH or ElGamal under 2048 bits, a curve under 224 bits) is never allowed (NIS draft cryptographic security guideline, November 2026); PQ/PQ hybrid lines are marked; allowlist entries read residual_risk, compensating_control and replacement_plan; tls_probe 0.5.0 reports the cipher suite and the certificate expiry. Verdict impact yes only for such a weak classical key that an allow rule, a hybrid or an allowlist entry used to take out of the blocking count. Ruleset 8 hashes the same fourteen files: a TLS target without a CA is verified against the system trust store and its host name (tls_probe 0.6.0), trust on first use needs an explicit #tofu, and a handshake that fails certificate verification counts as not measured, never as a hybrid result or a refusal; each handshake is judged on its own, so a failure measured before the certificate is checked still fails. A tls_probe binary that is not version 0.6.0, or a connect that ends with a usage error, leaves b-tls undecided. Verdict impact yes only for TLS targets: one given without a CA whose certificate the system trust store does not accept (a self-signed or private CA) moves from pass to undecided, and from fail to undecided when every failing handshake now fails verification (for example the old client accepted under CLASSIC=deny); one whose certificate does not verify against its CA file moves from fail to undecided in the same way. Either stays fail when the hybrid-only offer is refused (an X25519-only server). Ruleset 9 hashes the same fourteen files: G-DH-DSA (one of the nine public-key families) also counts KCDSA and EC-KCDSA, the Korean discrete-log signatures (TTAK.KO-12.0001, TTAK.KO-12.0015), by name in any spelling (KCDSA, EC-KCDSA, ECKCDSA, KISA_KCDSA_sign, kcdsaWithSHA1) and by OID (1.2.410.200004.1.1, .8, .9, .21, 1.2.410.200004.1.100.2.1, 1.2.410.200004.1.100.4.x, 1.0.14888.3.0.2, 1.0.14888.3.0.5). By name only (not by OID), the inventory scanner, the Java name classifier and the CBOM export list them as signatures that Shor's algorithm breaks, and the 112-bit key floor covers a stated KCDSA size. Verdict impact yes only for a tree with such a line: c-classic can move from pass to fail, and a-cbom too when the line names the algorithm; a line with only the OID moves c-classic alone; an upper-case EC-KCDSA or EC_KCDSA line, already counted in G-EC, now also counts in G-DH-DSA. Ruleset 10 hashes the same fourteen files: pqlite/tlsprobe.py needs tls_probe 0.7.0, which on macOS verifies a target given without a CA file with Go's own verifier against Apple's system roots (as on Linux with the roots on disk) instead of the operating system's verifier, and a connect that exits 3 (system roots unreadable) is a tool error. Verdict impact yes only for TLS targets measured on macOS without a CA file: one whose server leaves out an intermediate certificate, or whose CA is trusted only in a keychain, moves from pass to undecided. Ruleset 11 hashes the same fourteen files: cbom-scan.sh pkname() maps each SLH-DSA OID (2.16.840.1.101.3.4.3.20 to .31) to its parameter set name instead of plain SLH-DSA, so a 128-bit SLH-DSA key or certificate read from its OID (OpenSSL before 3.5, LibreSSL) becomes SLH-DSA-SHA2-128s and is judged below category 3. It also accepts a dot between dsa and the hash family (slhdsa.SHA2_192s) in E-SLHDSA, in the SLH-DSA 128 alternative of G-WEAK-PQC and in the inventory names (pqlite/scan.py), #36. Verdict impact yes for exactly those trees: an OID-read 128-bit key or certificate moves from SLH-DSA / 참고 to 보안레벨 3 미만 / P2 and its check from undecided to fail; a dotted 192 or 256 name now counts in E-SLHDSA (c-expect can move from fail to pass) and a dotted 128 name in G-WEAK-PQC (from pass to fail). Ruleset 12 hashes the same fourteen files: pqlite/tlsprobe.py needs tls_probe 0.8.0 and measures a third handshake on each TLS target that offers the profile's hybrid group first and X25519, P-256 and P-384 after it; the server must pick the profile's hybrid group there whatever CLASSIC says. The old client now offers X25519, P-256 and P-384. Two more reference servers (one that prefers X25519 and one that prefers P-384 over the hybrid group) must show the classical pick, or b-tls is undecided. EXPECT=cert also needs the leaf certificate's signature algorithm (the issuing CA's key) to be exactly one of the profile's certificate keys; intermediate and root algorithms are recorded and not judged. pqlite/allowlist.py exposes its path matcher for SYSTEMS and pqlite/rules.py adds the combined offer and the EXPECT=cert leaf conditions to the b-tls text. Verdict impact yes only for TLS targets. From pass to fail: on the combined offer, a server that picks X25519, P-256 or P-384, picks another hybrid group or refuses; under CLASSIC=deny, a server that accepts P-384 from the old client; under EXPECT=cert, an ML-DSA leaf signed by a classical CA, and under cnsa2 a leaf signed with ML-DSA-65. From fail to pass: under CLASSIC=allow, a server whose only classical group is P-384. To undecided: a probe that fails the new reference controls, and a cached tls_probe 0.7.0.",
- "current": "13",
+ "current": "14",
  "versions": {
   "1": {
    "sha256": "b0bff18e90b4f981b7b5df07236e5d132d7c0aa3458bc1a79810ca5e10f49645",
@@ -1322,6 +1322,131 @@
      {
       "path": "scan/residue.sh",
       "sha256": "a3a8cccb1d1ad970e43e2de585d3662b0948598eeb546201437dd4359c29e617"
+     },
+     {
+      "path": "scan/skip-dirs",
+      "sha256": "aa87a3c8d124abcd2cc7ebbbb6d5d4f69c8a7d5015851ef9ce45a892e827d4a5"
+     },
+     {
+      "path": "scan/test-paths.ere",
+      "sha256": "77aa57bcc8932a372c5c541c6d9ee0d93b15a4b2dc1bf0210c44ccb02595a103"
+     }
+    ]
+   },
+   "aliases": []
+  },
+  "14": {
+   "sha256": "9b921d02f3b570a0cda295fcf131d6aa578ae1859cebd2bcdd8466ab80db5a7e",
+   "since": "0.15.0",
+   "verdict_impact": "yes",
+   "files": [
+    {
+     "path": "pqlite/allowlist.py",
+     "sha256": "a2c22d28ebbfa12b83dfc04029b3881a846f2a9c89421306701103067c3b85cf"
+    },
+    {
+     "path": "pqlite/impl.py",
+     "sha256": "c51b9051469ee6671fdc02534a4035d7a864430d725781aec1d44a738a5a0947"
+    },
+    {
+     "path": "pqlite/rules.py",
+     "sha256": "bd22e7ee9f65f188a07389f8cda0d55ea97b7c6efc9d22718ea2131b48b5e59a"
+    },
+    {
+     "path": "pqlite/scan.py",
+     "sha256": "dcc96af899b517505275971ad04add846fa65f47e6e7fdc6f1724082c0d02b3d"
+    },
+    {
+     "path": "pqlite/skipdirs.py",
+     "sha256": "fbfdcba1fa877b10723fc10f4bb7f338ac35fb633822fbe823c11c04e403beab"
+    },
+    {
+     "path": "pqlite/tlsprobe.py",
+     "sha256": "0d8b2198df20b9a4960eb94070cfb32cc650516e78f2a53c67a1942702349beb"
+    },
+    {
+     "path": "pqlite/verify.py",
+     "sha256": "3d16552fb0338fbec630b5331dde669cebae475c7644075ef2702cd3796fd47d"
+    },
+    {
+     "path": "scan/cbom-scan.sh",
+     "sha256": "56c005e2c6bddcf9e84b9e42faea3b6405957963f5833803bd5aaf25e1320e93"
+    },
+    {
+     "path": "scan/kat",
+     "sha256": "182a5384a6acf8f789f2e068d834d1d968d37aff4ae8e0275dbdd96aaef741e9"
+    },
+    {
+     "path": "scan/kat-kpqc.json",
+     "sha256": "628d6e88552908d9a2eaf7c827a698f84278cd320531f1c8f7324f8947bcd9f5"
+    },
+    {
+     "path": "scan/profiles.json",
+     "sha256": "99ba4f5dfee483e371f0f7f24ee6bdac0f1b68af2663e490c55e42d278130336"
+    },
+    {
+     "path": "scan/residue.sh",
+     "sha256": "ea59b52418fd353054a0c1d15c68d9af274499623e28f95192c70177daa8d4c4"
+    },
+    {
+     "path": "scan/skip-dirs",
+     "sha256": "af86a6dfcb299d3b746d27ad9fc9f187e4af93fedc8a719edb3ff0d52454ecce"
+    },
+    {
+     "path": "scan/test-paths.ere",
+     "sha256": "6883e622a31e83e55983548f42e5e53e385e58c3d16bbc2594ef6523a199ba39"
+    }
+   ],
+   "comment_free": {
+    "sha256": "ee8b0b76ac18c2127b7cd3bb40a76e134dd6d6b5d4011ced24d66403e350e218",
+    "files": [
+     {
+      "path": "pqlite/allowlist.py",
+      "sha256": "bf31d20d18e06ad4cb2423364f6382969d16a2ce6f9426ef89ad5757e3d36116"
+     },
+     {
+      "path": "pqlite/impl.py",
+      "sha256": "ab99557c1dd97ccf33bf3924cc7f9b196636425722a6a5aad3695d95540b9555"
+     },
+     {
+      "path": "pqlite/rules.py",
+      "sha256": "d9817e8c11c26da4e08d5ebf673aa821fc52909631740a1b5fced8ec1982262d"
+     },
+     {
+      "path": "pqlite/scan.py",
+      "sha256": "a91b830e2d325d7910af4dba02a881fae173e0aa5ff90791cd5728bb4495fed9"
+     },
+     {
+      "path": "pqlite/skipdirs.py",
+      "sha256": "42fa6257ae96b0b16637a89312d9bcf26b46ae50f3dfe682de2cbdf9e1a6dd6b"
+     },
+     {
+      "path": "pqlite/tlsprobe.py",
+      "sha256": "fb2b0d5eb7a862ade9fd35788b746ab9569fb8dc0296e7c3aeb8e8fafd1337b3"
+     },
+     {
+      "path": "pqlite/verify.py",
+      "sha256": "c4bf380b070e91102ce9369b1b5a6ae9152db3721101623cd29290ad35116d22"
+     },
+     {
+      "path": "scan/cbom-scan.sh",
+      "sha256": "43f5b0a2428bb1b7f518f68b054ebdb6a6a036d8757ecd09491e55399dd4e8e3"
+     },
+     {
+      "path": "scan/kat",
+      "sha256": "182a5384a6acf8f789f2e068d834d1d968d37aff4ae8e0275dbdd96aaef741e9"
+     },
+     {
+      "path": "scan/kat-kpqc.json",
+      "sha256": "628d6e88552908d9a2eaf7c827a698f84278cd320531f1c8f7324f8947bcd9f5"
+     },
+     {
+      "path": "scan/profiles.json",
+      "sha256": "99ba4f5dfee483e371f0f7f24ee6bdac0f1b68af2663e490c55e42d278130336"
+     },
+     {
+      "path": "scan/residue.sh",
+      "sha256": "31f203ccf62473f8e45024dbb60734468bfcafd091b30975ed26b79684cb7f4c"
      },
      {
       "path": "scan/skip-dirs",
