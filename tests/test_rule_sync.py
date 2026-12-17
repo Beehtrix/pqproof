@@ -73,7 +73,8 @@ class ResidueAndProve(unittest.TestCase):
                    "XMSS-SHA2_10_256", "XMSSMT-SHAKE256_20/2_192", "LMS_SHA256_M32_H10", "lms_sha256_n24_h5", "LMS_SHA256_H5_W1", '"LMS"',
                    "'HSS'", "XMSS-SHA2_10_512", "XMSS-SHAKE_10_256", "leanXMSS_SHA2_10_256", "lms_shared", "LMS_SHA256_M16_H5",
                    "Falcon-1024", "falcon_padded_1024", "FN-DSA-1024", "fndsa1024", "falcon_1024x768", "falcon_1024.sign(m)", "falcon10240", "oqs_falcon_1024",
-                   "Falcon-512"]
+                   "Falcon-512", "XMSS-SHA2_99_256", "XMSSMT-SHA2_20_256", "XMSS-SHA2_10/2_256", "LMS_SHA256_M32_H5foo",
+                   "XMSS-SHA2_10_256x128", "LMS_SHAKE256_M32_H10", "lms_shake256_n32_h5", "XMSSMT-SHAKE256_60/12_256"]
         self.assertEqual(set(res), set(rules.EXPECT_RE), sync("EXPECT rules", "scan/residue.sh and pqlite/rules.py EXPECT_RE"))
         for rid in res:
             for s in samples:

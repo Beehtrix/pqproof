@@ -264,7 +264,9 @@ EXPECT_TREE = {
     "e/SigHbs.java": ('String a = "XMSS-SHA2_10_256";\nString b = "LMS_SHA256_M32_H10";\nString c = "XMSSMT-SHAKE256_20/2_192";\n'
                       'String d = "lms_sha256_n24_h5";\nString e = "leanXMSS_SHA2_10_256";\nString f = "XMSS-SHA2_10_512";\n'
                       'String g = "XMSS-SHAKE_10_256";\nString h = "LMS";\nString i = "HSS";\nString j = "lms_shared_secret";\n'
-                      'KeyPairGenerator k = KeyPairGenerator.getInstance("XMSS", "BCPQC");\nString m = "LMS_SHA256_M16_H5";\n'),
+                      'KeyPairGenerator k = KeyPairGenerator.getInstance("XMSS", "BCPQC");\nString m = "LMS_SHA256_M16_H5";\n'
+                      'String n = "XMSS-SHA2_99_256";\nString o = "XMSSMT-SHA2_20_256";\nString q = "LMS_SHA256_M32_H5foo";\n'
+                      'String r = "LMS_SHAKE256_M32_H10";\n'),
     "e/Cm.java": "// ML-KEM-768 ML-DSA-65\n",
     "e/README.md": "ML-KEM-768 and ML-DSA-65\n",
     "src/test/java/e/KemTest.java": 'String a = "ML-KEM-768"; String b = "ML-DSA-65";\n',
@@ -382,7 +384,7 @@ class ResidueRules(unittest.TestCase):
 
     def test_expect_counts_code_lines_outside_test_paths(self):
         self.assertEqual(self.expect["expect"], {"E-MLKEM768": 6, "E-MLKEM1024": 2, "E-MLDSA65": 4, "E-MLDSA87": 1, "E-SLHDSA": 5,
-                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 3, "E-HBS": 4})
+                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 3, "E-HBS": 5})
 
     def test_every_rule_and_alternative_has_rows(self):
         rules = rulesrc.residue_rules()
@@ -467,7 +469,9 @@ class AllowRules(unittest.TestCase):
               "crypto.publicEncrypt(pub, buf)", "crypto.generateKeyPair('rsa', o, cb)", "crypto.generateKeyPairSync('ec', o)",
               "jwt.encode(claims, key, algorithm='RS256')", "tok.SignedString(key)", "Jwts.builder().signWith(key).compact()",
               "x509.CreateCertificate(rand.Reader, t, t, pub, priv)", "const w = Wallet.createRandom();",
-              "acct = w3.eth.account.create()", "k = coincurve.PrivateKey()", "const s = new Wallet(pk, provider);"]
+              "acct = w3.eth.account.create()", "k = coincurve.PrivateKey()", "const s = new Wallet(pk, provider);",
+              "const k = ECPair.fromPrivateKey(b);", "const s = Keypair.random();", "web3.eth.accounts.wallet.add(pk)",
+              "key = w3.eth.account.decrypt(blob, pw)"]
     NOT_WRITES = ["pub.verify(sig, data)", "priv.decrypt(c)", "crypto.privateDecrypt(k, b)", "s.initVerify(k);", "x.generated()",
                   "c.init(Cipher.DECRYPT_MODE, k);", "byte[] signature = s;", "jwt.decode(tok, key, algorithms=['RS256'])",
                   "Jwts.parser().verifyWith(key)", "x509.ParseCertificate(der)", "w.connect(provider)", "acct.address",
@@ -506,10 +510,14 @@ class AllowRules(unittest.TestCase):
             ("src/w.ts", "const mlkemWallet = Wallet.createRandom();", "secp256k1(ethers Wallet)", None),
             ("src/w.ts", "const legacyWallet = Wallet.fromPhrase(phrase);", "secp256k1(ethers Wallet)", None),
             ("src/w.py", "legacy_acct = w3.eth.account.create()", "secp256k1(Python eth_account)", None),
+            ("src/w.ts", "const legacyKey = Keypair.random();", "Ed25519(Stellar Keypair)", None),
+            ("tools/k.py", "k = ('nistp256', 'mlkem')", "nistp256", "같은 줄 ML-KEM(하이브리드)"),
         ]
         for path, text, alg, want in rows:
             with self.subTest(path=path, text=text):
                 self.assertEqual(rules.allow_reason(path, text, alg), want)
+        # A signature row is never the classical half of a hybrid, whatever its arguments say.
+        self.assertIsNone(rules.allow_reason("src/w.ts", "const w = Wallet.createRandom(x25519_mlkem);", "secp256k1(ethers Wallet)", use="서명"))
 
     def test_wallet_rows_are_not_hybrid(self):
         tmp = tempfile.mkdtemp(prefix="pqproof-wallet-hyb-")
@@ -518,18 +526,20 @@ class AllowRules(unittest.TestCase):
                                      "  const w = Wallet.createRandom();\n}\n",
                              "a.rs": "use secp256k1::{Secp256k1, SecretKey};\nuse x25519_dalek::StaticSecret;\nuse ml_kem::MlKem768;\n"
                                      "fn f() {\n  let s: StaticSecret = x25519_dalek::StaticSecret::random();\n  let c = MlKem768::encapsulate(&s);\n}\n",
-                             "b.rs": "use x25519_dalek::StaticSecret;\nuse ml_kem::MlKem768;\nfn g() { let s = StaticSecret::random(); }\n"})
+                             "b.rs": "use x25519_dalek::StaticSecret;\nuse ml_kem::MlKem768;\nfn g() { let s = StaticSecret::random(); }\n",
+                             "c.rs": "use x25519_dalek::*;\nuse ml_kem::MlKem768;\nfn h() { let s = StaticSecret::random(); }\n"})
             lines = rules.Lines(tmp)
 
             def row(loc, use, alg):
                 return {"위치": loc, "용도": use, "알고리즘·키 길이": alg, "양자 위협": "쇼어로 깨짐", "근거·비고": ""}
 
             items, _, _ = rules.merge_cbom([row("w.ts:4", "서명", "secp256k1(ethers Wallet)"), row("a.rs:1", "서명", "secp256k1(secp256k1 crate)"),
-                                      row("a.rs:2", "키교환", "X25519(x25519-dalek)"), row("b.rs:1", "키교환", "X25519(x25519-dalek)")],
+                                      row("a.rs:2", "키교환", "X25519(x25519-dalek)"), row("b.rs:1", "키교환", "X25519(x25519-dalek)"),
+                                      row("c.rs:1", "키교환", "X25519(x25519-dalek)")],
                                      [], lines, False)
             got = {it["loc"]: it["status"] for it in items}
             # a.rs:2 is a Rust import whose only use is an X25519 line next to ML-KEM in one function; b.rs uses it alone.
-            self.assertEqual(got, {"w.ts:4": "block", "a.rs:1": "block", "a.rs:2": "allow", "b.rs:1": "block"})
+            self.assertEqual(got, {"w.ts:4": "block", "a.rs:1": "block", "a.rs:2": "allow", "b.rs:1": "block", "c.rs:1": "block"})
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -554,14 +564,15 @@ class AllowRules(unittest.TestCase):
     def test_comment_rows_by_language(self):
         tmp = tempfile.mkdtemp(prefix="pqproof-incomment-")
         try:
-            write_tree(tmp, {"a.py": '"""Uses RSA-OAEP."""\nx = 1  # RSA-2048\nk = rsa.generate_private_key()\n',
+            write_tree(tmp, {"a.py": '"""Uses RSA-OAEP."""\nx = 1  # RSA-2048\nk = rsa.generate_private_key()\nq = 1  # FN-DSA-512\na = "FN-DSA-512"  # old RSA\n',
                              "A.java": "/* RSA */\nint n = 1; // RSA\nObject k = KeyFactory.getInstance(\"RSA\");\n",
                              "a.c": "#include <openssl/rsa.h>\n"})
             lines = rules.Lines(tmp)
             generic = "일반 패턴: 문맥 확인"
             rows = [("a.py", 1, "RSA", generic, True), ("a.py", 2, "RSA", generic, True), ("a.py", 3, "RSA", generic, False),
                     ("a.py", 2, "RSA", "", False), ("A.java", 1, "RSA", generic, True), ("A.java", 2, "RSA", generic, True),
-                    ("A.java", 3, "RSA", "", False), ("a.c", 1, "rsa", generic, False), ("a.py", 2, "ML-KEM-768,RSA", generic, True)]
+                    ("A.java", 3, "RSA", "", False), ("a.c", 1, "rsa", generic, False), ("a.py", 2, "ML-KEM-768,RSA", generic, True),
+                    ("a.py", 4, "FN-DSA-512", generic, True), ("a.py", 5, "FN-DSA-512,RSA", generic, False)]
             for path, line, alg, note, want in rows:
                 with self.subTest(path=path, line=line, note=note):
                     self.assertEqual(rules.in_comment(lines, path, line, alg, note), want)

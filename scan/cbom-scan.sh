@@ -190,7 +190,7 @@ autouse() { case "$(lc "$1")" in
   tls*|ssl*) echo 프로토콜;;
   *) echo 암호화;; esac; }
 
-WEAKPQ='ml[-_]?kem[-_]?512|ml[-_]?dsa[-_]?44|kyber[-_]?512|dilithium[-_]?2([^0-9]|$)|slh[-_]?dsa[-_]?(sha2|shake)[-_]?128|falcon[-_]?(padded[-_]?)?512|fn[-_]?dsa[-_]?512'
+WEAKPQ='ml[-_]?kem[-_]?512|ml[-_]?dsa[-_]?44|kyber[-_]?512|dilithium[-_]?2([^0-9]|$)|slh[-_]?dsa[-_]?(sha2|shake)[-_]?128|falcon[-_]?(padded[-_]?)?512([^0-9]|$)|fn[-_]?dsa[-_]?512([^0-9]|$)'
 COMPRE='ml[-_]?dsa[-_]?(44|65|87)[-_](rsa|ecdsa|ed25519|ed448)'
 COMPTH="복합 서명(PQC+고전)"; COMPRP="복합 서명은 허용 여부를 정책으로 정하고 사람이 확인(목표는 ML-DSA-65 단독)"
 verdict() {
@@ -305,34 +305,46 @@ CHAINRP="체인 프로토콜이 정한 PQ 서명으로(체인 로드맵 확인) 
 h_chain() { oR=$CHAINRP; n="체인 지갑 서명: 지갑 코드만 바꿔서는 전환이 끝나지 않음(체인 규칙이 받아야 함)"; }
 # Wallet, Keypair and generatePrivateKey are common names for a project's own classes, so those rows block only in a
 # file that imports the wallet library; elsewhere they are left for a person (확인) or not reported.
-ETHERS_IMP="(from[[:space:]]*|require\\([[:space:]]*)${Q}(ethers|@ethersproject/(wallet|signing-key|hdnode))${Q}"
-VIEM_IMP="(from[[:space:]]*|require\\([[:space:]]*)${Q}viem(/accounts)?${Q}"
+ETHERS_IMP="(from[[:space:]]*|require\\([[:space:]]*)${Q}(ethers(/[a-z-]+)?|@ethersproject/(wallet|signing-key|hdnode))${Q}"
+VIEM_IMP="(from[[:space:]]*|require\\([[:space:]]*)${Q}(viem(/accounts)?|web3-eth-accounts)${Q}"
 SOLANA_IMP="${Q}@solana/web3\\.js${Q}"
 STELLAR_IMP="${Q}(@stellar/stellar-sdk|stellar-sdk|@stellar/stellar-base|stellar-base)${Q}"
-GOETH_KEY='\.(GenerateKey|Sign|HexToECDSA|ToECDSA|LoadECDSA|SaveECDSA|SigToPub|Ecrecover|NewKeyedTransactor(WithChainID)?)\('
-in_files() { local h; while IFS= read -r h; do if grep -qE -- "$2" "${h%%:*}" 2>/dev/null; then [ "$1" = 1 ] && printf '%s\n' "$h"; else [ "$1" = 0 ] && printf '%s\n' "$h"; fi; done; return 0; }
+# go-ethereum/crypto helpers that only hash; any other use of the package is key or signature work
+GOETH_HASH='Keccak256|Keccak256Hash|Keccak512|NewKeccakState|HashData|CreateAddress|CreateAddress2'
+# keep the grep hits whose file has (with=1) or lacks (with=0) a match for $2 outside comment lines
+in_files() { local h; while IFS= read -r h; do
+  if grep -vE '^[[:space:]]*(//|/\*|\*|#)' "${h%%:*}" 2>/dev/null | grep -qE -- "$2"; then [ "$1" = 1 ] && printf '%s\n' "$h"; else [ "$1" = 0 ] && printf '%s\n' "$h"; fi
+  done; return 0; }
+# keep the grep hits whose code part (text before the comment marker $1) still matches $2
+code_only() { local h t; while IFS= read -r h; do t=${h#*:}; t=${t#*:}; t=${t%%"$1"*}; printf '%s\n' "$t" | grep -qE -- "$2" && printf '%s\n' "$h"; done; return 0; }
 h_noimp() { oT="미확인"; oP=확인; oR="같은 파일이 지갑 라이브러리를 쓰는지 확인"; n="지갑 라이브러리 import 없음: 이름만 맞음, 프로젝트 자체 클래스일 수 있음"; }
 h_goeth() {
-  case "$4" in
-    ethereum/go-ethereum/crypto) if grep -qE -- "$GOETH_KEY" "$1" 2>/dev/null; then h_chain; else
-      oT="해당 없음(키·서명 호출 없음)"; oP=참고; oR="해시(Keccak256 등)만 쓰면 대상 아님 · 키·서명을 쓰면 $CHAINRP"; n="go-ethereum crypto import 만 있음"; fi;;
-    *) h_chain;;
-  esac
+  local c=${3%%//*} pth al uses
+  pth=$(printf '%s\n' "$c" | sed -n -E 's#.*"github\.com/([A-Za-z0-9/._-]+)".*#\1#p'); alg="secp256k1(Go $pth)"
+  if [ "$pth" = ethereum/go-ethereum/crypto ]; then
+    al=$(printf '%s\n' "$c" | sed -n -E 's#^[[:space:]]*(import[[:space:]]+)?([A-Za-z_.][A-Za-z0-9_]*)[[:space:]]+"github.*#\2#p'); [ "$al" = import ] && al=""; al=${al:-crypto}
+    if [ "$al" != . ]; then
+      uses=$(sed 's#//.*##' "$1" 2>/dev/null | grep -o -E "(^|[^A-Za-z0-9_])$al\.[A-Z][A-Za-z0-9_]*" | sed -E 's#.*\.##' | sort -u)
+      if [ -n "$uses" ] && ! printf '%s\n' "$uses" | grep -qvxE "$GOETH_HASH"; then
+        oT="해당 없음(해시만)"; oP=참고; oR="해시(Keccak256 등)만 쓰면 대상 아님 · 키·서명을 쓰면 $CHAINRP"; n="go-ethereum crypto 를 해시에만 씀"; return; fi
+    fi
+  fi
+  h_chain
 }
 h_pywallet() {
   local c=${3%%#*}
-  case "$c" in *solders*|*solana*) alg="Ed25519(Solana Keypair)";; *coincurve*) alg="secp256k1(Python coincurve)";;
-    *eth_keys*) alg="secp256k1(Python eth_keys)";; *) alg="secp256k1(Python eth_account)";; esac
+  case "$c" in *eth_account*|*eth.account*|*web3*) alg="secp256k1(Python eth_account)";; *coincurve*) alg="secp256k1(Python coincurve)";;
+    *eth_keys*) alg="secp256k1(Python eth_keys)";; *) alg="Ed25519(Solana Keypair)";; esac
   h_chain
 }
 h_rscrate() {
-  local c; c=$(printf '%s' "$3" | sed -n -E 's#^[[:space:]]*(pub(\([a-z:]+\))?[[:space:]]+)?(use|extern[[:space:]]+crate)[[:space:]]+(::)?\{?[[:space:]]*([A-Za-z0-9_]+).*#\5#p')
+  local code=${3%%//*} c; c=$(printf '%s' "$code" | sed -n -E 's#^[[:space:]]*(\#\[[^]]*\][[:space:]]*)*(pub(\([^)]*\))?[[:space:]]+)?(use|extern[[:space:]]+crate)[[:space:]]+(::)?\{?[[:space:]]*([A-Za-z0-9_]+).*#\6#p')
   case "$c" in
     ed25519_dalek) alg="Ed25519(ed25519-dalek)"; use=서명;;
     x25519_dalek) alg="X25519(x25519-dalek)"; use=키교환;;
     p256|p384) alg="P-${c#p}($c)"; use=서명·키교환;;
-    k256) alg="secp256k1(k256)"; use=서명; h_chain;;
-    secp256k1) alg="secp256k1(secp256k1 crate)"; use=서명; h_chain;;
+    k256|secp256k1) if [ "$c" = k256 ]; then alg="secp256k1(k256)"; else alg="secp256k1(secp256k1 crate)"; fi
+      case "$code" in *::ecdh*) use=키교환;; *) use=서명; h_chain;; esac;;
     bitcoin) alg="secp256k1(bitcoin crate)"; use=서명; h_chain;;
     schnorrkel) alg="sr25519(schnorrkel, Curve25519)"; use=서명; h_chain;;
     solana_sdk|solana_keypair) alg="Ed25519(Solana Keypair)"; use=서명; h_chain;;
@@ -340,7 +352,7 @@ h_rscrate() {
   esac
 }
 h_cargo() { local ver; ver=$(printf '%s' "$3" | grep -o -E '[0-9]+(\.[0-9]+)+' | head -1); alg="$4${ver:+ $ver}(Rust)"; oT="간접(라이브러리)"; oP=확인; oR="PQC 지원 여부 확인(ml-kem·ml-dsa 크레이트)"
-  case "$4" in secp256k1|schnorrkel|solana-sdk|solana-keypair|bitcoin|alloy-signer-local|ethers) oR="PQC 지원 여부 확인(체인 서명은 프로토콜이 정함)";; esac; }
+  case "$4" in secp256k1|schnorrkel|solana-sdk|solana-keypair|bitcoin|alloy|alloy-signer-local|ethers) oR="PQC 지원 여부 확인(체인 서명은 프로토콜이 정함)";; esac; }
 h_gomod() {
   local t; t=$(trim "$3")
   case "$t" in
@@ -348,7 +360,7 @@ h_gomod() {
       if [ "$mi" -lt 24 ] 2>/dev/null; then oT="쇼어로 깨짐(기본 TLS 그룹 고전)"; oP=P1; oR="go.mod를 go 1.24+로: 1.24 미만이면 새 툴체인도 tlsmlkem=0(go list -f '{{.DefaultGODEBUG}}'로 확인)"
       else oT="안전(PQC)"; oP=참고; oR="Go 1.24+ 기본 X25519MLKEM768(CurvePreferences 미지정 시)"; fi;;
     *circl*) alg="cloudflare/circl"; oT="안전(PQC 라이브러리)"; oP=참고; oR=유지;;
-    *go-ethereum*|*btcec*|*dcrec/secp256k1*) alg="$(printf '%s' "$t" | grep -o -E 'github\.com/[A-Za-z0-9/._-]+' | head -1) $(printf '%s' "$t" | grep -o -E '[[:space:]]v[0-9][0-9.]*' | head -1 | tr -d '[:space:]')"; oT="간접(라이브러리)"; oP=확인; oR="PQC 지원 여부 확인(체인 서명은 프로토콜이 정함)";;
+    *go-ethereum*|*btcec*|*dcrec/secp256k1*) alg="$(printf '%s' "$t" | grep -o -E 'github\.com/[A-Za-z0-9/._-]+' | head -1) $(printf '%s' "$t" | grep -o -E '[[:space:]]v[0-9][0-9.]*' | head -1 | tr -d '[:space:]')"; alg=$(trim "$alg"); oT="간접(라이브러리)"; oP=확인; oR="PQC 지원 여부 확인(체인 서명은 프로토콜이 정함)";;
     *) local xv; xv=$(printf '%s' "$t" | grep -o -E 'v0\.[0-9]+' | head -1); alg="golang.org/x/crypto $(printf '%s' "$t" | grep -o -E 'v[0-9][0-9.]*' | head -1)"; oT="간접(라이브러리)"; oP=확인
        oR="x/crypto/ssh를 쓰면 v0.38.0+·Go 1.24+ 빌드: 기본 kex 1순위 mlkem768x25519-sha256(v0.38.0 ssh/mlkem.go)"
        [ -n "$xv" ] && { [ "${xv#v0.}" -lt 38 ] && oP=P2 || oP=참고; };;
@@ -394,19 +406,23 @@ scan_code() {
   G $GO -e '"golang\.org/x/crypto/(nacl/box|curve25519)"' | each 키교환 'X25519(Go x/crypto/@)' '"golang\.org/x/crypto/([a-z0-9/]+)"'
   G $GO -e '"golang\.org/x/crypto/(nacl/sign|ed25519)"' | each 서명 'Ed25519(Go x/crypto/@)' '"golang\.org/x/crypto/([a-z0-9/]+)"'
   G $JS -e '\.eth\.accounts\.(create|privateKeyToAccount|sign|signTransaction|signTypedData|wallet\.(add|create))\(' | each 서명 'secp256k1(web3.js accounts)' '' h_chain
-  G $JS -e '(^|[^A-Za-z0-9_$])ethers\.(Wallet|HDNodeWallet)\.(createRandom|fromPhrase|fromMnemonic|fromSeed|fromEncryptedJson(Sync)?)\(|new[[:space:]]+ethers\.(Wallet|HDNodeWallet|SigningKey)\(' | each 서명 'secp256k1(ethers Wallet)' '' h_chain
-  G $JS -e '(^|[^A-Za-z0-9_$.])(Wallet|HDNodeWallet)\.(createRandom|fromPhrase|fromMnemonic|fromSeed|fromEncryptedJson(Sync)?)\(|new[[:space:]]+(Wallet|HDNodeWallet|SigningKey)\(' | in_files 1 "$ETHERS_IMP" | each 서명 'secp256k1(ethers Wallet)' '' h_chain
-  G $JS -e '(^|[^A-Za-z0-9_$.])(Wallet|HDNodeWallet)\.(createRandom|fromPhrase|fromMnemonic)\(' | in_files 0 "$ETHERS_IMP" | each 서명 'secp256k1(ethers Wallet?)' '' h_noimp
-  G $JS -e '(^|[^A-Za-z0-9_$.])(privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey)\(' | in_files 1 "$VIEM_IMP" | each 서명 'secp256k1(viem account)' '' h_chain
-  G $JS -e 'ECPair\.(makeRandom|fromWIF|fromPrivateKey|fromPublicKey)\(|ECPairFactory\(' | each 서명 'secp256k1(bitcoinjs ECPair)' '' h_chain
-  G $JS -e '(^|[^A-Za-z0-9_$])Keypair\.(generate|fromSecretKey|fromSeed)\(' | in_files 1 "$SOLANA_IMP" | each 서명 'Ed25519(Solana Keypair)' '' h_chain
-  G $JS -e '(^|[^A-Za-z0-9_$.])Keypair\.(generate|fromSecretKey|fromSeed)\(' | in_files 0 "$SOLANA_IMP" | each 서명 'Ed25519(Solana Keypair?)' '' h_noimp
-  G $JS -e '(^|[^A-Za-z0-9_$])Keypair\.(random|fromSecret|fromRawEd25519Seed)\(' | in_files 1 "$STELLAR_IMP" | each 서명 'Ed25519(Stellar Keypair)' '' h_chain
-  G $JS -e '(^|[^A-Za-z0-9_$])Ed25519Keypair\.(generate|fromSecretKey|deriveKeypair)\(' | each 서명 'Ed25519(Sui Ed25519Keypair)' '' h_chain
-  G $PY -e '^[[:space:]]*(from[[:space:]]+(eth_account|eth_keys|coincurve)([.[:space:]]|$)|import[[:space:]]+([A-Za-z0-9_.]+[[:space:]]*,[[:space:]]*)*(eth_account|eth_keys|coincurve)([.[:space:],]|$)|from[[:space:]]+web3[[:space:]]+import[[:space:]](.*[^A-Za-z0-9_])?Account([^A-Za-z0-9_]|$))|\.eth\.account\.(create|from_key|from_mnemonic|sign_transaction|sign_message|sign_typed_data|decrypt)\(|coincurve\.PrivateKey\(' | each 서명 '' '' h_pywallet
-  G $PY -e '^[[:space:]]*(from[[:space:]]+(solders|solana)(\.keypair)?[[:space:]]+import[[:space:]].*[Kk]eypair|import[[:space:]]+(solders|solana)\.keypair)' | each 서명 '' '' h_pywallet
-  G --include=*.rs -e '^[[:space:]]*(pub(\([a-z:]+\))?[[:space:]]+)?(use|extern[[:space:]]+crate)[[:space:]]+(::)?((ed25519_dalek|x25519_dalek|k256|p256|p384|secp256k1|schnorrkel|solana_keypair|alloy_signer_local)([^A-Za-z0-9_]|$)|bitcoin::.*secp256k1|solana_sdk::.*Keypair|ethers::(signers|core::k256)|alloy::signers)' | each auto '' '' h_rscrate
-  G $GO -e '"github\.com/(ethereum/go-ethereum/(crypto|accounts/keystore)|btcsuite/btcd/btcec(/v2)?|decred/dcrd/dcrec/secp256k1(/v[0-9]+)?)(/[A-Za-z0-9_]+)*"' | each 서명 'secp256k1(Go @)' '"github\.com/([a-z0-9/._-]+)"' h_goeth
+  G $JS -e '(^|[^A-Za-z0-9_$])ethers\.(Wallet|HDNodeWallet)\.(createRandom|fromPhrase|fromMnemonic|fromSeed|fromEncryptedJson(Sync)?)\(|new[[:space:]]+ethers\.(Wallet|HDNodeWallet|SigningKey)\(' | code_only // 'ethers\.' | each 서명 'secp256k1(ethers Wallet)' '' h_chain
+  G $JS -e '(^|[^A-Za-z0-9_$])(Wallet|HDNodeWallet)\.(createRandom|fromPhrase|fromMnemonic|fromSeed|fromEncryptedJson(Sync)?)\(|new[[:space:]]+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)\(' | code_only // '(Wallet|SigningKey)' | in_files 1 "$ETHERS_IMP" | each 서명 'secp256k1(ethers Wallet)' '' h_chain
+  G $JS -e '(^|[^A-Za-z0-9_$.])(Wallet|HDNodeWallet)\.(createRandom|fromPhrase|fromMnemonic)\(' | code_only // 'Wallet\.' | in_files 0 "$ETHERS_IMP" | each 서명 'secp256k1(ethers Wallet?)' '' h_noimp
+  G $JS -e '(^|[^A-Za-z0-9_$])(privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey)\(' | grep -vE '(function[[:space:]]+|^[^:]*:[0-9]+:[[:space:]]*(async[[:space:]]+)?)(privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey)[[:space:]]*\([^)]*\)[[:space:]]*(:[^{]*)?\{' | code_only // 'ToAccount|generatePrivateKey' | in_files 1 "$VIEM_IMP" | each 서명 'secp256k1(viem·web3 account)' '' h_chain
+  G $JS -e 'ECPair\.(makeRandom|fromWIF|fromPrivateKey|fromPublicKey)\(|ECPairFactory\(' | code_only // 'ECPair' | each 서명 'secp256k1(bitcoinjs ECPair)' '' h_chain
+  G $JS -e '(^|[^A-Za-z0-9_$])Keypair\.(generate|fromSecretKey|fromSeed)\(' | code_only // 'Keypair\.' | in_files 1 "$SOLANA_IMP" | each 서명 'Ed25519(Solana Keypair)' '' h_chain
+  G $JS -e '(^|[^A-Za-z0-9_$.])Keypair\.(generate|fromSecretKey|fromSeed)\(' | code_only // 'Keypair\.' | in_files 0 "$SOLANA_IMP" | each 서명 'Ed25519(Solana Keypair?)' '' h_noimp
+  G $JS -e '(^|[^A-Za-z0-9_$])Keypair\.(random|fromSecret|fromRawEd25519Seed)\(' | code_only // 'Keypair\.' | in_files 1 "$STELLAR_IMP" | each 서명 'Ed25519(Stellar Keypair)' '' h_chain
+  G $JS -e '(^|[^A-Za-z0-9_$])Ed25519Keypair\.(generate|fromSecretKey|deriveKeypair)\(' | code_only // 'Ed25519Keypair' | each 서명 'Ed25519(Sui Ed25519Keypair)' '' h_chain
+  local PYW='^[[:space:]]*(from[[:space:]]+(eth_account|eth_keys|coincurve)([.[:space:]]|$)|import[[:space:]]+([A-Za-z0-9_.]+([[:space:]]+as[[:space:]]+[A-Za-z0-9_]+)?[[:space:]]*,[[:space:]]*)*(eth_account|eth_keys|coincurve)([.[:space:],]|$)|from[[:space:]]+web3[[:space:]]+import[[:space:]](.*[^A-Za-z0-9_])?Account([^A-Za-z0-9_]|$))|\.eth\.account\.(create|from_key|from_mnemonic|sign_transaction|sign_message|sign_typed_data|decrypt)\(|coincurve\.PrivateKey\('
+  G $PY -e "$PYW" | code_only '#' "$PYW" | each 서명 '' '' h_pywallet
+  local PYS='^[[:space:]]*(from[[:space:]]+(solders|solana)(\.keypair)?[[:space:]]+import[[:space:]](.*[^A-Za-z0-9_])?[Kk]eypair([^A-Za-z0-9_]|$)|import[[:space:]]+(solders|solana)\.keypair([^A-Za-z0-9_]|$))'
+  G $PY -e "$PYS" | code_only '#' "$PYS" | each 서명 '' '' h_pywallet
+  local RSW='^[[:space:]]*(#\[[^]]*\][[:space:]]*)*(pub(\([^)]*\))?[[:space:]]+)?(use|extern[[:space:]]+crate)[[:space:]]+(::)?\{?[[:space:]]*((ed25519_dalek|x25519_dalek|k256|p256|p384|secp256k1|schnorrkel|solana_keypair|alloy_signer_local)([^A-Za-z0-9_]|$)|bitcoin::.*secp256k1|solana_sdk::.*[Kk]eypair|(ethers|alloy)::(\{[^}]*)?(signers|core::k256)([^A-Za-z0-9_]|$))'
+  G --include=*.rs -e "$RSW" | code_only // "$RSW" | each auto '' '' h_rscrate
+  local GOW='"github\.com/(ethereum/go-ethereum/(crypto(/(secp256k1|ecies))?|accounts/keystore)|btcsuite/btcd/btcec(/v2)?(/(ecdsa|schnorr))?|decred/dcrd/dcrec/secp256k1(/v[0-9]+)?(/(ecdsa|schnorr))?)"'
+  G $GO -e "$GOW" | code_only // "$GOW" | each 서명 'secp256k1(Go)' '' h_goeth
   G --include=*.c --include=*.h --include=*.cc --include=*.cpp -e 'wc_(ecc_|EccPrivateKey|ed25519_|curve25519_|RsaPublicEncrypt|RsaSSL_Sign|MakeRsaKey|InitRsaKey)' | each auto 'wolfSSL @' '(wc_[A-Za-z0-9]+)' h_wolf
   G $JAVA -e '(ECKeyGenerator|RSAKeyGenerator|OctetKeyPairGenerator)[[:space:]]*\(' | each auto 'Nimbus @' '(ECKeyGenerator|RSAKeyGenerator|OctetKeyPairGenerator)' h_nimbus
   G $JAVA -e 'Curve\.(P_256|P_384|P_521|SECP256K1|Ed25519|Ed448|X25519|X448)([^A-Za-z0-9_]|$)' | each auto 'Nimbus Curve.@' 'Curve\.([A-Za-z0-9_]+)' h_nimbus
@@ -436,10 +452,10 @@ scan_code() {
   G --include=*.gradle --include=*.gradle.kts -e 'org\.bouncycastle:[a-z0-9-]+:[0-9.]+' | each 라이브러리 '@' '(org\.bouncycastle:[a-z0-9-]+:[0-9.]+)' h_pomver
   G -i --include=requirements*.txt --include=pyproject.toml --include=Pipfile --include=setup.py --include=setup.cfg \
     -e "(^|[[:space:]\"'])(cryptography|pycryptodomex?|pyjwt|pyopenssl|paramiko|python-jose|ecdsa|pynacl|libnacl|eth-account|eth_account|eth-keys|eth_keys|coincurve|solders|solana|web3)([[:space:]]*[=<>~!]=?[[:space:]]*[0-9][0-9.]*)?([[:space:]\"',;]|\$)" | each 라이브러리 '' '' h_pydep
-  G --include=package.json -e '"(jsonwebtoken|jose|node-forge|node-rsa|elliptic|crypto-js|jsrsasign|@noble/post-quantum|openpgp|tweetnacl|libsodium-wrappers|sodium-native|@noble/curves|@noble/ed25519|@noble/secp256k1|ethers|web3|viem|@solana/web3\.js|bitcoinjs-lib|ecpair|tiny-secp256k1|secp256k1)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
-  local CRATES='ed25519-dalek|x25519-dalek|curve25519-dalek|p256|p384|k256|rsa|ring|secp256k1|schnorrkel|solana-sdk|solana-keypair|bitcoin|alloy-signer-local|ethers'
+  G --include=package.json -e '"(jsonwebtoken|jose|node-forge|node-rsa|elliptic|crypto-js|jsrsasign|@noble/post-quantum|openpgp|tweetnacl|libsodium-wrappers|sodium-native|@noble/curves|@noble/ed25519|@noble/secp256k1|ethers|web3|viem|@solana/web3\.js|@solana/kit|bitcoinjs-lib|ecpair|tiny-secp256k1|secp256k1|@stellar/stellar-sdk|stellar-sdk|@stellar/stellar-base|stellar-base|@mysten/sui|@ethersproject/wallet|web3-eth-accounts)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
+  local CRATES='ed25519-dalek|x25519-dalek|curve25519-dalek|p256|p384|k256|rsa|ring|secp256k1|schnorrkel|solana-sdk|solana-keypair|bitcoin|alloy|alloy-signer-local|ethers'
   G --include=Cargo.toml -e "^[[:space:]]*($CRATES)(\\.workspace)?[[:space:]]*=" | each 라이브러리 '@' '^[[:space:]]*([a-z0-9-]+)' h_cargo
-  G --include=Cargo.toml -e "^\\[(dev-|build-)?dependencies\\.($CRATES)\\]" | each 라이브러리 '@' 'dependencies\.([a-z0-9-]+)\]' h_cargo
+  G --include=Cargo.toml -e "^\\[(workspace\\.)?(dev-|build-)?dependencies\\.($CRATES)\\]" | each 라이브러리 '@' 'dependencies\.([a-z0-9-]+)\]' h_cargo
   G --include=go.mod -e '^go[[:space:]]+[0-9]+\.[0-9]+|golang\.org/x/crypto[[:space:]]|cloudflare/circl[[:space:]]|github\.com/ethereum/go-ethereum[[:space:]]|github\.com/btcsuite/btcd/btcec|github\.com/decred/dcrd/dcrec/secp256k1' | each 라이브러리 '' '' h_gomod
 }
 
@@ -966,7 +982,7 @@ selftest() {
   ck gen/test/pair.crt:1 EC-256 "쇼어로 깨짐" "" "테스트·예제"; ck gen/test/pair.key:1 EC-256 "쇼어로 깨짐" P2 "테스트·예제 · 인증서 짝: gen/test/pair.crt"
   ck r2/scripts/ks.sh:1 RSA "" "" "-storepass ***"; nck r2/scripts/ks.sh:1 "s3cretPW"
   local C=chain
-  ck $C/wallet.ts:4 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2 "체인 프로토콜이 정한 PQ 서명"; ck $C/wallet.ts:5 "secp256k1(viem account)" "쇼어로 깨짐" P2
+  ck $C/wallet.ts:4 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2 "체인 프로토콜이 정한 PQ 서명"; ck $C/wallet.ts:5 "secp256k1(viem·web3 account)" "쇼어로 깨짐" P2
   ck $C/wallet.ts:6 "web3.js" "쇼어로 깨짐" P2; ck $C/wallet.ts:7 "bitcoinjs ECPair" "쇼어로 깨짐" P2; ck $C/wallet.ts:8 "Ed25519(Solana Keypair)" "쇼어로 깨짐" P2
   ck $C/wallet.ts:9 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2; ck $C/wallet.ts:10 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2
   ck $C/wallet.ts:11 "web3.js" "쇼어로 깨짐" P2; nck $C/wallet.ts:11 "viem"; ck $C/wallet.ts:12 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2
@@ -990,6 +1006,12 @@ selftest() {
   ck $C/go.mod:5 "go-ethereum v1.14.11" "간접" 확인 "체인 서명"; ck $C/go.mod:6 "btcec/v2 v2.3.4" "간접" 확인; ck $C/go.mod:7 "secp256k1/v4 v4.3.0" "간접" 확인
   ck $C/pq.py:1 Falcon-512 "보안레벨 3 미만" P2; ck $C/pq.py:2 FN-DSA-1024 "안전" 참고; nck $C/pq.py:2 "쇼어로"; ck $C/pq.py:3 falcon_512 "보안레벨 3 미만" P2
   ck $C/pq.py:4 Falcon-padded-512 "보안레벨 3 미만" P2; ck $C/pq.py:5 FN-DSA-512 "보안레벨 3 미만" P2
+  ck $C/alias.ts:2 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2; ck $C/alias.ts:3 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2; ck $C/alias.ts:5 "Solana Keypair?" "미확인" 확인
+  nck $C/viem.ts:2 "secp256k1"; ck $C/viem.ts:3 "viem·web3 account" "쇼어로 깨짐" P2
+  ck $C/signer2.rs:1 "Ed25519(Solana Keypair)" "쇼어로 깨짐" P2; nck $C/signer2.rs:2 "bitcoin crate"; ck $C/signer2.rs:3 "secp256k1(k256)" "쇼어로 깨짐" P1; nck $C/signer2.rs:3 "체인"
+  ck $C/signer2.rs:4 "secp256k1(k256)" "쇼어로 깨짐" P2; ck $C/signer2.rs:5 "secp256k1(alloy signer)" "쇼어로 깨짐" P2
+  none $C/tx2.py:1; ck $C/tx2.py:2 "Python eth_account" "쇼어로 깨짐" P2; ck $C/tx2.py:3 "Python eth_account" "쇼어로 깨짐" P2; none $C/tx2.py:4
+  ck $C/alias.go:2 "go-ethereum/crypto" "해당 없음" 참고; ck $C/verify.go:2 "go-ethereum/crypto" "쇼어로 깨짐" P2; none $C/blake.go:2
   ck $C/Lms.java:1 LMS "안전(PQC)" 참고; ck $C/Lms.java:2 HSS "안전(PQC)" 참고; ck $C/Lms.java:3 LMS_SHA256_M32_H10 "안전(PQC)" 참고
   echo "selftest: PASS $PASS · FAIL $FAIL · SKIP $SKIP of $((PASS + FAIL + SKIP)) (OpenSSL: $("$O" version), ML-KEM $MLKEM, keytool ${KT:-없음}, ssh-keygen ${SK:-없음})"
 }
