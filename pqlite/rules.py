@@ -128,13 +128,17 @@ WRITEOPS = re.compile(r"ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generat
 ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|PSS|ASN1)?\s*\(|\.encrypt\s*\(|"
                             r"\bEncrypt(?:OAEP|PKCS1v15)\s*\(|generate_private_key|\bGenerateKey\s*\(|\.generate\s*\(|"
                             r"createSign\s*\(|publicEncrypt\s*\(|generateKeyPair(?:Sync)?\s*\(|"
-                            r"\bjwt\.encode\s*\(|\.SignedString\s*\(|\.signWith\s*\(|\bCreateCertificate\s*\(")
+                            r"\bjwt\.encode\s*\(|\.SignedString\s*\(|\.signWith\s*\(|\bCreateCertificate\s*\(|"
+                            r"(^|[^A-Za-z0-9_])(createRandom|fromPhrase|fromMnemonic|fromEncryptedJson(Sync)?|privateKeyToAccount|"
+                            r"mnemonicToAccount|hdKeyToAccount|generatePrivateKey|makeRandom|fromWIF|fromSecretKey|fromSeed|signTransaction|"
+                            r"sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)\s*\(|accounts?\.create\s*\(|"
+                            r"coincurve\.PrivateKey\s*\(|new\s+(ethers\.)?(Wallet|HDNodeWallet|SigningKey)\s*\(")
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
-HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d|p-?256|p-?384")
+HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<![a-z])p-?256|(?<![a-z])p-?384")
 # A bare curve name (secp256r1, P-256) may be a signature curve, so hybrid_ok also needs a key-exchange
 # trace (HYB_KEX) in the window.
 HYB_KEX = re.compile(r"(?i)x25519|x448|\bxdh\b|ecdh|keyagreement|diffie|\.exchange\s*\(|derive_?key\s*\(|\bdh\s*\(")
-HYB_CURVE = re.compile(r"(?i)secp\d+[rk]1|\bp-?(?:256|384|521)\b|prime256v1|\bnistp\d+")
+HYB_CURVE = re.compile(r"(?i)secp\d+r1|\bp-?(?:256|384|521)\b|prime256v1|\bnistp\d+")
 HYB_NOT = re.compile(r"(?i)ecdsa|signature|initsign|initverify|\bsign\s*\(|\bverify\s*\(|\brsa|ed25519|ed448|eddsa|oaep|pkcs1")
 # Also matches lines like 'else if (...) {'. That only narrows the hybrid window (fewer allows), so it is left as is.
 FUNC_START = re.compile(r"^\s*(?:async\s+def|def|func|fn|fun|function)\b|^\s*(?:export\s+)?(?:async\s+)?function\b|"
@@ -160,7 +164,7 @@ def in_scope(scope, tool, use):
 
 DOCSTRING = re.compile(r"(?m)^([ \t]*)[rRuUbB]?(\"\"\"|\'\'\')[\s\S]*?(?:\2|\Z)")
 CODE_KINDS = (verify.GO, verify.JS, verify.PY, verify.JAVA)
-PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon")
+PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon|fn-?dsa")
 
 
 class Lines:
@@ -218,7 +222,7 @@ CBOM_WEAK_PQC = "보안레벨 3 미만(PQC)"
 # ponytail: matches names and numbers only. A size passed in a variable is not seen (cbom-scan.sh refine
 # attaches only numbers from the 3 neighbouring lines).
 FLOOR_REASON = "112비트 미만 고전 키(2036년 전 한시 허용 대상 아님)"
-FLOOR_FF = re.compile(r"(?i)(?<![a-z])(?:rsa|(?:ec[-_]?)?kc[-_]?dsa|dsa|dhe?|diffie[-_ ]?hellman|elgamal)[-_ :]?([0-9]{3,5})(?![0-9])")
+FLOOR_FF = re.compile(r"(?i)(?<![a-z])(?:rsa|(?:ec[-_]?)?kc[-_]?dsa|(?<!fn[-_])(?<!ml[-_])(?<!slh[-_])dsa|dhe?|diffie[-_ ]?hellman|elgamal)[-_ :]?([0-9]{3,5})(?![0-9])")
 FLOOR_EC = re.compile(r"(?i)(?<![a-z0-9])(?:secp1[0-9]{2}[rk][12]|sect1[0-9]{2}[rk][12]|prime192v[1-3]|p-?192|nistp192|"
                       r"brainpoolp1(?:60|92)[rt]1|ec-1[0-9]{2})(?![0-9])")
 # PQ/PQ hybrid (Korean NIS criteria draft, S2): two PQ families of one kind on one code line are only noted
@@ -348,6 +352,8 @@ IMP_PY = re.compile(r"^\s*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+
 IMP_JS = re.compile(r"^\s*import\s+(.+?)\s+from\s+['\"][^'\"]+['\"]\s*;?\s*$")
 REQ_JS = re.compile(r"^\s*(?:const|let|var)\s+(.+?)\s*=\s*require\s*\(\s*['\"][^'\"]+['\"]\s*\)\s*;?\s*$")
 IMP_GO = re.compile(r'^\s*(?:import\s+)?(?:([\w.]+)\s+)?"([\w./-]+)"\s*$')
+IMP_RS = re.compile(r"^\s*(?:pub(?:\([\w:]+\))?\s+)?use\s+(?:::)?(\w+(?:::\w+)*)(?:::\{([^{}]*)\})?(?:\s+as\s+(\w+))?\s*;\s*$")
+EXT_RS = re.compile(r"^\s*extern\s+crate\s+(\w+)(?:\s+as\s+(\w+))?\s*;\s*$")
 JAVA_LIKE = re.compile(r"\.(?:java|kt|kts|scala|groovy)$")
 JS_LIKE = re.compile(r"\.(?:js|mjs|cjs|jsx|ts|tsx)$")
 
@@ -404,7 +410,29 @@ def imported_names(path, text, lines=None, line=None):
             return None
         if not t.startswith("import") and not (lines is not None and line and _go_import_block(lines, path, line)):
             return None
-        return [m[1] or m[2].rsplit("/", 1)[-1]]
+        parts = m[2].split("/")
+        # A Go major-version suffix (btcec/v2) is not the package name.
+        last = parts[-2] if len(parts) > 1 and re.fullmatch(r"v[0-9]+", parts[-1]) else parts[-1]
+        return [m[1] or last]
+    if path.endswith(".rs"):
+        m = EXT_RS.match(t)
+        if m:
+            return [m[2] or m[1]]
+        m = IMP_RS.match(t)
+        if not m:
+            return None
+        if m[2] is None:
+            return [m[3] or m[1].rsplit("::", 1)[-1]]
+        out = []
+        for part in m[2].split(","):
+            w = part.split()
+            if not w:
+                continue
+            if "*" in part or "{" in part:
+                return None
+            name = w[-1] if len(w) == 3 and w[1] == "as" else w[0].rsplit("::", 1)[-1]
+            out.append(m[1].rsplit("::", 1)[-1] if name == "self" else name)
+        return out or None
     return None
 
 
@@ -515,7 +543,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                     it["reason"] = f"{head}: {e['why'][:140]}"
                     e["allowed"].append(it["loc"])
             continue
-        if it["use"] != "base-image" and hybrid_ok(lines, path, line, text, it["alg"]):
+        if it["use"] not in ("base-image", "서명", "signature") and hybrid_ok(lines, path, line, text, it["alg"]):
             it["status"], it["reason"] = "allow", HYBRID_REASON
             continue
         e = allow.match(path, line) if allow is not None else None
@@ -725,8 +753,9 @@ EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
              "E-SLHDSA": r"(?i)slh[-_]?dsa[-_.]?(sha2|shake)[-_]?(192|256)",
              "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])",
-             "E-FNDSA1024": r"(?i)falcon[-_]?1024|fn[-_]?dsa[-_]?1024",
-             "E-HBS": r"(?i:(?<![a-z])(xmss|lms)[-_]?(mt[-_]?)?sha)|[\"'](XMSS|XMSSMT|LMS|HSS)[\"']"}
+             "E-FNDSA1024": r"(?i)(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)1024(?![0-9a-z])",
+             "E-HBS": r"(?i)(?<![a-z0-9])(?:xmss(?:mt)?[-_](?:sha2|shake256)[-_][0-9][0-9](?:/[0-9][0-9]?)?[-_](?:192|256)(?![0-9])|"
+                      r"lms[-_](?:sha256|shake)[-_](?:[mn](?:24|32)[-_])?h(?:5|10|15|20|25)(?![0-9]))"}
 API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange", "key-encryption"}
 
 

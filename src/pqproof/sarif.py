@@ -42,7 +42,7 @@ FAMILY_EN = {
     "G-RSA": "RSA", "G-EC": "elliptic-curve keys (EC, ECDSA, ECDH)", "G-CURVE": "named classical curve (P-256, secp256r1 and similar)",
     "G-OAEP-PKCS1": "RSA OAEP or PKCS#1 padding", "G-CLASSIC-SIG": "classical signature name (SHA256withRSA, SHA256withECDSA and similar)",
     "G-JWT-ALG": "JWT RS/ES/PS algorithm", "G-EDDSA": "EdDSA (Ed25519, Ed448)", "G-X25519": "X25519 or X448 key exchange",
-    "G-DH-DSA": "DH or DSA", "G-WEAK-PQC": "post-quantum parameter below NIST level 3 (ML-KEM-512, ML-DSA-44)",
+    "G-DH-DSA": "DH or DSA", "G-WEAK-PQC": "post-quantum parameter below NIST level 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512)",
     "LW-legacy-write": "write path inside a Legacy* file (must stay read or verify only)",
 }
 

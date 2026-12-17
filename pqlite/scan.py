@@ -92,8 +92,8 @@ NIST_PK = "quantum-vulnerable: deprecated after 2030, disallowed after 2035 (NIS
 NIST_PQ = "includes ML-KEM-768 (NIST IR 8547, Table 5)"
 NIST_MLKEM = "ML-KEM (FIPS 203)"
 NIST_MLDSA = "ML-DSA (FIPS 204)"
-NIST_OTHER_PQ = "post-quantum (FIPS 205 SLH-DSA, FN-DSA draft, HQC)"
-NIST_WEAK_PQ = "post-quantum but below NIST security category 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, FN-DSA-512)"
+NIST_OTHER_PQ = "post-quantum (FIPS 205 SLH-DSA, SP 800-208 LMS/XMSS, FN-DSA in development, HQC)"
+NIST_WEAK_PQ = "post-quantum but below NIST security category 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512)"
 SHOR, PQC, WEAK_PQC, INFO, UNKNOWN = "shor", "pqc", "weak-pqc", "info", "unknown"
 COMPOSITE = "composite"
 NIST_KPQC = "post-quantum, Korean KpqC standard (not NIST-approved)"
@@ -294,7 +294,7 @@ J_IDENT = re.compile(r"(?<![\w.\"])([A-Z_][A-Z0-9_]*|[a-z]\w*)(?![\w(\"])")
 PROVIDERS = {"BC", "BCPQC", "BCFIPS", "BCJSSE", "SunJCE", "SunEC", "SunRsaSign", "SunJSSE", "SUN", "SunPKCS11", "SunMSCAPI",
              "XMLDSig", "SunJGSS", "SunSASL", "JdkLDAP", "JdkSASL", "SunPCSC", "Apple"}
 PQ_NAME = re.compile(r"(?i)(?<![A-Za-z0-9])(?:ml[-_]?kem[-_]?(?:512|768|1024)|ml[-_]?dsa[-_]?(?:44|65|87)|kyber(?:512|768|1024)|"
-                     r"dilithium[235]|slh[-_]?dsa(?:[-_A-Za-z0-9]|\.(?=sha2|shake))*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:512|1024)?|fn[-_]?dsa(?:[-_]?(?:512|1024))?|"
+                     r"dilithium[235]|slh[-_]?dsa(?:[-_A-Za-z0-9]|\.(?=sha2|shake))*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:padded[-_]?)?(?:512|1024)?|fn[-_]?dsa(?:[-_]?(?:512|1024))?|"
                      r"haetae[-_]?(?:2|3|5|120|180|260)?|aimer[-_]?(?:128|192|256)?[fs]?|smaug[-_]?t[-_]?(?:1|3|5)?|ntru[-_]?(?:\+|plus)(?:[-_]?\d+)?)"
                      r"(?![A-Za-z0-9])")
 BC_PROVIDER = re.compile(r"\bSecurity\s*\.\s*(?:addProvider|insertProviderAt)\s*\(\s*new\s+(BouncyCastle(?:PQC|JSSE|Fips)?Provider)\s*\(")
@@ -413,9 +413,9 @@ def _classify(name):
         if m[1] == "128":
             return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(SLH-DSA-128)"
         return name, PQC, NIST_OTHER_PQ, f"SLH-DSA-{m[1]}(FIPS 205)"
-    if re.search(r"falcon[-_]?512|fn[-_]?dsa[-_]?512", low):
+    if re.search(r"falcon[-_]?(?:padded[-_]?)?512|fn[-_]?dsa[-_]?512", low):
         return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(Falcon-512·FN-DSA-512)"
-    if re.search(r"slh[-_]?dsa|sphincs|falcon|fn[-_]?dsa|\bhqc|ntru|\blms\b|xmss", low):
+    if re.search(r"slh[-_]?dsa|sphincs|falcon|fn[-_]?dsa|\bhqc|ntru|(?<![a-z])(?:lms|hss)(?![a-z])|xmss", low):
         return name, PQC, NIST_OTHER_PQ, "양자내성"
     if SHOR_ALG.search(name.strip()):
         return name, SHOR, NIST_PK, "양자 컴퓨터로 깨지는 공개키 알고리즘"

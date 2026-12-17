@@ -190,6 +190,8 @@ RESIDUE_CASES = [
     R("c/Wq14.py", 'sig = oqs.Signature("Falcon-512")', G_WEAK_PQC=L),
     R("c/Wq15.rs", 'let alg = "fn_dsa_512";', G_WEAK_PQC=L),
     R("c/WqNo5.py", 'sig = oqs.Signature("Falcon-1024")', G_WEAK_PQC=None),
+    R("c/Wq16.py", 'sig = oqs.Signature("Falcon-padded-512")', G_WEAK_PQC=L),
+    R("c/WqNo6.py", 'n = "falcon-5120"', G_WEAK_PQC=None),
     R("c/WqNo1.java", 'String a = "ML-KEM-768";', G_WEAK_PQC=None),
     R("c/WqNo3.java", 'String a = "SLH-DSA-SHA2-192s";', G_WEAK_PQC=None),
     R("c/WqNo2.java", 'String a = "Dilithium3";', G_WEAK_PQC=None),
@@ -258,8 +260,11 @@ EXPECT_TREE = {
     "e/SigSlh.py": 'a = "SLH-DSA-SHA2-192s"\nb = "slh_dsa_shake_256f"\nc = "SLHDSA-SHA2-256s"\nd = "SLH-DSA-SHA2-128s"\ne = "SPHINCS+-SHA2-192s-simple"\nf = "SLHDSA_SHA2_192s"\ng = "slh-dsa-shake-128f"\nh = slhdsa.SHA2_192s\n',
     "e/KpqcKem.py": 'kem = kpqc.KEM("SMAUG-T3")\nkem2 = kpqc.KEM("NTRU+576")\nkem3 = "ntruplus"\n',
     "e/KpqcSig.py": 'sig = kpqc.Signature("HAETAE3")\nsig2 = kpqc.Signature("AIMer128f")\nnote = "disclaimer"\n',
-    "e/SigFn.py": 'a = "Falcon-1024"\nb = "fn_dsa_1024"\nc = "FN-DSA-512"\n',
-    "e/SigHbs.java": 'String a = "XMSS-SHA2_10_256";\nString b = "LMS_SHA256_M32_H10";\nKeyPairGenerator k = KeyPairGenerator.getInstance("XMSS", "BCPQC");\nString d = "leanXMSS";\n',
+    "e/SigFn.py": 'a = "Falcon-1024"\nb = "fn_dsa_1024"\nc = "FN-DSA-512"\nd = "falcon_padded_1024"\ne = "falcon_1024x768"\nf = "falcon10240"\n',
+    "e/SigHbs.java": ('String a = "XMSS-SHA2_10_256";\nString b = "LMS_SHA256_M32_H10";\nString c = "XMSSMT-SHAKE256_20/2_192";\n'
+                      'String d = "lms_sha256_n24_h5";\nString e = "leanXMSS_SHA2_10_256";\nString f = "XMSS-SHA2_10_512";\n'
+                      'String g = "XMSS-SHAKE_10_256";\nString h = "LMS";\nString i = "HSS";\nString j = "lms_shared_secret";\n'
+                      'KeyPairGenerator k = KeyPairGenerator.getInstance("XMSS", "BCPQC");\nString m = "LMS_SHA256_M16_H5";\n'),
     "e/Cm.java": "// ML-KEM-768 ML-DSA-65\n",
     "e/README.md": "ML-KEM-768 and ML-DSA-65\n",
     "src/test/java/e/KemTest.java": 'String a = "ML-KEM-768"; String b = "ML-DSA-65";\n',
@@ -377,7 +382,7 @@ class ResidueRules(unittest.TestCase):
 
     def test_expect_counts_code_lines_outside_test_paths(self):
         self.assertEqual(self.expect["expect"], {"E-MLKEM768": 6, "E-MLKEM1024": 2, "E-MLDSA65": 4, "E-MLDSA87": 1, "E-SLHDSA": 5,
-                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 2, "E-HBS": 3})
+                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 3, "E-HBS": 4})
 
     def test_every_rule_and_alternative_has_rows(self):
         rules = rulesrc.residue_rules()
@@ -461,10 +466,12 @@ class AllowRules(unittest.TestCase):
               "rsa.GenerateKey(rand.Reader, 2048)", "SigningKey.generate()", "crypto.createSign('SHA256')",
               "crypto.publicEncrypt(pub, buf)", "crypto.generateKeyPair('rsa', o, cb)", "crypto.generateKeyPairSync('ec', o)",
               "jwt.encode(claims, key, algorithm='RS256')", "tok.SignedString(key)", "Jwts.builder().signWith(key).compact()",
-              "x509.CreateCertificate(rand.Reader, t, t, pub, priv)"]
+              "x509.CreateCertificate(rand.Reader, t, t, pub, priv)", "const w = Wallet.createRandom();",
+              "acct = w3.eth.account.create()", "k = coincurve.PrivateKey()", "const s = new Wallet(pk, provider);"]
     NOT_WRITES = ["pub.verify(sig, data)", "priv.decrypt(c)", "crypto.privateDecrypt(k, b)", "s.initVerify(k);", "x.generated()",
                   "c.init(Cipher.DECRYPT_MODE, k);", "byte[] signature = s;", "jwt.decode(tok, key, algorithms=['RS256'])",
-                  "Jwts.parser().verifyWith(key)", "x509.ParseCertificate(der)"]
+                  "Jwts.parser().verifyWith(key)", "x509.ParseCertificate(der)", "w.connect(provider)", "acct.address",
+                  "verifyMessage(m, sig)", "Wallet.fromPhraseHelper(m)", "myaccounts.created"]
 
     def test_write_operations(self):
         for t in self.WRITES:
@@ -495,10 +502,54 @@ class AllowRules(unittest.TestCase):
             ("src/Box.java", 'Signature.getInstance("MLDSA65-ECDSA-P256-SHA512");', "ECDSA", rules.COMPOSITE_REASON),
             ("src/Box.java", 'Signature.getInstance("MLDSA44-RSA2048-PSS-SHA256");', "RSA", None),
             ("src/Box.java", 'Signature.getInstance("SHA256withECDSA"); // MLDSA65-ECDSA-P256-SHA512 later', "ECDSA", None),
+            # A wallet signing key is not the classical half of a hybrid key exchange, and a legacy name does not allow a new one.
+            ("src/w.ts", "const mlkemWallet = Wallet.createRandom();", "secp256k1(ethers Wallet)", None),
+            ("src/w.ts", "const legacyWallet = Wallet.fromPhrase(phrase);", "secp256k1(ethers Wallet)", None),
+            ("src/w.py", "legacy_acct = w3.eth.account.create()", "secp256k1(Python eth_account)", None),
         ]
         for path, text, alg, want in rows:
             with self.subTest(path=path, text=text):
                 self.assertEqual(rules.allow_reason(path, text, alg), want)
+
+    def test_wallet_rows_are_not_hybrid(self):
+        tmp = tempfile.mkdtemp(prefix="pqproof-wallet-hyb-")
+        try:
+            write_tree(tmp, {"w.ts": "function f(a, b, p) {\n  const k = x25519.getSharedSecret(a, b);\n  const m = ml_kem768.encapsulate(p);\n"
+                                     "  const w = Wallet.createRandom();\n}\n",
+                             "a.rs": "use secp256k1::{Secp256k1, SecretKey};\nuse x25519_dalek::StaticSecret;\nuse ml_kem::MlKem768;\n"
+                                     "fn f() {\n  let s: StaticSecret = x25519_dalek::StaticSecret::random();\n  let c = MlKem768::encapsulate(&s);\n}\n",
+                             "b.rs": "use x25519_dalek::StaticSecret;\nuse ml_kem::MlKem768;\nfn g() { let s = StaticSecret::random(); }\n"})
+            lines = rules.Lines(tmp)
+
+            def row(loc, use, alg):
+                return {"위치": loc, "용도": use, "알고리즘·키 길이": alg, "양자 위협": "쇼어로 깨짐", "근거·비고": ""}
+
+            items, _, _ = rules.merge_cbom([row("w.ts:4", "서명", "secp256k1(ethers Wallet)"), row("a.rs:1", "서명", "secp256k1(secp256k1 crate)"),
+                                      row("a.rs:2", "키교환", "X25519(x25519-dalek)"), row("b.rs:1", "키교환", "X25519(x25519-dalek)")],
+                                     [], lines, False)
+            got = {it["loc"]: it["status"] for it in items}
+            # a.rs:2 is a Rust import whose only use is an X25519 line next to ML-KEM in one function; b.rs uses it alone.
+            self.assertEqual(got, {"w.ts:4": "block", "a.rs:1": "block", "a.rs:2": "allow", "b.rs:1": "block"})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_rust_and_versioned_go_imports(self):
+        rows = [("a.rs", "use secp256k1::{Secp256k1, SecretKey};", ["Secp256k1", "SecretKey"]),
+                ("a.rs", "use k256::ecdsa::SigningKey;", ["SigningKey"]), ("a.rs", "use ed25519_dalek::SigningKey as EdKey;", ["EdKey"]),
+                ("a.rs", "pub(crate) use x25519_dalek::{self, StaticSecret};", ["x25519_dalek", "StaticSecret"]),
+                ("a.rs", "extern crate secp256k1;", ["secp256k1"]), ("a.rs", "use k256::*;", None),
+                ("a.rs", "use solana_sdk::{signature::{Keypair, Signer}};", None), ("a.rs", "let k = 1;", None),
+                ("a.go", 'import "github.com/btcsuite/btcd/btcec/v2"', ["btcec"]), ("a.go", 'import "crypto/ecdh"', ["ecdh"])]
+        for path, text, want in rows:
+            with self.subTest(text=text):
+                self.assertEqual(rules.imported_names(path, text), want)
+
+    def test_floor_does_not_read_pq_signature_names_as_dsa(self):
+        self.assertFalse(rules.below_floor("FN-DSA-1024,ECDSA"))
+        self.assertFalse(rules.below_floor("fn_dsa_1024"))
+        self.assertFalse(rules.below_floor("slh_dsa_128"))
+        self.assertTrue(rules.below_floor("DSA-1024"))
+        self.assertTrue(rules.below_floor("ECDSA,DSA-1024"))
 
     def test_comment_rows_by_language(self):
         tmp = tempfile.mkdtemp(prefix="pqproof-incomment-")

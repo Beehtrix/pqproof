@@ -56,7 +56,7 @@
 #   PQPROOF_LANG=en | ko   판정 명령의 화면 글 언어(기본 ko). --lang 을 주면 그것이 이긴다. 결과 폴더는 바뀌지 않는다
 #   PROFILE=nist-cat3 | cnsa2 | kpqc | chain   알고리즘 프로필(scan/profiles.json). 기본 nist-cat3: c-expect 가 ML-KEM-768·1024, ML-DSA-65·87 을 센다.
 #                          cnsa2 는 ML-KEM-1024·ML-DSA-87 만 세고 b-tls 가 SecP384r1MLKEM1024 를 홀로 제시한다. kpqc 는 국내 KpqC 도 센다.
-#                          chain 은 블록체인 지갑용: sig 에 FN-DSA-1024(FIPS 206 초안)와 LMS·XMSS(SP 800-208)도 센다
+#                          chain 은 블록체인 지갑용: sig 에 FN-DSA-1024(FIPS 206 은 아직 나오지 않음)와 SP 800-208 LMS·XMSS·XMSS^MT 파라미터 세트 이름도 센다
 # 출력 폴더의 deck.json 은 발표 자료·대시보드용 요약이다(receipt.json에서 결정적으로 만든다)
 # 진행: 단계마다 stderr 에 'pqproof: [n/6] ...' 줄과 걸린 시간을 찍는다. 맨 앞 줄은 적용 설정이고, 설정 이름 오타(REQUIRE_REVEIW 등)와
 #   모르는 PQPROOF_ 이름은 경고한다. 설정 설명(영어): guide/configuration.md

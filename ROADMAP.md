@@ -65,9 +65,9 @@ From 1.0 a change that can move a verdict needs a new MAJOR version ([CHANGELOG.
 - KpqC reference KATs: add new versions to `scan/kat-kpqc.json` when a KS standard or a new reference release comes out.
 - A PQC-only profile that does not count a hybrid result as finished (NIST IR 8547, section 3.2).
 - An agility signal: algorithm names fixed in code against names read from configuration (NIST IR 8547, section 1.1).
-- LMS and XMSS (NIST SP 800-208) as expected firmware signatures under the cnsa2 profile (CNSA 2.0 FAQ).
+- LMS and XMSS (NIST SP 800-208) as expected firmware signatures under the cnsa2 profile (CNSA 2.0 FAQ). The chain profile counts their parameter-set names from ruleset 14.
 - More mappings as public documents come out.
-- FIPS 206 (FN-DSA) and FIPS 207 (HQC) once NIST publishes them.
+- FIPS 206 (FN-DSA) and FIPS 207 (HQC) in the default profiles once NIST publishes them. FN-DSA-1024 names count under the chain profile from ruleset 14.
 
 ## Under review
 
