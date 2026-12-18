@@ -179,6 +179,7 @@ function ftype(b) {
   if (b ~ /\.(xml|html|htm|svg|vue)$/) return "xml"
   if (b ~ /\.sql$/) return "sql"
   if (b ~ /\.(md|txt|adoc|rst)$/) return "doc"
+  if (b ~ /\.([0-9]|ronn)$/ || b ~ /^(README|CHANGES|CHANGELOG|ChangeLog|NEWS|HISTORY|AUTHORS|INSTALL|TODO|PROTOCOL)([.-][A-Za-z0-9_.-]+)?$/) return "doc"
   return "code"
 }
 function splitc(s,   i, n, c, two, code, com, instr, q) {

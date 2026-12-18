@@ -249,6 +249,10 @@ RESIDUE_CASES = [
     R("svc/src/integrationTest/java/a/ItKeys.java", 'KeyFactory.getInstance("RSA");', G_RSA=T),
     R("web/__mocks__/keys.js", "const k = crypto.generateKeyPairSync('rsa');", G_RSA=T),
     R("spec/keys_spec.rb", "key = OpenSSL::PKey::RSA.new(2048)", G_RSA=T),
+    R("regress/keys.sh", "ssh-keygen -t rsa -f k", G_RSA=T),
+    R("lib/regress/keys.sh", "ssh-keygen -t rsa -f k", G_RSA=L),
+    R("rs/src/tests.rs", "let k = RsaPrivateKey::new(&mut rng, 2048);", G_RSA=T),
+    R("rs/src/latest.rs", "let k = RsaPrivateKey::new(&mut rng, 2048);", G_RSA=L),
     R("c/Comp1.java", 'Signature s = Signature.getInstance("MLDSA65-ECDSA-P256-SHA512", "BC");', G_EC=A, G_CURVE=A),
     R("c/Comp2.java", 'String a = "id-MLDSA87-RSA4096-PSS-SHA512";', G_RSA=A),
     R("c/Comp3.java", 'String a = "MLDSA44-RSA2048-PSS-SHA256";', G_RSA=L, G_WEAK_PQC=L),
@@ -369,6 +373,18 @@ class ResidueRules(unittest.TestCase):
         rsa = parsed["rules"]["G-RSA"]
         self.assertEqual((rsa["code"], rsa["comment"]), (1, 5), rsa)
         self.assertEqual([x["path"] for x in rsa["lines"] if x["type"] == "LEFT"], ["c/inc.c"])
+
+    def test_man_pages_and_plain_docs_are_docs(self):
+        # Counted here for the same reason as x22. From ruleset 14.
+        g = os.path.join(self.tmp, "docs14")
+        write_tree(g, {"d/ssh-keygen.1": ".It Fl t Cm rsa\n", "d/ssh-keygen.0": "Generate an RSA host key.\n",
+                       "d/age.1.ronn": "encrypt to RSA keys\n", "d/ChangeLog": "add RSA-SHA2 signatures\n",
+                       "d/PROTOCOL.agent": "RSA keys use rsa-sha2-256\n", "d/README": "RSA support\n",
+                       "d/READMEx": "rsa_key = load()\n", "d/keys.10": "rsa_key = load()\n", "d/README.sh": "rsa_key=$(load)\n"})
+        parsed, _ = residue(g)
+        rsa = parsed["rules"]["G-RSA"]
+        self.assertEqual((rsa["code"], rsa["comment"]), (3, 6), rsa)
+        self.assertEqual(sorted(x["path"] for x in rsa["lines"] if x["type"] == "LEFT"), ["d/README.sh", "d/READMEx", "d/keys.10"])
 
     def test_link_is_not_followed(self):
         # Nothing outside the tree is read; prove's a-input lists the link and leaves it undecided.

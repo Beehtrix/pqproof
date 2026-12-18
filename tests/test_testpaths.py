@@ -38,6 +38,10 @@ CASES = [
     ("src/main/kotlin/BoxTests.kt", False), ("src/main/resources/fixtures/keys.yml", False),
     ("lib/examples/a.py", False), ("pkg/samples/b.go", False), ("internal/mocks/kms.go", False), ("src/mocks/Kms.java", False),
     ("app/spec/x.rb", False),
+    ("regress/agent.sh", True), ("regress/unittests/sshkey/test_file.c", True), ("lib/regress/a.c", False),
+    ("progress/a.c", False), ("regression/a.c", False),
+    ("rustls/src/client/test.rs", True), ("src/tests.rs", True), ("src/latest.rs", False), ("src/test_util.rs", False),
+    ("src/contest.rs", False),
 ]
 
 
