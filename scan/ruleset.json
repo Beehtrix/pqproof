@@ -1336,7 +1336,7 @@
    "aliases": []
   },
   "14": {
-   "sha256": "743201ebc67c4d8929cd4ea0897de4dc957f76fdf1a90fa0f3ac2a799ee34ccf",
+   "sha256": "48d1d4d728b7f410b09d9531351ea736d52664ece72e944978bf472cbdb9cf25",
    "since": "0.14.0",
    "verdict_impact": "yes",
    "files": [
@@ -1370,7 +1370,7 @@
     },
     {
      "path": "scan/cbom-scan.sh",
-     "sha256": "30245976d50f3bce49cd7fd9eae92e7f2a8d2d4431a970686d01cd4ec9105e16"
+     "sha256": "41bfe9952d74eb5b7f317d550a75cb7321d93b20d456418298af71b3b96d379e"
     },
     {
      "path": "scan/kat",
@@ -1398,7 +1398,7 @@
     }
    ],
    "comment_free": {
-    "sha256": "1bfc90af4073618f0e7c5374a58bd60974cf50db590df389f066a31300ba7c5e",
+    "sha256": "f1fc16b5df67e3d77e963c66a0a33dc836381f2d3ec4fffa5450e2d33b523966",
     "files": [
      {
       "path": "pqlite/allowlist.py",
@@ -1430,7 +1430,7 @@
      },
      {
       "path": "scan/cbom-scan.sh",
-      "sha256": "f7f10e44eb01efa3c053f0ed60c4da48e38cc0cda6743ee8858e33470f698660"
+      "sha256": "cba00f4d1eb6db3cd4eb04e97b41c0962fc3f649cc8e3c700f44e5fbd37d248f"
      },
      {
       "path": "scan/kat",

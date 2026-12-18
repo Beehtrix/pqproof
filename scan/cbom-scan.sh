@@ -1068,7 +1068,10 @@ CMD="$0 $*"; TS=$(date +%Y%m%d-%H%M%S); OUT=${OUT:-$HERE/evidence}; mkdir -p "$O
 case "${1:-}" in
   --selftest) selftest; render "$OUT/cbom-selftest.md" "$OUT/cbom-selftest.csv" "$CMD"; echo "→ $OUT/cbom-selftest.md"; [ $FAIL = 0 ];;
   ""|-h|--help) sed -n '2,10p' "$0"; exit 2;;
-  *) scan "$@"; render "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv" "$CMD"
+  *) scan "$@"
+     # add() cannot write once $TMP is gone, and the run would end with exit 0 and an empty table
+     [ -f "$ROWS" ] && [ -f "$SEEN" ] || { echo "cbom-scan: $TMP disappeared during the scan; no table written" >&2; exit 2; }
+     render "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv" "$CMD"
      echo "CBOM $(wc -l < "$ROWS" | tr -d ' ')건 → $OUT/cbom-$TS.md, $OUT/cbom-$TS.csv"
      cut -f5 "$ROWS" | sort | uniq -c | sort -rn;;
 esac

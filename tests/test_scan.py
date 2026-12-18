@@ -276,5 +276,33 @@ class SlhDsaOidNames(unittest.TestCase):
         self.assertEqual(rows["gen-192s.crt:1"]["pr"], "참고")
 
 
+class LostTempFolder(unittest.TestCase):
+    SCRIPT = SlhDsaOidNames.SCRIPT
+    FIXTURES = SlhDsaOidNames.FIXTURES
+
+    def test_a_temporary_folder_lost_mid_scan_is_a_failure(self):
+        """A lost $TMP used to end with exit 0 and an empty table, which prove.py read as a scan that found nothing."""
+        real = next((c for c in ("/opt/homebrew/bin/openssl", "/usr/local/opt/openssl/bin/openssl", shutil.which("openssl"))
+                     if c and os.access(c, os.X_OK)), None)
+        if real is None:
+            self.skipTest("no openssl")
+        with tempfile.TemporaryDirectory() as d:
+            tmp, tree, evidence = (os.path.join(d, n) for n in ("tmp", "tree", "evidence"))
+            os.mkdir(tmp)
+            os.mkdir(tree)
+            shutil.copy(self.FIXTURES / "gen-192s.crt", tree)
+            # the first openssl call after mktemp (reading the certificate) removes the scanner's folder
+            wrapper = pathlib.Path(d, "openssl")
+            wrapper.write_text(f'#!/bin/sh\nfor x in "{tmp}"/cbom.*; do [ -d "$x" ] && rm -r "$x"; done\nexec "{real}" "$@"\n')
+            wrapper.chmod(0o755)
+            out = subprocess.run([os.environ.get("BASH", "bash"), str(self.SCRIPT), tree], capture_output=True, text=True,
+                                 env={**os.environ, "OUT": evidence, "TMPDIR": tmp, "OPENSSL": str(wrapper),
+                                      "SKIP_DIRS": str(self.FIXTURES.parent / "skip-dirs"),
+                                      "TEST_PATHS": str(self.FIXTURES.parent / "test-paths.ere")})
+            self.assertEqual(out.returncode, 2, out.stdout[-500:] + out.stderr[-1500:])
+            self.assertIn("disappeared during the scan", out.stderr)
+            self.assertEqual(sorted(pathlib.Path(evidence).glob("cbom-*.csv")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
