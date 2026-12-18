@@ -149,6 +149,50 @@ class Runs(unittest.TestCase):
             self.assertEqual(prove.main(["--inventory"]), 2)
             self.assertEqual(prove.main(["--check", PQC, PQC]), 2)
 
+    def failing_scan(self, marker):
+        """A CBOM_SCAN that exits 2 on a tree holding `marker` and runs the real scanner on the others."""
+        stub = os.path.join(self.tmp, f"cbom-stub-{marker}.sh")
+        pathlib.Path(stub).write_text(f'#!/bin/sh\n[ -e "$1/{marker}" ] && exit 2\nexec bash "{prove.CBOM_SCAN}" "$@"\n')
+        return stub
+
+    def copy_with(self, src, name, marker):
+        d = os.path.join(self.tmp, name)
+        shutil.copytree(src, d)
+        pathlib.Path(d, marker).write_text("x\n")
+        return d
+
+    def test_a_failed_scan_of_the_original_leaves_a_cbom_open(self):
+        # a failed original scan hides deleted files and allowlist hits, so a-cbom cannot pass on the converted side alone
+        orig = self.copy_with(CLASSIC, "orig-failscan", "FAILSCAN")
+        r, _, _ = prove.run(orig, PQC, prove.Params({"ALLOW": "none", "RECON": "none", "CBOM_SCAN": self.failing_scan("FAILSCAN")}),
+                            os.path.join(self.tmp, "out-failscan"), None, quiet=True)
+        st = {c["id"]: c for c in r["checks"]}
+        self.assertEqual(st["a-cbom"]["status"], "undecided", st["a-cbom"])
+        self.assertIn("원본 cbom-scan 실패", st["a-cbom"]["actual"])
+        self.assertFalse(r["cbom"]["orig"]["cbom_scan_ok"])
+
+    def test_api_expect_is_open_when_the_scan_failed(self):
+        # only cbom-scan reads Node key generation, so with EXPECT_FROM=api a failed scan finds no ML-KEM or ML-DSA call
+        orig, fixed = os.path.join(self.tmp, "node-orig"), os.path.join(self.tmp, "node-fixed")
+        for d, alg in ((orig, ("rsa", "rsa")), (fixed, ("ml-kem-768", "ml-dsa-65"))):
+            os.makedirs(d)
+            pathlib.Path(d, "keys.js").write_text(f"const crypto = require('crypto');\nconst a = crypto.generateKeyPairSync('{alg[0]}');\n"
+                                                  f"const b = crypto.generateKeyPairSync('{alg[1]}');\n")
+            pathlib.Path(d, "util.js").write_text("module.exports = {};\n")
+        pathlib.Path(fixed, "FAILSCAN2").write_text("x\n")
+        r, _, _ = prove.run(orig, fixed, prove.Params({"ALLOW": "none", "RECON": "none", "EXPECT_FROM": "api",
+                                                          "CBOM_SCAN": self.failing_scan("FAILSCAN2")}),
+                            os.path.join(self.tmp, "out-failscan2"), None, quiet=True)
+        st = {c["id"]: c["status"] for c in r["checks"]}
+        self.assertEqual((st["a-cbom"], st["c-expect"]), ("undecided", "undecided"), st)
+
+    def test_inventory_after_a_failed_scan_is_not_complete(self):
+        tree = self.copy_with(CLASSIC, "inv-failscan", "FAILSCAN3")
+        s, code = prove.inventory(tree, prove.Params({"CBOM_SCAN": self.failing_scan("FAILSCAN3")}),
+                                  os.path.join(self.tmp, "out-inv-failscan"), quiet=True)
+        self.assertEqual(code, 3)
+        self.assertFalse(s["cbom"]["cbom_scan_ok"])
+
     def test_readme_in_the_result_folder_is_checked(self):
         out = os.path.join(self.tmp, "out-readme")
         r, _, _ = prove.run(CLASSIC, PQC, prove.Params({"ALLOW": "none", "RECON": "none"}), out, self.cache, quiet=True)

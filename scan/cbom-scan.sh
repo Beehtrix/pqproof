@@ -88,6 +88,10 @@ MLKEM=0; "$O" list -kem-algorithms 2>/dev/null | grep -qi 'ml-kem' && MLKEM=1
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/cbom.XXXXXX") || exit 2
 trap 'set +f; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
 ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS"; : > "$SEEN"
+# add() runs in pipeline subshells, so a failed write reaches the main shell as a signal
+WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS")
+# a vanished or replaced folder or row file means rows were lost even if every later write worked
+tmp_ok() { [ "$WERR" = 0 ] && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ -f "$SEEN" ]; }
 
 PRUNE=""; GX=""
 CODE='--include=*.java --include=*.kt --include=*.scala --include=*.groovy --include=*.py --include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.go --include=*.rb --include=*.php --include=*.cs --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs --include=*.swift'
@@ -164,7 +168,7 @@ seen() { grep -Fxq -- "$1" "$SEEN"; }
 add() {
   local k; case "$5" in P1) k=1;; P2) k=2;; P3) k=3;; 확인) k=4;; *) k=5;; esac
   case "$7" in 주석|"주석 · "*|테스트·예제|"테스트·예제 · "*) k=$((k+10));; esac  # prefix only: pqlite/rules.py cbom_flags reads the note head, not the excerpt
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS"; printf '%s\n' "$1" >> "$SEEN"
+  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS" && printf '%s\n' "$1" >> "$SEEN"; } || kill -USR1 "$$"
 }
 flag_of() {
   local t=${2#"${2%%[![:space:]]*}"} b=${1##*/}; FL=""
@@ -611,6 +615,8 @@ hostkey_name() { case "$(lc "${1##*/}")" in *mldsa*) echo "ML-DSA(파일 이름 
 scan_ssh() {
   find "$ROOT" $PRUNE -type f \( -name 'sshd_config*' -o -name ssh_config -o -path '*/sshd_config.d/*' -o -path '*/ssh_config.d/*' -o -path '*/.ssh/config' \) -print 2>/dev/null | skip_out "$SKIPL" |
   while IFS= read -r f; do
+    # sshd_config.5 and its formatted .0 page are the manual, not a configuration
+    case "$f" in *.[0-9]) head -1 "$f" 2>/dev/null | grep -q -E '^[.'"'"']\\"|^\.(TH|Dd|Dt|so)[[:space:]]|^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\)' && continue;; esac
     local r=${f#"$ROOT"/} dn="" ; case "$r" in */*_config.d/*) dn="드롭인: 먼저 읽힌 값 적용(sshd -T로 실효값 확인)";; esac
     [ -r "$f" ] || { add "$r" "키교환·서명(SSH)" "SSH 설정(읽기 권한 없음)" 미확인 확인 "sudo로 다시 스캔 또는 sudo sshd -T" "RHEL 계열은 sshd_config 0600·sshd_config.d 0700(CentOS Stream 9 openssh.spec)"; continue; }
     grep -n -i -E '^[[:space:]]*(hostkey|kexalgorithms|ciphers|macs|hostkeyalgorithms|pubkeyacceptedalgorithms|pubkeyacceptedkeytypes|casignaturealgorithms)[[:space:]=]' "$f" |
@@ -672,7 +678,7 @@ pair_keys() {
       while (1) { k = index(r, sep); p = (k ? substr(r, 1, k - 1) : r); if (p != "주석" && p != "테스트·예제") break
         f = f p sep; r = (k ? substr(r, k + length(sep)) : "") }
       $8 = f n (r == "" ? "" : sep r) }
-    { print }' "$ROWS" > "$TMP/rows2" && mv "$TMP/rows2" "$ROWS"
+    { print }' "$ROWS" > "$TMP/rows2" && cat "$TMP/rows2" > "$ROWS" && rm -f "$TMP/rows2"  # same file: tmp_ok compares its inode
 }
 key_row() {
   local t a o
@@ -1069,9 +1075,14 @@ case "${1:-}" in
   --selftest) selftest; render "$OUT/cbom-selftest.md" "$OUT/cbom-selftest.csv" "$CMD"; echo "→ $OUT/cbom-selftest.md"; [ $FAIL = 0 ];;
   ""|-h|--help) sed -n '2,10p' "$0"; exit 2;;
   *) scan "$@"
-     # add() cannot write once $TMP is gone, and the run would end with exit 0 and an empty table
-     [ -f "$ROWS" ] && [ -f "$SEEN" ] || { echo "cbom-scan: $TMP disappeared during the scan; no table written" >&2; exit 2; }
+     tmp_ok || { echo "cbom-scan: $TMP changed or a row write failed during the scan; no table written" >&2; exit 2; }
      render "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv" "$CMD"
+     # render ends with a pipeline, so its status says nothing about the sort or the two writes
+     n=$(awk '!s[$0]++' "$ROWS" | wc -l | tr -d ' ')
+     if ! tmp_ok || [ "$(wc -l < "$TMP/sorted" 2>/dev/null | tr -d ' ')" != "$n" ] || [ ! -s "$OUT/cbom-$TS.md" ] \
+        || [ "$(wc -l < "$OUT/cbom-$TS.csv" 2>/dev/null | tr -d ' ')" != "$((n + 1))" ]; then
+       rm -f "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv"; echo "cbom-scan: the table could not be written in full; no table written" >&2; exit 2
+     fi
      echo "CBOM $(wc -l < "$ROWS" | tr -d ' ')건 → $OUT/cbom-$TS.md, $OUT/cbom-$TS.csv"
      cut -f5 "$ROWS" | sort | uniq -c | sort -rn;;
 esac

@@ -73,7 +73,7 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 1. 규칙 파일과, `tests/test_rule_sync.py`가 대조하는 사본을 함께 고칩니다: `pqlite/rules.py`의 `FAMILIES`, `WRITEOPS`, `ALLOWLINE`, `LEGACY_FILE`, `src/pqproof/sarif.py`의 `COUNTED_GEN`, `FAMILY_EN`, `RULES`.
 2. `tests/test_rules.py`에 그 규칙이 잡아야 하는 행과, 잡으면 안 되는 비슷한 행을 하나씩 넣습니다. 행이 없는 규칙이나 패턴 대안은 이 시험에서 실패합니다. 알려진 빈틈을 고친 것이면 그 시험을 뒤집고 `KNOWN_GAPS`에서 번호를 지웁니다. `tests/code_mutants.py`가 가리키는 코드가 옮겨졌으면 그 검색 문자열도 고칩니다.
 3. `python3 -I tests/mutations/run_mutations.py --strict --golden tests/golden/verdicts.json --diff-golden /tmp/moved.md`를 돌립니다. 판정, 검사 상태, 개수가 움직였고 그것이 의도한 변화라면 `--write-golden`으로 golden 파일을 다시 씁니다.
-4. `scan/ruleset.json`에 규칙 묶음 항목을 더합니다(해시는 `python3 -I -B pqlite/version.py --ruleset-json`이 찍습니다). 새 이름, `since`(그 묶음을 처음 싣는 판), `verdict_impact`, `files`를 적고 `current`로 둡니다.
+4. `scan/ruleset.json`에 규칙 묶음 항목을 더합니다(해시는 `python3 -I -B pqlite/version.py --ruleset-json`이 찍습니다). 새 이름, `since`(그 묶음을 처음 싣는 판), `verdict_impact`, `files`를 적고 `current`로 둡니다. `current` 묶음이 아직 출시 전이면 뒤의 변경은 새 이름 대신 그 묶음의 해시를 그 자리에서 다시 적습니다(묶음 13과 14가 그랬습니다). 출시한 묶음은 바꾸지 않습니다.
 5. `CHANGELOG.md`의 `[Unreleased]`에 3단계의 표와 함께 "Verdict impact: yes"를 적습니다. 판정이 바뀌는 변경은 0.x 동안 MINOR 판으로 나갑니다(`tests/version_policy.py`가 지킵니다).
 6. DESIGN.md의 표를 고칩니다.
 

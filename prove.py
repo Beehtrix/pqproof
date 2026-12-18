@@ -1443,7 +1443,8 @@ def inventory(tree, params, out=None, quiet=False):
         for line in sys_lines:
             print(line)
         print(f"출력: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
-    return summary, 0
+    # no verdict, but a scan that did not finish must not read as a complete survey
+    return summary, (0 if ok else 3)
 
 
 # Security boundary: never build or run the implementation under test. Only the opt-in judge --pq-verify runs it, through pq-verify, with no shell.

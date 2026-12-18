@@ -73,7 +73,7 @@ A rule ID or a value can live in more than one file. For a new or changed rule:
 1. Change the rule file, and the copies that `tests/test_rule_sync.py` checks: `FAMILIES`, `WRITEOPS`, `ALLOWLINE` and `LEGACY_FILE` in `pqlite/rules.py`, `COUNTED_GEN`, `FAMILY_EN` and `RULES` in `src/pqproof/sarif.py`.
 2. Add a row that the rule catches and a near miss it must not catch to `tests/test_rules.py`. A rule or a pattern alternative without a row fails that test. If the change fixes a known gap, flip its test and remove the number from `KNOWN_GAPS`. Update the search strings in `tests/code_mutants.py` if the code they point to moved.
 3. Run `python3 -I tests/mutations/run_mutations.py --strict --golden tests/golden/verdicts.json --diff-golden /tmp/moved.md`. If verdicts, check statuses or counts moved and that is intended, rewrite the golden file with `--write-golden`.
-4. Add a ruleset entry to `scan/ruleset.json` (`python3 -I -B pqlite/version.py --ruleset-json` prints the hashes): a new name, `since` (the release that ships it), `verdict_impact` and `files`, and make it `current`.
+4. Add a ruleset entry to `scan/ruleset.json` (`python3 -I -B pqlite/version.py --ruleset-json` prints the hashes): a new name, `since` (the release that ships it), `verdict_impact` and `files`, and make it `current`. While the `current` ruleset has not been released, a later change records its hashes again in place instead (rulesets 13 and 14 did); a released ruleset never changes.
 5. In `CHANGELOG.md` under `[Unreleased]`, write "Verdict impact: yes" with the table from step 3. A verdict change ships in a MINOR release while the version is 0.x (`tests/version_policy.py` enforces it).
 6. Update the tables in DESIGN.md.
 

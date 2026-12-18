@@ -861,7 +861,9 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
 
     cf, co = cbom["fixed"], cbom["orig"]
     prof = PROFILES[getattr(params, "profile", DEFAULT_PROFILE)]
-    a_status = "fail" if cf["blocking"] else ("undecided" if not cf["cbom_scan_ok"] else ("review" if cf["review"] else "pass"))
+    # a failed scan of the original hides deleted files and allowlist hits, so it leaves a-cbom open too
+    scan_ok = cf["cbom_scan_ok"] and co["cbom_scan_ok"]
+    a_status = "fail" if cf["blocking"] else ("undecided" if not scan_ok else ("review" if cf["review"] else "pass"))
     if a_status == "review" and cf.get("unresolved") and getattr(params, "require_resolved", False):
         a_status = "fail"
     kex = params.scope == "kex"
@@ -927,7 +929,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
           + f" · 허용 {cf['allowed']} · 주석·테스트 {cf['comment_or_test']}" + (f"(시험 {cf['tests']})" if cf.get("tests") else "")
           + f" · 확인 {cf['check']}"
           + (f" · 검토 필요 {cf['review']}(" + review_kinds(cbom_items["fixed"]) + ")" if cf["review"] else "")
-          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if cf["cbom_scan_ok"] else " · cbom-scan 실패")
+          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if cf["cbom_scan_ok"] else " · cbom-scan 실패") + ("" if co["cbom_scan_ok"] else " · 원본 cbom-scan 실패")
           + (f" · 112비트 미만 고전 키 {len(floor_locs)}곳(허용 안 함)" if floor_locs else "")
           + (f" · PQ/PQ 하이브리드 {len(pqpq_locs)}곳" if pqpq_locs else "")
           + (" · REQUIRE_RESOLVED=1" if cf.get("unresolved") and getattr(params, "require_resolved", False) else ""))
@@ -998,7 +1000,8 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
                 n, shown = expect_api(cbom_items["fixed"], prof[e])
                 parts.append(shown)
                 if n < 1:
-                    st = "fail"
+                    # the API rows come from the CBOM scan, so none found by a failed scan is not a miss
+                    st = "fail" if scan_ok or st == "fail" else "undecided"
             elif e in ("kem", "sig"):
                 n, shown = expect_count(jf, prof[e])
                 parts.append(shown)

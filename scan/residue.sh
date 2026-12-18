@@ -124,7 +124,7 @@ echo "INFO 검사 파일 ${#FILES[@]}개 · 건너뛴 키·DB·비밀 모양 파
 LC=$(grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | sed "s#^$ROOT/##" | head -20)
 if [ -n "$LC" ]; then echo "INFO 레거시 호출처(쓰기 경로에서 부르면 안 됨, 사람이 확인):"; echo "$LC" | sed 's/^/      /'; else echo "INFO 레거시 호출처 없음"; fi
 [ ${#FILES[@]} -gt 0 ] || { echo "검사할 파일 없음"; exit 2; }
-printf '%s\n' "${FILES[@]}" > "$TMPD/files"
+printf '%s\n' "${FILES[@]}" > "$TMPD/files" || exit 2
 
 # --- mask start
 MASKFN='function mskv(re, vre,   o, p) {
@@ -168,18 +168,21 @@ function mask(s,   w, v, k, b, t) {
   return MS_S
 }'
 # --- mask end
-LC_ALL=C awk -v RES_LIST="$TMPD/files" "$MASKFN"'
+LC_ALL=C awk -v RES_LIST="$TMPD/files" -v NLIST="${#FILES[@]}" "$MASKFN"'
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 function short(s) { s = trim(s); if (length(s) > 150) s = substr(s, 1, 147) "..."; return s }
-function ftype(b) {
+# roff or mdoc source, or a formatted page or ronn source that starts with NAME(section)
+function manlike(f) { return f ~ /^[.\047]\\"/ || f ~ /^\.(TH|Dd|Dt|so)[ \t]/ || f ~ /^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\)/ }
+function ftype(b, f) {
   if (b ~ /\.(java|js|mjs|cjs|jsx|ts|tsx|kt|kts|go|c|h|cc|cpp|cxx|hpp|hh|cs|php|scala|groovy|dart|m|mm|css|scss|gradle|jsonc|rs|swift|sol)$/ || b ~ /^Jenkinsfile/) return "c"
   if (b ~ /\.py$/) return "py"
+  if (b ~ /\.([0-9][A-Za-z]*|ronn)(\.in)?$/ && manlike(f)) return "doc"
   if (b ~ /\.(sh|bash|zsh|ya?ml|toml|conf|r|rb|tf|tfvars|hcl)$/ || b ~ /^(Dockerfile|Makefile|sshd_config|ssh_config|known_hosts|authorized_keys)/) return "hashtail"
   if (b ~ /\.(properties|cfg|ini|env|example)$/ || b ~ /^(\.dockerignore|\.gitignore|\.env)/) return "hash"
   if (b ~ /\.(xml|html|htm|svg|vue)$/) return "xml"
   if (b ~ /\.sql$/) return "sql"
   if (b ~ /\.(md|txt|adoc|rst)$/) return "doc"
-  if (b ~ /\.([0-9]|ronn)$/ || b ~ /^(README|CHANGES|CHANGELOG|ChangeLog|NEWS|HISTORY|AUTHORS|INSTALL|TODO|PROTOCOL)([.-][A-Za-z0-9_.-]+)?$/) return "doc"
+  if (b ~ /^(README|CHANGES|CHANGELOG|ChangeLog|NEWS|HISTORY|AUTHORS|INSTALL|TODO|PROTOCOL)$/ && f !~ /^#!/) return "doc"
   return "code"
 }
 function splitc(s,   i, n, c, two, code, com, instr, q) {
@@ -231,7 +234,9 @@ function add(r, t, ln, txt) {
   if (CNT[r, t] <= 14) LOC[r, t] = LOC[r, t] (LOC[r, t] == "" ? "" : ",") ln
 }
 BEGIN {
-  while ((getline f < RES_LIST) > 0) ARGV[ARGC++] = f   # 파일 목록은 임시 파일로 받는다(인자 한도, 교차 리뷰 X08)
+  while ((getline f < RES_LIST) > 0) { ARGV[ARGC++] = f; NL++ }
+  if (NL != NLIST) { print "residue: the file list was lost (" NL " of " NLIST ")" > "/dev/stderr"; LOST = 1; exit 2 }
+  # 파일 목록은 임시 파일로 받는다(인자 한도, 교차 리뷰 X08)
   close(RES_LIST)
   ROOT = ENVIRON["RES_ROOT"]; ALLOWLINE = ENVIRON["RES_ALLOWLINE"]; COMPOSITE = ENVIRON["RES_COMPOSITE"]; WRITEOPS = ENVIRON["RES_WRITEOPS"]; ALLOWWR = ENVIRON["RES_ALLOW_WRITEOPS"]; TESTRE = ENVIRON["RES_TESTRE"]; MAINRE = ENVIRON["RES_MAINRE"]; MAXD = 100000
   n = split(ENVIRON["RES_RULES"], LN, "\n"); NRULE = 0
@@ -243,7 +248,7 @@ BEGIN {
 }
 FNR == 1 {
   INBLOCK = 0; INDOC = ""; REL = FILENAME; if (index(REL, ROOT "/") == 1) REL = substr(REL, length(ROOT) + 2)
-  BASE = FILENAME; sub(/.*\//, "", BASE); TYP = ftype(BASE)
+  BASE = FILENAME; sub(/.*\//, "", BASE); TYP = ftype(BASE, $0)
   TP = "/" REL; if (MAINRE != "" && match(TP, MAINRE)) TP = substr(TP, 1, RSTART); ISTEST = (TP ~ TESTRE)  # 본 소스 표시 앞부분만 본다
   ISLEG = (BASE ~ /^Legacy[A-Za-z0-9_]*\.java$/); SEEN[BASE] = 1; NFILES++
 }
@@ -274,6 +279,7 @@ FNR == 1 {
   }
 }
 END {
+  if (LOST) exit 2
   sL = sA = sG = 0; gL = gN = gc = ga = gm = gt = 0; lw = 0; eM = eN = 0
   print ""
   print "[1] 서비스별 전환 대상 자리(SITE 규칙이 있을 때만). 전환 뒤 전부 GONE 또는 ALLOW 여야 한다"

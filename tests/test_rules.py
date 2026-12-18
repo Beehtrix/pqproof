@@ -253,6 +253,8 @@ RESIDUE_CASES = [
     R("lib/regress/keys.sh", "ssh-keygen -t rsa -f k", G_RSA=L),
     R("rs/src/tests.rs", "let k = RsaPrivateKey::new(&mut rng, 2048);", G_RSA=T),
     R("rs/src/latest.rs", "let k = RsaPrivateKey::new(&mut rng, 2048);", G_RSA=L),
+    R("test-ca/gen.sh", "ssh-keygen -t rsa -f ca", G_RSA=T),
+    R("x/attest-ca/gen.sh", "ssh-keygen -t rsa -f ca", G_RSA=L),
     R("c/Comp1.java", 'Signature s = Signature.getInstance("MLDSA65-ECDSA-P256-SHA512", "BC");', G_EC=A, G_CURVE=A),
     R("c/Comp2.java", 'String a = "id-MLDSA87-RSA4096-PSS-SHA512";', G_RSA=A),
     R("c/Comp3.java", 'String a = "MLDSA44-RSA2048-PSS-SHA256";', G_RSA=L, G_WEAK_PQC=L),
@@ -375,16 +377,40 @@ class ResidueRules(unittest.TestCase):
         self.assertEqual([x["path"] for x in rsa["lines"] if x["type"] == "LEFT"], ["c/inc.c"])
 
     def test_man_pages_and_plain_docs_are_docs(self):
-        # Counted here for the same reason as x22. From ruleset 14.
+        # Counted here for the same reason as x22. From ruleset 14: a man page by its first line, a plain doc by its bare name.
         g = os.path.join(self.tmp, "docs14")
-        write_tree(g, {"d/ssh-keygen.1": ".It Fl t Cm rsa\n", "d/ssh-keygen.0": "Generate an RSA host key.\n",
-                       "d/age.1.ronn": "encrypt to RSA keys\n", "d/ChangeLog": "add RSA-SHA2 signatures\n",
-                       "d/PROTOCOL.agent": "RSA keys use rsa-sha2-256\n", "d/README": "RSA support\n",
-                       "d/READMEx": "rsa_key = load()\n", "d/keys.10": "rsa_key = load()\n", "d/README.sh": "rsa_key=$(load)\n"})
+        write_tree(g, {
+            "d/ssh-keygen.1": '.\\" man\n.Dd $Mdocdate$\nGenerate an RSA host key.\n',
+            "d/ssh_config.0": "SSH_CONFIG(5)  File Formats Manual  SSH_CONFIG(5)\nssh-rsa keys are disabled\n",
+            "d/sshd_config.5": '.\\" x\nHostKeyAlgorithms rsa-sha2-256\n',
+            "d/age.1.ronn": "age(1) -- encryption\nencrypt to RSA keys\n",
+            "d/ChangeLog": "add RSA-SHA2 signatures\n",
+            # near misses: a script named like a doc, a suffix, a numbered config, a hashed CA file, a two-digit suffix
+            "d/INSTALL": "#!/bin/sh\nssh-keygen -t rsa -f k\n", "d/INSTALL.ps1": "ssh-keygen -t rsa\n", "d/PROTOCOL.agent": "RSA keys\n",
+            "d/nginx.conf.1": "ssl_certificate rsa.pem;\n", "d/9d6523ce.0": "-----BEGIN RSA PRIVATE KEY-----\n",
+            "d/keys.10": "rsa_key = load()\n"})
         parsed, _ = residue(g)
         rsa = parsed["rules"]["G-RSA"]
-        self.assertEqual((rsa["code"], rsa["comment"]), (3, 6), rsa)
-        self.assertEqual(sorted(x["path"] for x in rsa["lines"] if x["type"] == "LEFT"), ["d/README.sh", "d/READMEx", "d/keys.10"])
+        self.assertEqual((rsa["code"], rsa["comment"]), (6, 5), rsa)
+        self.assertEqual(sorted(x["path"] for x in rsa["lines"] if x["type"] == "LEFT"),
+                         ["d/9d6523ce.0", "d/INSTALL", "d/INSTALL.ps1", "d/PROTOCOL.agent", "d/keys.10", "d/nginx.conf.1"])
+
+    def test_a_lost_file_list_stops_the_scan(self):
+        # the awk run reads the file list from the temporary folder; without it there would be nothing to count
+        g = os.path.join(self.tmp, "lostlist")
+        write_tree(g, {"c/A.java": 'KeyFactory.getInstance("RSA");\n'})
+        real = shutil.which("awk")
+        shim = os.path.join(self.tmp, "awkshim")
+        os.makedirs(shim, exist_ok=True)
+        tmpd = os.path.join(self.tmp, "lostlist-tmp")
+        os.makedirs(tmpd, exist_ok=True)
+        pathlib.Path(shim, "awk").write_text(f'#!/bin/sh\nfor d in "{tmpd}"/residue.*; do rm -f "$d/files"; done\nexec "{real}" "$@"\n')
+        os.chmod(os.path.join(shim, "awk"), 0o755)
+        r = subprocess.run(["bash", str(PROOF / "scan" / "residue.sh"), g], capture_output=True, text=True,
+                           env={**os.environ, "PATH": shim + os.pathsep + os.environ["PATH"], "TMPDIR": tmpd})
+        self.assertEqual(r.returncode, 2, r.stdout[-800:] + r.stderr[-800:])
+        self.assertIn("file list was lost", r.stderr)
+        self.assertNotIn("SUMMARY", r.stdout)
 
     def test_link_is_not_followed(self):
         # Nothing outside the tree is read; prove's a-input lists the link and leaves it undecided.
