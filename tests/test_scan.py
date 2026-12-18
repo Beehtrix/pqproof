@@ -342,6 +342,19 @@ class LostTempFolder(unittest.TestCase):
         out, left = self.run_with("none", "true", path=shim, keypair=True)
         self.check_refused(out, left)
 
+    def test_iconv_dropping_bytes_is_not_a_write_failure(self):
+        # glibc iconv -c exits 1 after dropping invalid bytes, such as a snippet cut inside a Korean character; macOS iconv exits 0
+        real = shutil.which("iconv")
+        if real is None:
+            self.skipTest("no iconv")
+        shim = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, shim)
+        pathlib.Path(shim, "iconv").write_text(f'#!/bin/sh\n"{real}" "$@"\nexit 1\n')
+        os.chmod(os.path.join(shim, "iconv"), 0o755)
+        out, left = self.run_with("none", "true", path=shim)
+        self.assertEqual(out.returncode, 0, out.stderr[-1500:])
+        self.assertEqual(len(left), 2, left)
+
     def test_an_untouched_run_writes_the_table(self):
         out, left = self.run_with("none", "true")
         self.assertEqual(out.returncode, 0, out.stderr[-1500:])

@@ -874,7 +874,8 @@ probe() {
 render() {
   local s="$TMP/sorted"
   sort -t "$TAB" -k1,1n -k2,2 "$ROWS" | awk '!s[$0]++' > "$s"
-  utf() { if command -v iconv >/dev/null; then iconv -c -f UTF-8 -t UTF-8; else cat; fi; }
+  # glibc iconv -c exits 1 after dropping invalid bytes (a snippet cut inside a character); a short table fails the row counts after render
+  utf() { if command -v iconv >/dev/null; then iconv -c -f UTF-8 -t UTF-8 || [ $? = 1 ]; else cat; fi; }
   {
     echo "# 암호 자산 목록(CBOM): ${ROOT}"
     echo
