@@ -413,7 +413,7 @@ def _classify(name):
         if m[1] == "128":
             return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(SLH-DSA-128)"
         return name, PQC, NIST_OTHER_PQ, f"SLH-DSA-{m[1]}(FIPS 205)"
-    if re.search(r"falcon[-_]?(?:padded[-_]?)?512(?![0-9])|fn[-_]?dsa[-_]?512(?![0-9])", low):
+    if re.search(r"(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])", low):
         return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(Falcon-512·FN-DSA-512)"
     if re.search(r"slh[-_]?dsa|sphincs|falcon|fn[-_]?dsa|\bhqc|ntru|(?<![a-z])(?:lms|hss)(?![a-z])|xmss", low):
         return name, PQC, NIST_OTHER_PQ, "양자내성"

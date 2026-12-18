@@ -131,12 +131,14 @@ ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|
                             r"\bjwt\.encode\s*\(|\.SignedString\s*\(|\.signWith\s*\(|\bCreateCertificate\s*\(|"
                             r"(^|[^A-Za-z0-9_])(createRandom|fromPhrase|fromMnemonic|fromEncryptedJson(Sync)?|privateKeyToAccount|"
                             r"mnemonicToAccount|hdKeyToAccount|generatePrivateKey|makeRandom|fromWIF|fromSecretKey|fromSeed|signTransaction|"
-                            r"sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)\s*\(|accounts?\.create\s*\(|"
-                            r"coincurve\.PrivateKey\s*\(|new\s+(ethers\.)?(Wallet|HDNodeWallet|SigningKey)\s*\(|"
-                            r"(^|[^A-Za-z0-9_])(fromPrivateKey|from_mnemonic|fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)\s*\(|"
-                            r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|account\.decrypt\s*\(")
+                            r"sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)\s*\(|[Aa]ccounts?\.create\s*\(|"
+                            r"coincurve\.PrivateKey\s*\(|new\s+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)\s*\(|"
+                            r"(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)\s*\(|"
+                            r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(")
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
-HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<![a-z])p-?(?:256|384)(?![0-9a-z])|\bnistp(?:256|384)")
+HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k)")
+# secp256k1 (Bitcoin, Ethereum) is in no hybrid key-exchange group, so it never counts as the classical half.
+SECP256K1 = re.compile(r"(?i)secp256k1|(?<![a-z0-9])k256(?![a-z0-9])|p-?256k")
 # A bare curve name (secp256r1, P-256) may be a signature curve, so hybrid_ok also needs a key-exchange
 # trace (HYB_KEX) in the window.
 HYB_KEX = re.compile(r"(?i)x25519|x448|\bxdh\b|ecdh|keyagreement|diffie|\.exchange\s*\(|derive_?key\s*\(|\bdh\s*\(")
@@ -148,6 +150,7 @@ FUNC_START = re.compile(r"^\s*(?:async\s+def|def|func|fn|fun|function)\b|^\s*(?:
                         r"^\s*(?:[\w$<>\[\],.?]+\s+)+[\w$]+\s*\([^;=]*\)\s*(?:throws\s+[\w$.,\s]+)?\{")
 HYB_WINDOW = 12
 SIG_USES = ("서명", "signature")
+CHAIN_NOTE = "체인 지갑 서명"  # note cbom-scan.sh h_chain puts on wallet rows
 HYBRID_REASON = "같은 함수 안 ML-KEM 결합(하이브리드 고전 성분)"
 RANK = {"block": 7, "review": 6, "allow": 5, "comment": 4, "check": 3, "scope": 2, "info": 1}
 UNRESOLVED_USE = re.compile(r"개인키|공개키|인증서|키스토어")
@@ -169,8 +172,8 @@ DOCSTRING = re.compile(r"(?m)^([ \t]*)[rRuUbB]?(\"\"\"|\'\'\')[\s\S]*?(?:\2|\Z)"
 CODE_KINDS = (verify.GO, verify.JS, verify.PY, verify.JAVA)
 PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon|fn[-_]?dsa")
 # A name below category 3 blocks, so it stays a token to look for in the code part.
-WEAK_TOKEN = re.compile(r"(?i)ml[-_]?kem[-_]?512|ml[-_]?dsa[-_]?44|kyber[-_]?512|dilithium[-_]?2(?![0-9])|"
-                        r"slh[-_]?dsa[-_]?(?:sha2|shake)[-_]?128|falcon[-_]?(?:padded[-_]?)?512|fn[-_]?dsa[-_]?512")
+WEAK_TOKEN = re.compile(r"(?i)ml[-_]?kem[-_]?512(?![0-9])|ml[-_]?dsa[-_]?44(?![0-9])|kyber[-_]?512(?![0-9])|dilithium[-_]?2(?![0-9])|"
+                        r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?128|(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])")
 
 
 class Lines:
@@ -286,7 +289,7 @@ def name_rule(path, text):
     return bool(LEGACY_FILE.search(path) or (text is not None and ALLOWLINE.search(code_part(text))))
 
 
-def allow_reason(path, text, alg, lines=None, line=None, use=""):
+def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
     """허용 규칙(이름 규칙·같은 줄 ML-KEM)의 사유, 아니면 None. 이름 규칙은 쓰기 경로가 아닐 때만 쓴다: 그 줄(주석 뺀 코드)에 새 키·서명·
     암호화가 있으면 안 되고(ALLOW_WRITEOPS, 모든 언어), lines·line 을 주면 아래 3줄도 본다(write_near, 허용 목록과 같은 창)."""
     if text is None:
@@ -294,14 +297,15 @@ def allow_reason(path, text, alg, lines=None, line=None, use=""):
     c = COMPOSITE.search(code_part(text))
     if c and c[1] != "44":
         return COMPOSITE_REASON
-    if name_rule(path, text) and not ALLOW_WRITEOPS.search(code_part(text)) \
+    if not chain and name_rule(path, text) and not ALLOW_WRITEOPS.search(code_part(text)) \
             and not (lines is not None and line and write_near(lines, path, line, text)):
         return LEGACY_REASONS[0] if LEGACY_FILE.search(path) else LEGACY_REASONS[1]
     if WRITEOPS.search(text):
         return None
     # ML-KEM must be in the code part: 'ECDH ... // ML-KEM-768 later' is not hybrid.
     code = code_part(text)
-    if use not in SIG_USES and HYBRID_LINE.search(code) and HYBRID_PART.search(f"{alg} {code}"):
+    if use not in SIG_USES and not HYB_NOT.search(code) and not SECP256K1.search(f"{alg} {code}") \
+            and not (path.endswith(".rs") and RS_IMPORT_LINE.match(code)) and HYBRID_LINE.search(code) and HYBRID_PART.search(f"{alg} {code}"):
         return "같은 줄 ML-KEM(하이브리드)"
     return None
 
@@ -325,7 +329,7 @@ def hybrid_ok(lines, path, line, text, alg=""):
     if not line or text is None:
         return False
     code = code_part(text)
-    if COMMENT_LINE.match(text) or HYB_NOT.search(code) or imported_names(path, text, lines, line) \
+    if COMMENT_LINE.match(text) or HYB_NOT.search(code) or SECP256K1.search(f"{alg} {code}") or imported_names(path, text, lines, line) \
             or (path.endswith(".rs") and RS_IMPORT_LINE.match(code)):
         return False  # imports go to import_cover: a nearby MLKEM import must not make them hybrid
     kex, curve = HYB_KEX.search(f"{alg} {code}"), HYB_CURVE.search(f"{alg} {code}")
@@ -423,32 +427,39 @@ def imported_names(path, text, lines=None, line=None):
         last = parts[-2] if len(parts) > 1 and re.fullmatch(r"v[0-9]+", parts[-1]) else parts[-1]
         return [m[1] or last]
     if path.endswith(".rs"):
+        t = re.sub(r"\s*::\s*", "::", re.sub(r"^\s*(?:#\[[^\]]*\]\s*)+", "", t))
+        if re.match(r"\s*pub\b", t):
+            return None  # a re-export is used elsewhere, so this file's uses cannot clear it
         m = EXT_RS.match(t)
         if m:
-            return [m[2] or m[1]]
+            return None if m[2] == "_" else [m[2] or m[1]]
         m = IMP_RS.match(t)
         if not m:
             return None
         if m[2] is None:
-            return [m[3] or m[1].rsplit("::", 1)[-1]]
+            return None if m[3] == "_" else [m[3] or m[1].rsplit("::", 1)[-1]]
         out = []
         for part in m[2].split(","):
             w = part.split()
             if not w:
                 continue
-            if "*" in part or "{" in part:
+            if "*" in part:
                 return None
             name = w[-1] if len(w) == 3 and w[1] == "as" else w[0].rsplit("::", 1)[-1]
+            if name == "_":
+                return None
             out.append(m[1].rsplit("::", 1)[-1] if name == "self" else name)
         return out or None
     return None
 
 
-def import_cover(lines, path, line, text, allow):
+def import_cover(lines, path, line, text, allow, hybrid=True):
     """허용 줄만 쓰는 import 인가 → (몫 'allowed'|'review'|'hybrid', 허용 항목 또는 None). 아니면 None."""
     names = imported_names(path, text, lines, line)
     if not names:
         return None
+    if HYB_NOT.search(code_part(text)) or SECP256K1.search(text):
+        hybrid = False
     pats = [re.compile(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])") for n in names]
     kinds, entry, used = set(), None, False
     for k, t in enumerate(lines.all(path) or [], 1):
@@ -462,7 +473,7 @@ def import_cover(lines, path, line, text, allow):
         if e is not None:
             kinds.add("review" if write_near(lines, path, k, t) else "allowed")
             entry = entry or e
-        elif hybrid_ok(lines, path, k, t):
+        elif hybrid and hybrid_ok(lines, path, k, t):
             kinds.add("hybrid")
         else:
             return None
@@ -496,8 +507,10 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                 status = "block"
             elif below_floor(alg):
                 status, reason = "block", FLOOR_REASON
+            elif line and lines.get(path, line) is not None and WEAK_TOKEN.search(code_part(lines.get(path, line))):
+                status = "block"
             else:
-                reason = allow_reason(path, lines.get(path, line) if line else None, alg, lines, line, r.get("용도", ""))
+                reason = allow_reason(path, lines.get(path, line) if line else None, alg, lines, line, r.get("용도", ""), CHAIN_NOTE in note)
                 status = "allow" if reason else "block"
         elif threat == "미확인" and UNRESOLVED_USE.search(r.get("용도", "")) and UNRESOLVED_ALG.search(alg) and not cbom_flags(note):
             status, reason = "review", UNRESOLVED_KEY
@@ -556,12 +569,11 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
             continue
         e = allow.match(path, line) if allow is not None else None
         if e is None:
-            imp = import_cover(lines, path, line, text, allow) if it["use"] != "base-image" else None
+            imp = import_cover(lines, path, line, text, allow, it["use"] not in SIG_USES and not SECP256K1.search(it["alg"])) \
+                if it["use"] != "base-image" else None
             if imp is None:
                 continue
             kind, e = imp
-            if kind == "hybrid" and it["use"] in SIG_USES:
-                continue
             if kind == "hybrid":
                 it["status"], it["reason"] = "allow", HYBRID_REASON + "에서만 쓰는 import"
                 continue
@@ -766,7 +778,7 @@ EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem
              "E-FNDSA1024": r"(?ai)(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)1024(?![0-9a-z])",
              "E-HBS": r"(?ai)(?<![a-z0-9])(?:xmss[-_](?:sha2|shake256)[-_](?:10|16|20)[-_](?:192|256)|"
                       r"xmssmt[-_](?:sha2|shake256)[-_](?:20/(?:2|4)|40/(?:2|4|8)|60/(?:3|6|12))[-_](?:192|256)|"
-                      r"lms[-_](?:sha256|shake(?:256)?)[-_](?:[mn](?:24|32)[-_])?h(?:5|10|15|20|25))(?![0-9a-z])"}
+                      r"lms[-_](?:sha256|shake(?:256)?)[-_](?:[mn](?:24|32)[-_]h(?:5|10|15|20|25)|h(?:5|10|15|20|25)[-_]w(?:1|2|4|8)))(?![0-9a-z])"}
 API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange", "key-encryption"}
 
 

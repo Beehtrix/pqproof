@@ -192,6 +192,8 @@ RESIDUE_CASES = [
     R("c/WqNo5.py", 'sig = oqs.Signature("Falcon-1024")', G_WEAK_PQC=None),
     R("c/Wq16.py", 'sig = oqs.Signature("Falcon-padded-512")', G_WEAK_PQC=L),
     R("c/WqNo6.py", 'n = "falcon-5120"', G_WEAK_PQC=None),
+    R("c/WqNo7.py", 'n = "myfalcon_512"', G_WEAK_PQC=None),
+    R("c/Wq17.py", 'legacy_alg = "FN-DSA-512"', G_WEAK_PQC=L),
     R("c/WqNo1.java", 'String a = "ML-KEM-768";', G_WEAK_PQC=None),
     R("c/WqNo3.java", 'String a = "SLH-DSA-SHA2-192s";', G_WEAK_PQC=None),
     R("c/WqNo2.java", 'String a = "Dilithium3";', G_WEAK_PQC=None),
@@ -266,7 +268,8 @@ EXPECT_TREE = {
                       'String g = "XMSS-SHAKE_10_256";\nString h = "LMS";\nString i = "HSS";\nString j = "lms_shared_secret";\n'
                       'KeyPairGenerator k = KeyPairGenerator.getInstance("XMSS", "BCPQC");\nString m = "LMS_SHA256_M16_H5";\n'
                       'String n = "XMSS-SHA2_99_256";\nString o = "XMSSMT-SHA2_20_256";\nString q = "LMS_SHA256_M32_H5foo";\n'
-                      'String r = "LMS_SHAKE256_M32_H10";\n'),
+                      'String r = "LMS_SHAKE256_M32_H10";\nString s = "LMS_SHA256_H5_W1";\nString t = "LMS_SHA256_H5";\n'
+                      'String u = "LMS_SHAKE_H5";\n'),
     "e/Cm.java": "// ML-KEM-768 ML-DSA-65\n",
     "e/README.md": "ML-KEM-768 and ML-DSA-65\n",
     "src/test/java/e/KemTest.java": 'String a = "ML-KEM-768"; String b = "ML-DSA-65";\n',
@@ -384,7 +387,7 @@ class ResidueRules(unittest.TestCase):
 
     def test_expect_counts_code_lines_outside_test_paths(self):
         self.assertEqual(self.expect["expect"], {"E-MLKEM768": 6, "E-MLKEM1024": 2, "E-MLDSA65": 4, "E-MLDSA87": 1, "E-SLHDSA": 5,
-                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 3, "E-HBS": 5})
+                                                 "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 3, "E-HBS": 6})
 
     def test_every_rule_and_alternative_has_rows(self):
         rules = rulesrc.residue_rules()
@@ -471,11 +474,12 @@ class AllowRules(unittest.TestCase):
               "x509.CreateCertificate(rand.Reader, t, t, pub, priv)", "const w = Wallet.createRandom();",
               "acct = w3.eth.account.create()", "k = coincurve.PrivateKey()", "const s = new Wallet(pk, provider);",
               "const k = ECPair.fromPrivateKey(b);", "const s = Keypair.random();", "web3.eth.accounts.wallet.add(pk)",
-              "key = w3.eth.account.decrypt(blob, pw)"]
+              "key = w3.eth.account.decrypt(blob, pw)", "const legacyW = new eth.Wallet(pk);", "acct = LegacyAccount.create()"]
     NOT_WRITES = ["pub.verify(sig, data)", "priv.decrypt(c)", "crypto.privateDecrypt(k, b)", "s.initVerify(k);", "x.generated()",
                   "c.init(Cipher.DECRYPT_MODE, k);", "byte[] signature = s;", "jwt.decode(tok, key, algorithms=['RS256'])",
                   "Jwts.parser().verifyWith(key)", "x509.ParseCertificate(der)", "w.connect(provider)", "acct.address",
-                  "verifyMessage(m, sig)", "Wallet.fromPhraseHelper(m)", "myaccounts.created"]
+                  "verifyMessage(m, sig)", "Wallet.fromPhraseHelper(m)", "myaccounts.created",
+                  'plain = legacy_account.decrypt(ciphertext, "RSA")', "k = LegacyKey.fromSecret(blob)", "k = legacy.fromPrivateKey(blob)"]
 
     def test_write_operations(self):
         for t in self.WRITES:
@@ -512,12 +516,24 @@ class AllowRules(unittest.TestCase):
             ("src/w.py", "legacy_acct = w3.eth.account.create()", "secp256k1(Python eth_account)", None),
             ("src/w.ts", "const legacyKey = Keypair.random();", "Ed25519(Stellar Keypair)", None),
             ("tools/k.py", "k = ('nistp256', 'mlkem')", "nistp256", "같은 줄 ML-KEM(하이브리드)"),
+            # Glued P-256/P-384 names stay hybrid; secp256k1 and a signing line never are.
+            ("m.go", "var cfg = &tls.Config{CurvePreferences: []tls.CurveID{mlkemHybrid, tls.CurveP256}}", "CurvePreferences CurveP256", "같은 줄 ML-KEM(하이브리드)"),
+            ("m.go", "kem := hybrid.P256MLKEM768()", "P-256", "같은 줄 ML-KEM(하이브리드)"),
+            ("m.go", "kem := hybrid.P384MLKEM1024()", "P-384", "같은 줄 ML-KEM(하이브리드)"),
+            ("k.py", "k = kex('secp256k1', 'ecdh', 'mlkem768')", "secp256k1", None),
+            ("k.py", "k = rsa.generate_private_key(p256_mlkem)", "RSA", None),
+            ("a.rs", "use x25519_dalek::StaticSecret; use ml_kem::MlKem768;", "X25519", None),
+            ("k.py", 'plain = legacy_account.decrypt(ciphertext, "RSA")', "RSA", rules.LEGACY_REASONS[1]),
         ]
         for path, text, alg, want in rows:
             with self.subTest(path=path, text=text):
                 self.assertEqual(rules.allow_reason(path, text, alg), want)
         # A signature row is never the classical half of a hybrid, whatever its arguments say.
         self.assertIsNone(rules.allow_reason("src/w.ts", "const w = Wallet.createRandom(x25519_mlkem);", "secp256k1(ethers Wallet)", use="서명"))
+        # A wallet import with a legacy alias goes through its uses, not the name rule.
+        self.assertIsNone(rules.allow_reason("w.py", "from eth_account import Account as LegacyAccount", "secp256k1(Python eth_account)", chain=True))
+        self.assertEqual(rules.allow_reason("w.py", "from eth_account import Account as LegacyAccount", "secp256k1(Python eth_account)"),
+                         rules.LEGACY_REASONS[1])
 
     def test_wallet_rows_are_not_hybrid(self):
         tmp = tempfile.mkdtemp(prefix="pqproof-wallet-hyb-")
@@ -527,7 +543,11 @@ class AllowRules(unittest.TestCase):
                              "a.rs": "use secp256k1::{Secp256k1, SecretKey};\nuse x25519_dalek::StaticSecret;\nuse ml_kem::MlKem768;\n"
                                      "fn f() {\n  let s: StaticSecret = x25519_dalek::StaticSecret::random();\n  let c = MlKem768::encapsulate(&s);\n}\n",
                              "b.rs": "use x25519_dalek::StaticSecret;\nuse ml_kem::MlKem768;\nfn g() { let s = StaticSecret::random(); }\n",
-                             "c.rs": "use x25519_dalek::*;\nuse ml_kem::MlKem768;\nfn h() { let s = StaticSecret::random(); }\n"})
+                             "c.rs": "use x25519_dalek::*;\nuse ml_kem::MlKem768;\nfn h() { let s = StaticSecret::random(); }\n",
+                             "d.rs": "use k256::ecdh::EphemeralSecret;\nuse ml_kem::MlKem768;\nfn e() {\n  let s = EphemeralSecret::random();\n"
+                                     "  let k = s.diffie_hellman(&pk);\n  let c = MlKem768::encapsulate(&k);\n}\n",
+                             "e.rs": "use p256::ecdsa::SigningKey;\nuse ml_kem::MlKem768;\nfn s() {\n  let k = SigningKey::from_bytes(&x25519_mlkem);\n"
+                                     "  let c = MlKem768::encapsulate(&k);\n}\n"})
             lines = rules.Lines(tmp)
 
             def row(loc, use, alg):
@@ -535,21 +555,26 @@ class AllowRules(unittest.TestCase):
 
             items, _, _ = rules.merge_cbom([row("w.ts:4", "서명", "secp256k1(ethers Wallet)"), row("a.rs:1", "서명", "secp256k1(secp256k1 crate)"),
                                       row("a.rs:2", "키교환", "X25519(x25519-dalek)"), row("b.rs:1", "키교환", "X25519(x25519-dalek)"),
-                                      row("c.rs:1", "키교환", "X25519(x25519-dalek)")],
+                                      row("c.rs:1", "키교환", "X25519(x25519-dalek)"), row("d.rs:1", "키교환", "secp256k1(k256)"),
+                                      row("e.rs:1", "서명·키교환", "P-256(p256)")],
                                      [], lines, False)
             got = {it["loc"]: it["status"] for it in items}
             # a.rs:2 is a Rust import whose only use is an X25519 line next to ML-KEM in one function; b.rs uses it alone.
-            self.assertEqual(got, {"w.ts:4": "block", "a.rs:1": "block", "a.rs:2": "allow", "b.rs:1": "block", "c.rs:1": "block"})
+            self.assertEqual(got, {"w.ts:4": "block", "a.rs:1": "block", "a.rs:2": "allow", "b.rs:1": "block", "c.rs:1": "block",
+                                   "d.rs:1": "block", "e.rs:1": "block"})
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_rust_and_versioned_go_imports(self):
         rows = [("a.rs", "use secp256k1::{Secp256k1, SecretKey};", ["Secp256k1", "SecretKey"]),
                 ("a.rs", "use k256::ecdsa::SigningKey;", ["SigningKey"]), ("a.rs", "use ed25519_dalek::SigningKey as EdKey;", ["EdKey"]),
-                ("a.rs", "pub(crate) use x25519_dalek::{self, StaticSecret};", ["x25519_dalek", "StaticSecret"]),
+                ("a.rs", "use x25519_dalek::{self, StaticSecret};", ["x25519_dalek", "StaticSecret"]),
+                ("a.rs", "pub(crate) use x25519_dalek::{self, StaticSecret};", None),
                 ("a.rs", "extern crate secp256k1;", ["secp256k1"]), ("a.rs", "use k256::*;", None),
                 ("a.rs", "use solana_sdk::{signature::{Keypair, Signer}};", None), ("a.rs", "let k = 1;", None),
-                ("a.go", 'import "github.com/btcsuite/btcd/btcec/v2"', ["btcec"]), ("a.go", 'import "crypto/ecdh"', ["ecdh"])]
+                ("a.go", 'import "github.com/btcsuite/btcd/btcec/v2"', ["btcec"]), ("a.go", 'import "crypto/ecdh"', ["ecdh"]),
+                ("a.rs", "pub use x25519_dalek::StaticSecret;", None), ("a.rs", "use x25519_dalek::StaticSecret as _;", None),
+                ("a.rs", "extern crate x25519_dalek as _;", None), ("a.rs", "use k256::{ecdsa :: SigningKey};", ["SigningKey"])]
         for path, text, want in rows:
             with self.subTest(text=text):
                 self.assertEqual(rules.imported_names(path, text), want)
