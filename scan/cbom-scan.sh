@@ -87,11 +87,14 @@ SK=$(command -v ssh-keygen); TO=$(command -v timeout || command -v gtimeout)
 MLKEM=0; "$O" list -kem-algorithms 2>/dev/null | grep -qi 'ml-kem' && MLKEM=1
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/cbom.XXXXXX") || exit 2
 trap 'set +f; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
-ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS"; : > "$SEEN"
+ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS" && : > "$SEEN" || exit 2
 # add() runs in pipeline subshells, so a failed write reaches the main shell as a signal
-WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS")
+WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS"); SEENID=$(ls -i "$SEEN")
+# an open file keeps its inode number from being handed to a recreated rows file (ext4 reuses numbers)
+exec 9<"$ROWS" 8<"$SEEN"
 # a vanished or replaced folder or row file means rows were lost even if every later write worked
-tmp_ok() { [ "$WERR" = 0 ] && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ -f "$SEEN" ]; }
+tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$ROWSID" ] && [ -r "$ROWS" ] \
+  && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ "$(ls -i "$SEEN" 2>/dev/null)" = "$SEENID" ]; }
 
 PRUNE=""; GX=""
 CODE='--include=*.java --include=*.kt --include=*.scala --include=*.groovy --include=*.py --include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.go --include=*.rb --include=*.php --include=*.cs --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs --include=*.swift'
@@ -113,6 +116,8 @@ NISTRP="NIST IR 8547 최종(2026-10): RSA·ECDSA·EdDSA·ECDH·DH 2030 이후 �
 lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 trim() { local s=$1; s=${s#"${s%%[![:space:]]*}"}; s=${s%"${s##*[![:space:]]}"}; printf '%s' "$s"; }
 note() { local o="" x; for x in "$@"; do [ -n "$x" ] && o="${o:+$o · }$x"; done; printf '%s' "$o"; }
+# first line of a man page: roff or mdoc source, or the NAME(section) header of a formatted page (same test as residue.sh manlike)
+MANHEAD='^\.\\"|^'"'"'\\" [a-z]+[[:space:]]*$|^\.(TH|Dd|Dt|so|nh|ig|de|ds|nr|if)([[:space:]]|$)|^[A-Z][A-Z0-9_.+-]*\([0-9][A-Za-z]*\)([[:space:]]|$)'
 # --- mask start
 MASKFN='function mskv(re, vre,   o, p) {
   o = ""
@@ -168,7 +173,7 @@ seen() { grep -Fxq -- "$1" "$SEEN"; }
 add() {
   local k; case "$5" in P1) k=1;; P2) k=2;; P3) k=3;; 확인) k=4;; *) k=5;; esac
   case "$7" in 주석|"주석 · "*|테스트·예제|"테스트·예제 · "*) k=$((k+10));; esac  # prefix only: pqlite/rules.py cbom_flags reads the note head, not the excerpt
-  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS" && printf '%s\n' "$1" >> "$SEEN"; } || kill -USR1 "$$"
+  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS" && printf '%s\n' "$1" >> "$SEEN"; } || { : > "$TMP/werr"; kill -USR1 "$$"; }
 }
 flag_of() {
   local t=${2#"${2%%[![:space:]]*}"} b=${1##*/}; FL=""
@@ -589,7 +594,7 @@ scan_tls() {
   G -l -i --exclude=*.md --exclude=*.html -e "$ON" | while IFS= read -r f; do
     grep -q -i -E '^[[:space:]]*(ssl_ecdh_curve|ssl_groups|ssl_conf_command[[:space:]]+(groups|curves)|sslopensslconfcmd[[:space:]]+(groups|curves)|ssl-default-bind-curves)|[[:space:]]curves[[:space:]]' "$f" && continue
     ln=$(grep -n -i -E "$ON" "$f" | head -1 | cut -d: -f1); r=${f#"$ROOT"/}
-    add "$r:$ln" 키교환 "그룹 미지정 → 링크된 OpenSSL 기본값" "미확인(OpenSSL 버전 의존)" P1 "$DEFRP" "TLS 서버인데 그룹 지시어 없음"
+    flag_of "$r" ""; add "$r:$ln" 키교환 "그룹 미지정 → 링크된 OpenSSL 기본값" "미확인(OpenSSL 버전 의존)" P1 "$DEFRP" "$(note "$FL" "TLS 서버인데 그룹 지시어 없음")"
   done
   # Certificates outside DIR are not opened (only a check row), so the verdict is the same on every machine; HOST_FILES=1 reads them for standalone runs.
   G -i -e '^[[:space:]]*(ssl_certificate|sslcertificatefile|ssl_trusted_certificate)[[:space:]]+/' | while IFS= read -r h; do
@@ -616,9 +621,10 @@ scan_ssh() {
   find "$ROOT" $PRUNE -type f \( -name 'sshd_config*' -o -name ssh_config -o -path '*/sshd_config.d/*' -o -path '*/ssh_config.d/*' -o -path '*/.ssh/config' \) -print 2>/dev/null | skip_out "$SKIPL" |
   while IFS= read -r f; do
     # sshd_config.5 and its formatted .0 page are the manual, not a configuration
-    case "$f" in *.[0-9]) head -1 "$f" 2>/dev/null | grep -q -E '^[.'"'"']\\"|^\.(TH|Dd|Dt|so)[[:space:]]|^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\)' && continue;; esac
+    case "$f" in *.[0-9]) head -1 "$f" 2>/dev/null | grep -q -E "$MANHEAD" && continue;; esac
     local r=${f#"$ROOT"/} dn="" ; case "$r" in */*_config.d/*) dn="드롭인: 먼저 읽힌 값 적용(sshd -T로 실효값 확인)";; esac
-    [ -r "$f" ] || { add "$r" "키교환·서명(SSH)" "SSH 설정(읽기 권한 없음)" 미확인 확인 "sudo로 다시 스캔 또는 sudo sshd -T" "RHEL 계열은 sshd_config 0600·sshd_config.d 0700(CentOS Stream 9 openssh.spec)"; continue; }
+    flag_of "$r" ""; dn=$(note "$FL" "$dn")
+    [ -r "$f" ] || { add "$r" "키교환·서명(SSH)" "SSH 설정(읽기 권한 없음)" 미확인 확인 "sudo로 다시 스캔 또는 sudo sshd -T" "$(note "$FL" "RHEL 계열은 sshd_config 0600·sshd_config.d 0700(CentOS Stream 9 openssh.spec)")"; continue; }
     grep -n -i -E '^[[:space:]]*(hostkey|kexalgorithms|ciphers|macs|hostkeyalgorithms|pubkeyacceptedalgorithms|pubkeyacceptedkeytypes|casignaturealgorithms)[[:space:]=]' "$f" |
     while IFS= read -r h; do
       local ln=${h%%:*} t d v lv a pq="" cl="" x; t=$(trim "${h#*:}"); d=$(lc "${t%%[[:space:]=]*}"); v=$(trim "${t#*[[:space:]=]}"); v=$(trim "${v#=}"); lv=$(lc "$v")
@@ -638,7 +644,7 @@ scan_ssh() {
       esac
     done
     if [ "${f##*/}" = sshd_config ] && ! grep -q -i -E '^[[:space:]]*kexalgorithms' "$f" && ! { [ -d "${f%/*}/sshd_config.d" ] && grep -r -q -i -E '^[[:space:]]*kexalgorithms' "${f%/*}/sshd_config.d"; }; then
-      add "$r" "키교환(SSH)" "KexAlgorithms 미지정 → OpenSSH 기본값" "미확인(서버 버전 의존)" P1 "OpenSSH 10.0+ 기본 mlkem768x25519-sha256 · 9.0+ 기본 sntrup761x25519-sha512@openssh.com: ssh -V·sshd -T로 확인" ""
+      add "$r" "키교환(SSH)" "KexAlgorithms 미지정 → OpenSSH 기본값" "미확인(서버 버전 의존)" P1 "OpenSSH 10.0+ 기본 mlkem768x25519-sha256 · 9.0+ 기본 sntrup761x25519-sha512@openssh.com: ssh -V·sshd -T로 확인" "$FL"
     fi
   done
 }
@@ -666,6 +672,7 @@ spki() {  # prints nothing on failure, so the empty-input hash is never a finger
   "$O" pkey -pubin -outform DER -out "$TMP/spki" 2>/dev/null && [ -s "$TMP/spki" ] && printf '%s\t%s\n' "$("$O" dgst -sha256 "$TMP/spki" | awk '{print $NF}')" "$1"; rm -f "$TMP/spki"; }
 # A classic private key whose public key matches a certificate is that certificate's signing key (TLS 1.3 uses it only for CertificateVerify): P2, not P1.
 pair_keys() {
+  local pk_n; pk_n=$(wc -l < "$ROWS" | tr -d ' ')
   [ -s "$TMP/keypub" ] && [ -s "$TMP/certpub" ] || return 0
   awk -F'\t' -v OFS='\t' -v kp="$TMP/keypub" -v cp="$TMP/certpub" -v rp="ML-DSA-65(FIPS 204): 인증서와 같이 재발급" \
     -v rsa="TLS 1.2 정적 RSA 키 전송(ECDHE 없는 TLS_RSA_* 스위트)을 허용하면 이 키가 세션 키를 푼다 → P1" '
@@ -678,7 +685,8 @@ pair_keys() {
       while (1) { k = index(r, sep); p = (k ? substr(r, 1, k - 1) : r); if (p != "주석" && p != "테스트·예제") break
         f = f p sep; r = (k ? substr(r, k + length(sep)) : "") }
       $8 = f n (r == "" ? "" : sep r) }
-    { print }' "$ROWS" > "$TMP/rows2" && cat "$TMP/rows2" > "$ROWS" && rm -f "$TMP/rows2"  # same file: tmp_ok compares its inode
+    { print }' "$ROWS" > "$TMP/rows2" && cat "$TMP/rows2" > "$ROWS" && rm -f "$TMP/rows2" || WERR=1  # same file: tmp_ok compares its inode
+  [ "$(wc -l < "$ROWS" | tr -d ' ')" = "$pk_n" ] || WERR=1
 }
 key_row() {
   local t a o
@@ -807,7 +815,7 @@ scan_store() {  # passwords go in env vars, not argv, so ps cannot show them
 scan_embedded() {
   G $CODE $CFG $NOLOCK -e '[^[:space:]].*-----BEGIN [A-Z0-9 ]+-----' | while IFS= read -r h; do
     local f=${h%%:*} rest=${h#*:} ln r; ln=${rest%%:*}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
-    printf '%s\n' "$r:$ln" >> "$SEEN"; flag_of "$r" "${rest#*:}"
+    printf '%s\n' "$r:$ln" >> "$SEEN" || : > "$TMP/werr"; flag_of "$r" "${rest#*:}"
     printf '%s\n' "${rest#*:}" | awk '{gsub(/\\r/,""); gsub(/\\n/,"\n"); gsub(/-----BEGIN /,"\n-----BEGIN "); gsub(/-----END [A-Z0-9 ]+-----/,"&\n"); print}' > "$TMP/emb.pem"
     pem_blocks "$TMP/emb.pem" "$r" "$(note "$FL" "문자열 속 PEM")" "$r:$ln"; rm -f "$TMP/emb.pem"
   done
@@ -1080,6 +1088,7 @@ case "${1:-}" in
      # render ends with a pipeline, so its status says nothing about the sort or the two writes
      n=$(awk '!s[$0]++' "$ROWS" | wc -l | tr -d ' ')
      if ! tmp_ok || [ "$(wc -l < "$TMP/sorted" 2>/dev/null | tr -d ' ')" != "$n" ] || [ ! -s "$OUT/cbom-$TS.md" ] \
+        || [ "$(grep -c '^| [0-9]' "$OUT/cbom-$TS.md" 2>/dev/null)" != "$n" ] \
         || [ "$(wc -l < "$OUT/cbom-$TS.csv" 2>/dev/null | tr -d ' ')" != "$((n + 1))" ]; then
        rm -f "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv"; echo "cbom-scan: the table could not be written in full; no table written" >&2; exit 2
      fi

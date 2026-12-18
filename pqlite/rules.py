@@ -864,7 +864,8 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     # a failed scan of the original hides deleted files and allowlist hits, so it leaves a-cbom open too
     scan_ok = cf["cbom_scan_ok"] and co["cbom_scan_ok"]
     a_status = "fail" if cf["blocking"] else ("undecided" if not scan_ok else ("review" if cf["review"] else "pass"))
-    if a_status == "review" and cf.get("unresolved") and getattr(params, "require_resolved", False):
+    # an unresolved row the converted tree already shows fails REQUIRE_RESOLVED=1 whatever the original scan did
+    if a_status in ("review", "undecided") and cf.get("unresolved") and getattr(params, "require_resolved", False):
         a_status = "fail"
     kex = params.scope == "kex"
     o_paths, f_paths = {x[0] for x in files_o}, {x[0] for x in files_f}
@@ -882,6 +883,9 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     elif common < MIN_COMMON * len(o_paths):
         in_st = "undecided"
         in_act += " · 공통 파일이 절반 미만: 다른 서비스이거나 폴더 깊이가 다르다(zip 최상위 한 겹, repo 안 하위 폴더 등)"
+    elif not co["cbom_scan_ok"] or java_rec["orig"] is None:
+        in_st = "undecided"
+        in_act += " · 원본 스캔을 끝내지 못해 원본 근거와 사라진 파일을 볼 수 없다"
     elif basis == 0:
         in_st = "undecided"
         in_act += (" · 원본에서 고전 " + ("키 교환을" if kex else "공개키를") + " 하나도 못 찾았고 TLS 실측도 없다: 도구가 이 언어·"
@@ -929,7 +933,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
           + f" · 허용 {cf['allowed']} · 주석·테스트 {cf['comment_or_test']}" + (f"(시험 {cf['tests']})" if cf.get("tests") else "")
           + f" · 확인 {cf['check']}"
           + (f" · 검토 필요 {cf['review']}(" + review_kinds(cbom_items["fixed"]) + ")" if cf["review"] else "")
-          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if cf["cbom_scan_ok"] else " · cbom-scan 실패") + ("" if co["cbom_scan_ok"] else " · 원본 cbom-scan 실패")
+          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if cf["cbom_scan_ok"] else " · cbom-scan 실패") + ("" if co["cbom_scan_ok"] or single else " · 원본 cbom-scan 실패")
           + (f" · 112비트 미만 고전 키 {len(floor_locs)}곳(허용 안 함)" if floor_locs else "")
           + (f" · PQ/PQ 하이브리드 {len(pqpq_locs)}곳" if pqpq_locs else "")
           + (" · REQUIRE_RESOLVED=1" if cf.get("unresolved") and getattr(params, "require_resolved", False) else ""))
@@ -1000,8 +1004,8 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
                 n, shown = expect_api(cbom_items["fixed"], prof[e])
                 parts.append(shown)
                 if n < 1:
-                    # the API rows come from the CBOM scan, so none found by a failed scan is not a miss
-                    st = "fail" if scan_ok or st == "fail" else "undecided"
+                    # the API rows come from the converted tree's CBOM scan, so none found by a failed scan is not a miss
+                    st = "fail" if cf["cbom_scan_ok"] or st == "fail" else "undecided"
             elif e in ("kem", "sig"):
                 n, shown = expect_count(jf, prof[e])
                 parts.append(shown)

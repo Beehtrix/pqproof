@@ -1351,7 +1351,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
 
 
 def inventory(tree, params, out=None, quiet=False):
-    """한 트리를 두 스캐너와 residue.sh 로 훑어 out 에 inventory.json·tables/cbom.csv·tables/cbom.cdx.json·artifacts/ 를 쓴다. 반환 (요약 dict, 종료 코드 0)."""
+    """한 트리를 두 스캐너와 residue.sh 로 훑어 out 에 inventory.json·tables/cbom.csv·tables/cbom.cdx.json·artifacts/ 를 쓴다. 반환 (요약 dict, 종료 코드: 0, CBOM 스캔이나 residue.sh 가 끝나지 못하면 3)."""
     problem = input_problem(os.path.abspath(tree))
     if problem:
         raise UsageError(problem)
@@ -1444,7 +1444,7 @@ def inventory(tree, params, out=None, quiet=False):
             print(line)
         print(f"출력: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
     # no verdict, but a scan that did not finish must not read as a complete survey
-    return summary, (0 if ok else 3)
+    return summary, (0 if ok and parsed else 3)
 
 
 # Security boundary: never build or run the implementation under test. Only the opt-in judge --pq-verify runs it, through pq-verify, with no shell.

@@ -171,18 +171,18 @@ function mask(s,   w, v, k, b, t) {
 LC_ALL=C awk -v RES_LIST="$TMPD/files" -v NLIST="${#FILES[@]}" "$MASKFN"'
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 function short(s) { s = trim(s); if (length(s) > 150) s = substr(s, 1, 147) "..."; return s }
-# roff or mdoc source, or a formatted page or ronn source that starts with NAME(section)
-function manlike(f) { return f ~ /^[.\047]\\"/ || f ~ /^\.(TH|Dd|Dt|so)[ \t]/ || f ~ /^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\)/ }
+# roff or mdoc source, a formatted page (NAME(section) header), or ronn source (name(section) -- title); same test as MANHEAD in cbom-scan.sh
+function manlike(b, f) { return f ~ /^\.\\"/ || f ~ /^\047\\" [a-z]+[ \t]*$/ || f ~ /^\.(TH|Dd|Dt|so|nh|ig|de|ds|nr|if)([ \t]|$)/ || f ~ /^[A-Z][A-Z0-9_.+-]*\([0-9][A-Za-z]*\)([ \t]|$)/ || (b ~ /\.ronn$/ && f ~ /^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\) -- /) }
 function ftype(b, f) {
   if (b ~ /\.(java|js|mjs|cjs|jsx|ts|tsx|kt|kts|go|c|h|cc|cpp|cxx|hpp|hh|cs|php|scala|groovy|dart|m|mm|css|scss|gradle|jsonc|rs|swift|sol)$/ || b ~ /^Jenkinsfile/) return "c"
   if (b ~ /\.py$/) return "py"
-  if (b ~ /\.([0-9][A-Za-z]*|ronn)(\.in)?$/ && manlike(f)) return "doc"
+  if (b ~ /\.([0-9][A-Za-z]*|ronn)(\.in)?$/ && manlike(b, f)) return "doc"
   if (b ~ /\.(sh|bash|zsh|ya?ml|toml|conf|r|rb|tf|tfvars|hcl)$/ || b ~ /^(Dockerfile|Makefile|sshd_config|ssh_config|known_hosts|authorized_keys)/) return "hashtail"
   if (b ~ /\.(properties|cfg|ini|env|example)$/ || b ~ /^(\.dockerignore|\.gitignore|\.env)/) return "hash"
   if (b ~ /\.(xml|html|htm|svg|vue)$/) return "xml"
   if (b ~ /\.sql$/) return "sql"
-  if (b ~ /\.(md|txt|adoc|rst)$/) return "doc"
-  if (b ~ /^(README|CHANGES|CHANGELOG|ChangeLog|NEWS|HISTORY|AUTHORS|INSTALL|TODO|PROTOCOL)$/ && f !~ /^#!/) return "doc"
+  if (b ~ /\.(md|markdown|txt|adoc|rst|pod)$/) return "doc"
+  if (b ~ /^(README|CHANGES|CHANGELOG|ChangeLog|NEWS|HISTORY|AUTHORS|CREDITS|LICENSE|LICENCE|COPYING|OVERVIEW|PROTOCOL)$/ && f !~ /^#!/) return "doc"
   return "code"
 }
 function splitc(s,   i, n, c, two, code, com, instr, q) {
@@ -234,7 +234,7 @@ function add(r, t, ln, txt) {
   if (CNT[r, t] <= 14) LOC[r, t] = LOC[r, t] (LOC[r, t] == "" ? "" : ",") ln
 }
 BEGIN {
-  while ((getline f < RES_LIST) > 0) { ARGV[ARGC++] = f; NL++ }
+  NL = 0; while ((getline f < RES_LIST) > 0) { ARGV[ARGC++] = f; NL++ }
   if (NL != NLIST) { print "residue: the file list was lost (" NL " of " NLIST ")" > "/dev/stderr"; LOST = 1; exit 2 }
   # 파일 목록은 임시 파일로 받는다(인자 한도, 교차 리뷰 X08)
   close(RES_LIST)

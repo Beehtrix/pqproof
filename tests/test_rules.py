@@ -384,16 +384,18 @@ class ResidueRules(unittest.TestCase):
             "d/ssh_config.0": "SSH_CONFIG(5)  File Formats Manual  SSH_CONFIG(5)\nssh-rsa keys are disabled\n",
             "d/sshd_config.5": '.\\" x\nHostKeyAlgorithms rsa-sha2-256\n',
             "d/age.1.ronn": "age(1) -- encryption\nencrypt to RSA keys\n",
-            "d/ChangeLog": "add RSA-SHA2 signatures\n",
+            "d/ChangeLog": "add RSA-SHA2 signatures\n", "d/cobra.1": ".nh\n.TH COBRA 1\nRSA keys\n", "d/RSA.pod": "=head1 RSA\n",
+            "d/LICENSE": "RSA Data Security notice\n", "d/notes.markdown": "RSA keys\n",
             # near misses: a script named like a doc, a suffix, a numbered config, a hashed CA file, a two-digit suffix
             "d/INSTALL": "#!/bin/sh\nssh-keygen -t rsa -f k\n", "d/INSTALL.ps1": "ssh-keygen -t rsa\n", "d/PROTOCOL.agent": "RSA keys\n",
             "d/nginx.conf.1": "ssl_certificate rsa.pem;\n", "d/9d6523ce.0": "-----BEGIN RSA PRIVATE KEY-----\n",
-            "d/keys.10": "rsa_key = load()\n"})
+            "d/keys.10": "rsa_key = load()\n", "d/gen.1": "main(0)\nrsa_key = load()\n", "d/tool.1": "'\\\" t'\nrsa_key = load()\n"})
         parsed, _ = residue(g)
         rsa = parsed["rules"]["G-RSA"]
-        self.assertEqual((rsa["code"], rsa["comment"]), (6, 5), rsa)
+        self.assertEqual((rsa["code"], rsa["comment"]), (8, 9), rsa)
         self.assertEqual(sorted(x["path"] for x in rsa["lines"] if x["type"] == "LEFT"),
-                         ["d/9d6523ce.0", "d/INSTALL", "d/INSTALL.ps1", "d/PROTOCOL.agent", "d/keys.10", "d/nginx.conf.1"])
+                         ["d/9d6523ce.0", "d/INSTALL", "d/INSTALL.ps1", "d/PROTOCOL.agent", "d/gen.1", "d/keys.10", "d/nginx.conf.1",
+                          "d/tool.1"])
 
     def test_a_lost_file_list_stops_the_scan(self):
         # the awk run reads the file list from the temporary folder; without it there would be nothing to count

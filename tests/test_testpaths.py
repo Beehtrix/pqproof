@@ -43,9 +43,9 @@ CASES = [
     ("rustls/src/client/test.rs", False), ("src/bin/test.rs", False), ("src/tests.rs", True), ("src/latest.rs", False),
     ("src/test_util.rs", False),
     ("src/contest.rs", False),
-    ("test-ca/rsa-2048/ca.key", True), ("rustls-test/src/lib.rs", False), ("svc/ab-test/a.go", False), ("crates/openssl-tests/a.rs", True),
-    ("pkg/foo_tests/a.py", True), ("tests_old/a.go", True), ("src/attest-ca/a.go", False), ("lib/protest-kit/a.go", False),
-    ("src/testing-kit/a.go", False), ("app/latest-version/a.go", False), ("src/main/java/com/x/foo-test/A.java", False),
+    ("test-ca/rsa-2048/ca.key", True), ("rustls-test/src/lib.rs", False), ("svc/ab-test/a.go", False), ("openssl-tests/a.rs", False), ("test-/a.go", False),
+    ("crates/openssl-tests/a.rs", False), ("pkg/foo_tests/a.py", False), ("svc/test_results/crypto.py", False), ("tests_old/a.go", True), ("src/attest-ca/a.go", False), ("lib/protest-kit/a.go", False),
+    ("src/testing-kit/a.go", False), ("app/latest-version/a.go", False), ("test-ca/src/main/java/A.java", True),
 ]
 
 

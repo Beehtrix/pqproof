@@ -170,6 +170,9 @@ class Runs(unittest.TestCase):
         self.assertEqual(st["a-cbom"]["status"], "undecided", st["a-cbom"])
         self.assertIn("원본 cbom-scan 실패", st["a-cbom"]["actual"])
         self.assertFalse(r["cbom"]["orig"]["cbom_scan_ok"])
+        bad = json.loads(json.dumps(r))
+        next(c for c in bad["checks"] if c["id"] == "a-cbom")["status"] = "pass"
+        self.assertIn("a-cbom is pass, but cbom.orig.cbom_scan_ok is false", rc.consistency(bad))
 
     def test_api_expect_is_open_when_the_scan_failed(self):
         # only cbom-scan reads Node key generation, so with EXPECT_FROM=api a failed scan finds no ML-KEM or ML-DSA call
