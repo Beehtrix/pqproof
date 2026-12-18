@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -173,6 +174,35 @@ class Runs(unittest.TestCase):
         bad = json.loads(json.dumps(r))
         next(c for c in bad["checks"] if c["id"] == "a-cbom")["status"] = "pass"
         self.assertIn("a-cbom is pass, but cbom.orig.cbom_scan_ok is false", rc.consistency(bad))
+
+    def test_inventory_of_key_files_only_is_complete(self):
+        # residue.sh has nothing to read in a tree of key files; that is not a failed scan
+        tree = os.path.join(self.tmp, "keys-only")
+        os.makedirs(tree)
+        subprocess.run([prove.default_openssl(), "genpkey", "-algorithm", "X25519", "-out", os.path.join(tree, "k.key")],
+                       capture_output=True, check=True)
+        s, code = prove.inventory(tree, prove.Params({}), os.path.join(self.tmp, "out-keys-only"), quiet=True)
+        self.assertEqual(code, 0)
+        self.assertTrue(s["cbom"]["cbom_scan_ok"])
+
+    def test_inventory_after_a_failed_residue_is_not_complete(self):
+        stub = os.path.join(self.tmp, "residue-fail.sh")
+        pathlib.Path(stub).write_text('#!/bin/sh\necho "residue: the file list was lost (0 of 1)" >&2\nexit 2\n')
+        s, code = prove.inventory(CLASSIC, prove.Params({"RESIDUE": stub}), os.path.join(self.tmp, "out-res-fail"), quiet=True)
+        self.assertEqual(code, 3)
+        self.assertIsNone(s["classic_code_lines"])
+
+    def test_check_mode_names_a_failed_scan(self):
+        # check mode scans the tree twice; whichever scan fails, a-cbom says why it is open
+        count = os.path.join(self.tmp, "scan-count")
+        stub = os.path.join(self.tmp, "cbom-stub-first.sh")
+        pathlib.Path(stub).write_text(f'#!/bin/sh\nif [ ! -e "{count}" ]; then : > "{count}"; exit 2; fi\nexec bash "{prove.CBOM_SCAN}" "$@"\n')
+        r, code, _ = prove.run(PQC, PQC, prove.Params({"ALLOW": "none", "RECON": "none", "CBOM_SCAN": stub}, mode="check"),
+                               os.path.join(self.tmp, "out-check-fail"), None, quiet=True)
+        st = {c["id"]: c for c in r["checks"]}
+        self.assertEqual((st["a-cbom"]["status"], code), ("undecided", 3))
+        self.assertIn("cbom-scan 실패", st["a-cbom"]["actual"])
+        self.assertNotIn("원본 cbom-scan 실패", st["a-cbom"]["actual"])
 
     def test_api_expect_is_open_when_the_scan_failed(self):
         # only cbom-scan reads Node key generation, so with EXPECT_FROM=api a failed scan finds no ML-KEM or ML-DSA call

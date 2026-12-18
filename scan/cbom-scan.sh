@@ -91,9 +91,9 @@ ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS" && : > "$SEEN" || exit 2
 # add() runs in pipeline subshells, so a failed write reaches the main shell as a signal
 WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS"); SEENID=$(ls -i "$SEEN")
 # an open file keeps its inode number from being handed to a recreated rows file (ext4 reuses numbers)
-exec 9<"$ROWS" 8<"$SEEN"
+exec 9<"$ROWS" 8<"$SEEN" || exit 2
 # a vanished or replaced folder or row file means rows were lost even if every later write worked
-tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$ROWSID" ] && [ -r "$ROWS" ] \
+tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$ROWSID" ] && [ -n "$SEENID" ] && [ -r "$ROWS" ] && [ -r "$SEEN" ] \
   && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ "$(ls -i "$SEEN" 2>/dev/null)" = "$SEENID" ]; }
 
 PRUNE=""; GX=""
@@ -117,7 +117,7 @@ lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 trim() { local s=$1; s=${s#"${s%%[![:space:]]*}"}; s=${s%"${s##*[![:space:]]}"}; printf '%s' "$s"; }
 note() { local o="" x; for x in "$@"; do [ -n "$x" ] && o="${o:+$o · }$x"; done; printf '%s' "$o"; }
 # first line of a man page: roff or mdoc source, or the NAME(section) header of a formatted page (same test as residue.sh manlike)
-MANHEAD='^\.\\"|^'"'"'\\" [a-z]+[[:space:]]*$|^\.(TH|Dd|Dt|so|nh|ig|de|ds|nr|if)([[:space:]]|$)|^[A-Z][A-Z0-9_.+-]*\([0-9][A-Za-z]*\)([[:space:]]|$)'
+MANWS=$(printf ' \t\r'); MANHEAD='^\.\\"|^'"'"'\\"(['"$MANWS"'][^'"'"']*)?$|^\.(TH|Dd|Dt|so|nh|ig|de|ds|nr|if)(['"$MANWS"']|$)|^[A-Z][A-Z0-9_.+-]*\([0-9][A-Za-z]*\)(['"$MANWS"']|$)'
 # --- mask start
 MASKFN='function mskv(re, vre,   o, p) {
   o = ""
@@ -621,7 +621,7 @@ scan_ssh() {
   find "$ROOT" $PRUNE -type f \( -name 'sshd_config*' -o -name ssh_config -o -path '*/sshd_config.d/*' -o -path '*/ssh_config.d/*' -o -path '*/.ssh/config' \) -print 2>/dev/null | skip_out "$SKIPL" |
   while IFS= read -r f; do
     # sshd_config.5 and its formatted .0 page are the manual, not a configuration
-    case "$f" in *.[0-9]) head -1 "$f" 2>/dev/null | grep -q -E "$MANHEAD" && continue;; esac
+    case "$f" in *.[0-9]|*.[0-9][A-Za-z]|*.[0-9][A-Za-z][A-Za-z]|*.[0-9].in|*.[0-9][A-Za-z].in) head -1 "$f" 2>/dev/null | grep -q -E "$MANHEAD" && continue;; esac
     local r=${f#"$ROOT"/} dn="" ; case "$r" in */*_config.d/*) dn="드롭인: 먼저 읽힌 값 적용(sshd -T로 실효값 확인)";; esac
     flag_of "$r" ""; dn=$(note "$FL" "$dn")
     [ -r "$f" ] || { add "$r" "키교환·서명(SSH)" "SSH 설정(읽기 권한 없음)" 미확인 확인 "sudo로 다시 스캔 또는 sudo sshd -T" "$(note "$FL" "RHEL 계열은 sshd_config 0600·sshd_config.d 0700(CentOS Stream 9 openssh.spec)")"; continue; }
@@ -815,7 +815,7 @@ scan_store() {  # passwords go in env vars, not argv, so ps cannot show them
 scan_embedded() {
   G $CODE $CFG $NOLOCK -e '[^[:space:]].*-----BEGIN [A-Z0-9 ]+-----' | while IFS= read -r h; do
     local f=${h%%:*} rest=${h#*:} ln r; ln=${rest%%:*}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
-    printf '%s\n' "$r:$ln" >> "$SEEN" || : > "$TMP/werr"; flag_of "$r" "${rest#*:}"
+    printf '%s\n' "$r:$ln" >> "$SEEN" || { : > "$TMP/werr"; kill -USR1 "$$"; }; flag_of "$r" "${rest#*:}"
     printf '%s\n' "${rest#*:}" | awk '{gsub(/\\r/,""); gsub(/\\n/,"\n"); gsub(/-----BEGIN /,"\n-----BEGIN "); gsub(/-----END [A-Z0-9 ]+-----/,"&\n"); print}' > "$TMP/emb.pem"
     pem_blocks "$TMP/emb.pem" "$r" "$(note "$FL" "문자열 속 PEM")" "$r:$ln"; rm -f "$TMP/emb.pem"
   done
@@ -888,9 +888,9 @@ render() {
     echo "| # | 위치 | 용도 | 알고리즘·키 길이 | 양자 위협 | 우선순위 | 권장 대체 | 근거·비고 |"
     echo "|---|---|---|---|---|---|---|---|"
     awk -F'\t' '{for (i=2;i<=8;i++) gsub(/\|/,"\\|",$i); printf "| %d | %s | %s | %s | %s | %s | %s | %s |\n", NR, $2,$3,$4,$5,$6,$7,$8}' "$s"
-  } | utf > "$1"
+  } | utf > "$1" || WERR=1
   { printf '\357\273\277'; echo "번호,위치,용도,알고리즘·키 길이,양자 위협,우선순위,권장 대체,근거·비고"
-    awk -F'\t' '{printf "%d", NR; for (i=2;i<=8;i++) {v=$i; gsub(/"/,"\"\"",v); printf ",\"%s\"", v}; print ""}' "$s"; } | utf > "$2"
+    awk -F'\t' '{printf "%d", NR; for (i=2;i<=8;i++) {v=$i; gsub(/"/,"\"\"",v); printf ",\"%s\"", v}; print ""}' "$s"; } | utf > "$2" || WERR=1
 }
 
 scan() {

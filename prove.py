@@ -1386,6 +1386,8 @@ def inventory(tree, params, out=None, quiet=False):
     art.add("artifacts/residue.txt", text)
     parsed = parse_residue(text)
     fams = parsed["families"] if parsed else None
+    # a tree of key files only leaves residue.sh nothing to read; that is not a failed scan
+    res_failed = parsed is None and "검사할 파일 없음" not in text
     rs_sha = ver.ruleset_from_tools(rule_tools())
     write_cdx(art, "tables/cbom.cdx.json", items, {"mode": "inventory", "tree": "tree", "tree_sha256": info["tree_sha256"],
                                                    "tool_version": ver.tool_version(), "ruleset_version": ver.ruleset_label(rs_sha),
@@ -1426,6 +1428,8 @@ def inventory(tree, params, out=None, quiet=False):
             print("public-key code (9 families): " + " · ".join(f"{k} {v['code']}" for k, v in fams.items() if v["code"])
                   + f" (total {summary['classic_code_lines']}) · PQC below NIST level 3: {summary['weak_pqc']}")
             print("PQC name lines: " + " · ".join(f"{k} {v}" for k, v in (summary["expect"] or {}).items()))
+        elif res_failed:
+            print("residue.sh failed: no public-key line counts (artifacts/residue.txt)")
         print(f"TLS server signals {len(sig[0])} · client signals {len(sig[1])} · ruleset {summary['ruleset_version']}")
         for line in sys_lines:
             print(line)
@@ -1439,12 +1443,14 @@ def inventory(tree, params, out=None, quiet=False):
             print("공개키 9계열 code: " + " · ".join(f"{k} {v['code']}" for k, v in fams.items() if v["code"])
                   + f" (합 {summary['classic_code_lines']}) · 보안레벨 3 미만 PQC {summary['weak_pqc']}")
             print("PQC 이름 줄: " + " · ".join(f"{k} {v}" for k, v in (summary["expect"] or {}).items()))
+        elif res_failed:
+            print("residue.sh 실패: 공개키 줄 수를 세지 못함(artifacts/residue.txt)")
         print(f"TLS 서버 신호 {len(sig[0])} · 클라이언트 신호 {len(sig[1])} · 규칙 묶음 {summary['ruleset_version']}")
         for line in sys_lines:
             print(line)
         print(f"출력: {out} (inventory.json, tables/cbom.csv, tables/cbom.cdx.json)")
     # no verdict, but a scan that did not finish must not read as a complete survey
-    return summary, (0 if ok and parsed else 3)
+    return summary, (0 if ok and not res_failed else 3)
 
 
 # Security boundary: never build or run the implementation under test. Only the opt-in judge --pq-verify runs it, through pq-verify, with no shell.
@@ -2026,7 +2032,8 @@ def next_steps(r, fixed_items, out, lang="ko"):
                            "  r-review: the removed verification calls are in the [r-review] line above and in review in "
                            "artifacts/weakening.json"))
     st_o, st_f = r["cbom"]["orig"]["blocking"], r["cbom"]["fixed"]["blocking"]
-    if st.get("a-input") == "undecided" and r["params"].get("mode") != "check" and st_o == 0 and st_f > 0:
+    if (st.get("a-input") == "undecided" and r["params"].get("mode") != "check" and st_o == 0 and st_f > 0
+            and r["cbom"]["orig"]["cbom_scan_ok"]):
         lines.append(T(f"  두 폴더를 바꿔 준 것일 수 있다: 원본에는 막는 위치가 0곳, 고친 판에는 {st_f}곳이다(사용법: {entry_cmd()} <원본> <고친 판>)"
                        " (the trees may be swapped: the original has no classical location and the converted tree has some)",
                        f"  the trees may be swapped: the original has no blocking location and the converted tree has {st_f} "

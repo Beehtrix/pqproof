@@ -172,7 +172,7 @@ LC_ALL=C awk -v RES_LIST="$TMPD/files" -v NLIST="${#FILES[@]}" "$MASKFN"'
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 function short(s) { s = trim(s); if (length(s) > 150) s = substr(s, 1, 147) "..."; return s }
 # roff or mdoc source, a formatted page (NAME(section) header), or ronn source (name(section) -- title); same test as MANHEAD in cbom-scan.sh
-function manlike(b, f) { return f ~ /^\.\\"/ || f ~ /^\047\\" [a-z]+[ \t]*$/ || f ~ /^\.(TH|Dd|Dt|so|nh|ig|de|ds|nr|if)([ \t]|$)/ || f ~ /^[A-Z][A-Z0-9_.+-]*\([0-9][A-Za-z]*\)([ \t]|$)/ || (b ~ /\.ronn$/ && f ~ /^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\) -- /) }
+function manlike(b, f) { return f ~ /^\.\\"/ || f ~ /^\047\\"([ \t\r][^\047]*)?$/ || f ~ /^\.(TH|Dd|Dt|so|nh|ig|de|ds|nr|if)([ \t\r]|$)/ || f ~ /^[A-Z][A-Z0-9_.+-]*\([0-9][A-Za-z]*\)([ \t\r]|$)/ || (b ~ /\.ronn(\.in)?$/ && f ~ /^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\) -- /) }
 function ftype(b, f) {
   if (b ~ /\.(java|js|mjs|cjs|jsx|ts|tsx|kt|kts|go|c|h|cc|cpp|cxx|hpp|hh|cs|php|scala|groovy|dart|m|mm|css|scss|gradle|jsonc|rs|swift|sol)$/ || b ~ /^Jenkinsfile/) return "c"
   if (b ~ /\.py$/) return "py"

@@ -883,7 +883,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     elif common < MIN_COMMON * len(o_paths):
         in_st = "undecided"
         in_act += " · 공통 파일이 절반 미만: 다른 서비스이거나 폴더 깊이가 다르다(zip 최상위 한 겹, repo 안 하위 폴더 등)"
-    elif not co["cbom_scan_ok"] or java_rec["orig"] is None:
+    elif not co["cbom_scan_ok"]:
         in_st = "undecided"
         in_act += " · 원본 스캔을 끝내지 못해 원본 근거와 사라진 파일을 볼 수 없다"
     elif basis == 0:
@@ -933,7 +933,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
           + f" · 허용 {cf['allowed']} · 주석·테스트 {cf['comment_or_test']}" + (f"(시험 {cf['tests']})" if cf.get("tests") else "")
           + f" · 확인 {cf['check']}"
           + (f" · 검토 필요 {cf['review']}(" + review_kinds(cbom_items["fixed"]) + ")" if cf["review"] else "")
-          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if cf["cbom_scan_ok"] else " · cbom-scan 실패") + ("" if co["cbom_scan_ok"] or single else " · 원본 cbom-scan 실패")
+          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if scan_ok else " · 원본 cbom-scan 실패" if cf["cbom_scan_ok"] and not single else " · cbom-scan 실패")
           + (f" · 112비트 미만 고전 키 {len(floor_locs)}곳(허용 안 함)" if floor_locs else "")
           + (f" · PQ/PQ 하이브리드 {len(pqpq_locs)}곳" if pqpq_locs else "")
           + (" · REQUIRE_RESOLVED=1" if cf.get("unresolved") and getattr(params, "require_resolved", False) else ""))
