@@ -136,9 +136,9 @@ ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|
                             r"(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)\s*\(|"
                             r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(")
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
-HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k)")
+HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k(?![a-z]))")
 # secp256k1 (Bitcoin, Ethereum) is in no hybrid key-exchange group, so it never counts as the classical half.
-SECP256K1 = re.compile(r"(?i)secp256k1|(?<![a-z0-9])k256(?![a-z0-9])|p-?256k")
+SECP256K1 = re.compile(r"(?i)secp256k1|(?<![a-z0-9])k256(?![a-z0-9])|p-?256k(?![a-z0-9])")
 # A bare curve name (secp256r1, P-256) may be a signature curve, so hybrid_ok also needs a key-exchange
 # trace (HYB_KEX) in the window.
 HYB_KEX = re.compile(r"(?i)x25519|x448|\bxdh\b|ecdh|keyagreement|diffie|\.exchange\s*\(|derive_?key\s*\(|\bdh\s*\(")
@@ -150,7 +150,7 @@ FUNC_START = re.compile(r"^\s*(?:async\s+def|def|func|fn|fun|function)\b|^\s*(?:
                         r"^\s*(?:[\w$<>\[\],.?]+\s+)+[\w$]+\s*\([^;=]*\)\s*(?:throws\s+[\w$.,\s]+)?\{")
 HYB_WINDOW = 12
 SIG_USES = ("서명", "signature")
-CHAIN_NOTE = "체인 지갑 서명"  # note cbom-scan.sh h_chain puts on wallet rows
+CHAIN_NOTE = "체인 지갑"  # note cbom-scan.sh puts on wallet rows (h_chain and the ECDH import rows)
 HYBRID_REASON = "같은 함수 안 ML-KEM 결합(하이브리드 고전 성분)"
 RANK = {"block": 7, "review": 6, "allow": 5, "comment": 4, "check": 3, "scope": 2, "info": 1}
 UNRESOLVED_USE = re.compile(r"개인키|공개키|인증서|키스토어")
@@ -458,7 +458,10 @@ def import_cover(lines, path, line, text, allow, hybrid=True):
     names = imported_names(path, text, lines, line)
     if not names:
         return None
-    if HYB_NOT.search(code_part(text)) or SECP256K1.search(text):
+    code = code_part(text)
+    # A Rust signing import (k256::ecdsa, ed25519_dalek) is no key exchange; other languages keep the module path out
+    # of it, because @noble/curves exports x25519 from its ed25519 module.
+    if SECP256K1.search(code) or (path.endswith(".rs") and HYB_NOT.search(code)):
         hybrid = False
     pats = [re.compile(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])") for n in names]
     kinds, entry, used = set(), None, False

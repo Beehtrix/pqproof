@@ -520,6 +520,8 @@ class AllowRules(unittest.TestCase):
             ("m.go", "var cfg = &tls.Config{CurvePreferences: []tls.CurveID{mlkemHybrid, tls.CurveP256}}", "CurvePreferences CurveP256", "같은 줄 ML-KEM(하이브리드)"),
             ("m.go", "kem := hybrid.P256MLKEM768()", "P-256", "같은 줄 ML-KEM(하이브리드)"),
             ("m.go", "kem := hybrid.P384MLKEM1024()", "P-384", "같은 줄 ML-KEM(하이브리드)"),
+            ("m.go", "kem := hybrid.NewP256Key(mlkem768)", "P-256", "같은 줄 ML-KEM(하이브리드)"),
+            ("k.ts", "const alg = 'ES256K'; const k = p256k.ecdh(mlkem768);", "P-256K", None),
             ("k.py", "k = kex('secp256k1', 'ecdh', 'mlkem768')", "secp256k1", None),
             ("k.py", "k = rsa.generate_private_key(p256_mlkem)", "RSA", None),
             ("a.rs", "use x25519_dalek::StaticSecret; use ml_kem::MlKem768;", "X25519", None),
@@ -547,7 +549,9 @@ class AllowRules(unittest.TestCase):
                              "d.rs": "use k256::ecdh::EphemeralSecret;\nuse ml_kem::MlKem768;\nfn e() {\n  let s = EphemeralSecret::random();\n"
                                      "  let k = s.diffie_hellman(&pk);\n  let c = MlKem768::encapsulate(&k);\n}\n",
                              "e.rs": "use p256::ecdsa::SigningKey;\nuse ml_kem::MlKem768;\nfn s() {\n  let k = SigningKey::from_bytes(&x25519_mlkem);\n"
-                                     "  let c = MlKem768::encapsulate(&k);\n}\n"})
+                                     "  let c = MlKem768::encapsulate(&k);\n}\n",
+                             "n.ts": "import { x25519 } from '@noble/curves/ed25519';\nimport { ml_kem768 } from '@noble/post-quantum/ml-kem';\n"
+                                     "function h(a, b, p) {\n  const s = x25519.getSharedSecret(a, b);\n  const c = ml_kem768.encapsulate(p);\n}\n"})
             lines = rules.Lines(tmp)
 
             def row(loc, use, alg):
@@ -556,12 +560,12 @@ class AllowRules(unittest.TestCase):
             items, _, _ = rules.merge_cbom([row("w.ts:4", "서명", "secp256k1(ethers Wallet)"), row("a.rs:1", "서명", "secp256k1(secp256k1 crate)"),
                                       row("a.rs:2", "키교환", "X25519(x25519-dalek)"), row("b.rs:1", "키교환", "X25519(x25519-dalek)"),
                                       row("c.rs:1", "키교환", "X25519(x25519-dalek)"), row("d.rs:1", "키교환", "secp256k1(k256)"),
-                                      row("e.rs:1", "서명·키교환", "P-256(p256)")],
+                                      row("e.rs:1", "서명·키교환", "P-256(p256)"), row("n.ts:1", "키교환", "X25519")],
                                      [], lines, False)
             got = {it["loc"]: it["status"] for it in items}
             # a.rs:2 is a Rust import whose only use is an X25519 line next to ML-KEM in one function; b.rs uses it alone.
             self.assertEqual(got, {"w.ts:4": "block", "a.rs:1": "block", "a.rs:2": "allow", "b.rs:1": "block", "c.rs:1": "block",
-                                   "d.rs:1": "block", "e.rs:1": "block"})
+                                   "d.rs:1": "block", "e.rs:1": "block", "n.ts:1": "allow"})
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

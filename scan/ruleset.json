@@ -1336,7 +1336,7 @@
    "aliases": []
   },
   "14": {
-   "sha256": "94ac5100a60eed1383364c5ad15abe579aeb2e8e824fada500d6a4c5418b797b",
+   "sha256": "743201ebc67c4d8929cd4ea0897de4dc957f76fdf1a90fa0f3ac2a799ee34ccf",
    "since": "0.14.0",
    "verdict_impact": "yes",
    "files": [
@@ -1350,7 +1350,7 @@
     },
     {
      "path": "pqlite/rules.py",
-     "sha256": "93e90c4cbb1676c10a9bacbddf5c320fdb0a7eb3ff068567a0161c4f3231b1e4"
+     "sha256": "847778113c06d0b2f8482fc3e534cfb479304393468cc063d2236b73a6cfc314"
     },
     {
      "path": "pqlite/scan.py",
@@ -1370,7 +1370,7 @@
     },
     {
      "path": "scan/cbom-scan.sh",
-     "sha256": "c1f0324648c32b57caf6e3144f8d8c12cca448dcc09c555c890941f9cc63bbf6"
+     "sha256": "30245976d50f3bce49cd7fd9eae92e7f2a8d2d4431a970686d01cd4ec9105e16"
     },
     {
      "path": "scan/kat",
@@ -1398,7 +1398,7 @@
     }
    ],
    "comment_free": {
-    "sha256": "9200a0fdb99a83ad58da3a0dcac688cdfb5bb449c64809c26b715097c9edd6f2",
+    "sha256": "1bfc90af4073618f0e7c5374a58bd60974cf50db590df389f066a31300ba7c5e",
     "files": [
      {
       "path": "pqlite/allowlist.py",
@@ -1410,7 +1410,7 @@
      },
      {
       "path": "pqlite/rules.py",
-      "sha256": "8afaa4d6ddd6411b56ebdbe0cee29a48ba9b8cfa0fe9f29f22c73e56d9cdb17e"
+      "sha256": "dab0639dfa8a3acec1389d630d9f88a601576afcb61da28f7b920599341572cc"
      },
      {
       "path": "pqlite/scan.py",
@@ -1430,7 +1430,7 @@
      },
      {
       "path": "scan/cbom-scan.sh",
-      "sha256": "039dd866ef46f44636ebb96ae0bda737f433dd8da1e19de2d66f6736a9ec6b26"
+      "sha256": "f7f10e44eb01efa3c053f0ed60c4da48e38cc0cda6743ee8858e33470f698660"
      },
      {
       "path": "scan/kat",

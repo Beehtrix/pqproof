@@ -313,7 +313,7 @@ STRIPC='function strip(s,   i, n, c, nx, out, q) { out = ""; n = length(s); i = 
     if (q != "") { out = out c; if (c == "\\") { out = out nx; i += 2; continue }; if (c == q) q = ""; i++; continue }
     if (c == "\"" || c == "`" || (c == "\047" && mode != "rs")) { q = c; out = out c; i++; continue }
     if (mode != "py" && c == "/" && nx == "/") break
-    if (mode != "py" && c == "/" && nx == "*") { inblk = 1; i += 2; continue }
+    if (mode != "py" && c == "/" && nx == "*") { inblk = 1; out = out " "; i += 2; continue }
     if (mode == "py" && c == "#") break
     out = out c; i++ }
   return out }
@@ -322,7 +322,7 @@ codeof() { printf '%s\n' "$2" | awk -v mode="$1" "$STRIPC"; }
 ETHERS_LIB='ethers(/[a-z0-9/_-]+)?|@ethersproject/(wallet|signing-key|hdnode)'; VIEM_LIB='viem(/accounts)?|web3-eth-accounts'
 SOLANA_LIB='@solana/web3\.js'; STELLAR_LIB='@stellar/stellar-sdk|stellar-sdk|@stellar/stellar-base|stellar-base'
 # an import statement of the library (not a string or comment that names it)
-impre() { printf '%s' "(^|[;[:space:]])(import[^\"'\`]*[[:space:]]from|\\}[[:space:]]*from|require\\(|import\\(|import)[[:space:]]*${Q}($1)${Q}"; }
+impre() { printf '%s' "^[[:space:]]*(import[^\"'\`]*[[:space:]]from|\\}[[:space:]]*from|import|((export[[:space:]]+)?(const|let|var)[^=]*=[[:space:]]*)?(await[[:space:]]+)?(require|import)\\()[[:space:]]*${Q}($1)${Q}"; }
 # go-ethereum/crypto helpers that only hash; any other use of the package is key or signature work
 GOETH_HASH='Keccak256|Keccak256Hash|Keccak512|NewKeccakState|KeccakState|HashData|CreateAddress|CreateAddress2|DigestLength'
 # keep the grep hits whose file has (with=1) or lacks (with=0) an import of library $2
@@ -330,15 +330,16 @@ in_files() { local h re; re=$(impre "$2"); while IFS= read -r h; do
   if awk -v mode=c "$STRIPC" "${h%%:*}" 2>/dev/null | grep -qE -- "$re"; then [ "$1" = 1 ] && printf '%s\n' "$h"; else [ "$1" = 0 ] && printf '%s\n' "$h"; fi
   done; return 0; }
 # keep the grep hits whose code view (mode $1) still matches $2
-code_only() { local h t; while IFS= read -r h; do t=${h#*:}; t=${t#*:}; codeof "$1" "$t" | grep -qE -- "$2" && printf '%s\n' "$h"; done; return 0; }
+code_only() { local h f ln; while IFS= read -r h; do f=${h%%:*}; ln=${h#*:}; ln=${ln%%:*}
+  awk -v mode="$1" "$STRIPC" "$f" 2>/dev/null | sed -n "${ln}p" | grep -qE -- "$2" && printf '%s\n' "$h"; done; return 0; }
 # keep the hits whose prefix (X in X.Name) is bound to library $1 by `import * as X from` or `X = require(`
 ns_ok() { local h t x f names; while IFS= read -r h; do f=${h%%:*}; t=${h#*:}; t=${t#*:}
   x=$(codeof c "$t" | grep -o -E "[A-Za-z_\$][A-Za-z0-9_\$]*\.($2)" | head -1); x=${x%%.*}
-  names=$(awk -v mode=c "$STRIPC" "$f" 2>/dev/null | sed -n -E "s#.*import[[:space:]]*\\*[[:space:]]*as[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]+from[[:space:]]*${Q}($1)${Q}.*#\\1#p; s#.*(const|let|var)[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*=[[:space:]]*require\\([[:space:]]*${Q}($1)${Q}.*#\\2#p" | tr '\n' ' ')
+  names=$(awk -v mode=c "$STRIPC" "$f" 2>/dev/null | sed -n -E "s#^[[:space:]]*import[[:space:]]*\\*[[:space:]]*as[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]+from[[:space:]]*${Q}($1)${Q}.*#\\1#p; s#^[[:space:]]*(export[[:space:]]+)?(const|let|var)[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*=[[:space:]]*(await[[:space:]]+)?(require|import)\\([[:space:]]*${Q}($1)${Q}.*#\\3#p" | tr '\n' ' ')
   case " $names " in *" $x "*) [ -n "$x" ] && printf '%s\n' "$h";; esac; done; return 0; }
 # drop declarations of a function or method under one of the names $1 (a definition is not a call)
 not_decl() { local h c; while IFS= read -r h; do c=$(codeof c "${h#*:*:}")
-  printf '%s\n' "$c" | grep -qE -- "(^|[^A-Za-z0-9_\$.])function\\*?[[:space:]]+($1)[[:space:]]*\\(|^[[:space:]]*((public|private|protected|static|readonly|async|override|export|default)[[:space:]]+)*($1)[[:space:]]*\\([^)]*\\)?[[:space:]]*(:[^={;]*)?(\\{|$)" || printf '%s\n' "$h"; done; return 0; }
+  printf '%s\n' "$c" | grep -qE -- "(^|[^A-Za-z0-9_\$.])function\\*?[[:space:]]+($1)[[:space:]]*\\(|(^|\\{|;)[[:space:]]*((public|private|protected|static|readonly|async|override|export|default|get)[[:space:]]+)*\\*?($1)[[:space:]]*\\([^)]*\\)[[:space:]]*(:[^={;]*)?\\{" || printf '%s\n' "$h"; done; return 0; }
 h_noimp() { oT="미확인"; oP=확인; oR="같은 파일이 지갑 라이브러리를 쓰는지 확인"; n="지갑 라이브러리 import 없음: 이름만 맞음, 프로젝트 자체 클래스일 수 있음"; }
 h_goeth() {
   local c pth al uses; c=$(codeof c "$3")
@@ -368,6 +369,7 @@ h_rscrate() {
     k256|secp256k1) if [ "$c" = k256 ]; then alg="secp256k1(k256)"; else alg="secp256k1(secp256k1 crate)"; fi
       if printf '%s' "$code" | grep -qE '(::|\{|,)[[:space:]]*ecdh(::|[^A-Za-z0-9_]|$)'; then
         if printf '%s' "$code" | grep -qE '(::|\{|,)[[:space:]]*(ecdsa|schnorr)(::|[^A-Za-z0-9_]|$)'; then use=서명·키교환; else use=키교환; fi
+        n="체인 지갑 키 교환(secp256k1 ECDH): 하이브리드 그룹에 없는 곡선이라 ML-KEM 으로 바꾸거나 체인 규칙 확인"
       else use=서명; h_chain; fi;;
     bitcoin) alg="secp256k1(bitcoin crate)"; use=서명; h_chain;;
     schnorrkel) alg="sr25519(schnorrkel, Curve25519)"; use=서명; h_chain;;
@@ -1048,7 +1050,7 @@ selftest() {
   ck $C/pq.py:4 Falcon-padded-512 "보안레벨 3 미만" P2; ck $C/pq.py:5 FN-DSA-512 "보안레벨 3 미만" P2
   ck $C/alias.ts:2 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2; ck $C/alias.ts:3 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2; ck $C/alias.ts:5 "Solana Keypair?" "미확인" 확인
   nck $C/viem.ts:2 "secp256k1"; ck $C/viem.ts:3 "viem·web3 account" "쇼어로 깨짐" P2
-  ck $C/signer2.rs:1 "Ed25519(Solana Keypair)" "쇼어로 깨짐" P2; nck $C/signer2.rs:2 "bitcoin crate"; ck $C/signer2.rs:3 "secp256k1(k256)" "쇼어로 깨짐" P1; nck $C/signer2.rs:3 "체인"
+  ck $C/signer2.rs:1 "Ed25519(Solana Keypair)" "쇼어로 깨짐" P2; nck $C/signer2.rs:2 "bitcoin crate"; ck $C/signer2.rs:3 "secp256k1(k256)" "쇼어로 깨짐" P1; nck $C/signer2.rs:3 "체인 프로토콜"
   ck $C/signer2.rs:4 "secp256k1(k256)" "쇼어로 깨짐" P2; ck $C/signer2.rs:5 "secp256k1(alloy signer)" "쇼어로 깨짐" P2
   none $C/tx2.py:1; ck $C/tx2.py:2 "Python eth_account" "쇼어로 깨짐" P2; ck $C/tx2.py:3 "Python eth_account" "쇼어로 깨짐" P2; none $C/tx2.py:4
   ck $C/alias.go:2 "go-ethereum/crypto" "해당 없음" 참고; ck $C/verify.go:2 "go-ethereum/crypto" "쇼어로 깨짐" P2; none $C/blake.go:2
@@ -1056,7 +1058,8 @@ selftest() {
   ck $C/ns.ts:3 "viem·web3 account" "쇼어로 깨짐" P2; nck $C/ns.ts:4 "secp256k1"; none $C/ns.ts:5; none $C/strimp.ts:3
   ck $C/stellar2.ts:2 "Ed25519(Stellar Keypair)" "쇼어로 깨짐" P2; ck $C/url.py:1 "Python eth_account" "쇼어로 깨짐" P2; ck $C/url.py:2 "Python coincurve" "쇼어로 깨짐" P2
   ck $C/urlsign.go:2 "go-ethereum/crypto" "쇼어로 깨짐" P2; ck $C/kstate.go:2 "go-ethereum/crypto" "해당 없음" 참고; ck $C/blockcmt.go:2 "go-ethereum/crypto" "해당 없음" 참고
-  ck $C/signer3.rs:1 "secp256k1(k256)" "쇼어로 깨짐" P1; nck $C/signer3.rs:1 "체인"; none $C/signer3.rs:2; none $C/signer3.rs:3; ck $C/signer3.rs:4 "secp256k1(k256)" "쇼어로 깨짐" P2
+  ck $C/signer3.rs:1 "secp256k1(k256)" "쇼어로 깨짐" P1; nck $C/signer3.rs:1 "체인 프로토콜"; none $C/signer3.rs:2; none $C/signer3.rs:3; ck $C/signer3.rs:4 "secp256k1(k256)" "쇼어로 깨짐" P2
+  nck $C/decl.ts:2 "secp256k1"; none $C/decl.ts:4; none $C/decl.ts:7; ck $C/signer3.rs:1 "secp256k1(k256)" "" "" "체인 지갑 키 교환"
   ck $C/Lms.java:1 LMS "안전(PQC)" 참고; ck $C/Lms.java:2 HSS "안전(PQC)" 참고; ck $C/Lms.java:3 LMS_SHA256_M32_H10 "안전(PQC)" 참고
   echo "selftest: PASS $PASS · FAIL $FAIL · SKIP $SKIP of $((PASS + FAIL + SKIP)) (OpenSSL: $("$O" version), ML-KEM $MLKEM, keytool ${KT:-없음}, ssh-keygen ${SK:-없음})"
 }
