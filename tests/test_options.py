@@ -6,7 +6,6 @@ import json
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -179,8 +178,8 @@ class Runs(unittest.TestCase):
         # residue.sh has nothing to read in a tree of key files; that is not a failed scan
         tree = os.path.join(self.tmp, "keys-only")
         os.makedirs(tree)
-        subprocess.run([prove.default_openssl(), "genpkey", "-algorithm", "X25519", "-out", os.path.join(tree, "k.key")],
-                       capture_output=True, check=True)
+        # a stored key: the LibreSSL openssl of the macOS CI step cannot generate X25519
+        shutil.copy(PROOF / "tests/golden/evidence/f4-v0.12.0-tls/artifacts/tls/ref/key.pem", os.path.join(tree, "k.key"))
         s, code = prove.inventory(tree, prove.Params({}), os.path.join(self.tmp, "out-keys-only"), quiet=True)
         self.assertEqual(code, 0)
         self.assertTrue(s["cbom"]["cbom_scan_ok"])
