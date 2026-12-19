@@ -13,7 +13,7 @@ from . import verify
 from .receipt import STATUS_KO
 
 FAMILIES = ["G-RSA", "G-EC", "G-CURVE", "G-OAEP-PKCS1", "G-CLASSIC-SIG", "G-JWT-ALG", "G-EDDSA", "G-X25519", "G-DH-DSA"]
-EXPECT_IDS = ("E-MLKEM768", "E-MLKEM1024", "E-MLDSA65", "E-MLDSA87", "E-SLHDSA", "E-KPQC-KEM", "E-KPQC-SIG")
+EXPECT_IDS = ("E-MLKEM768", "E-MLKEM1024", "E-MLDSA65", "E-MLDSA87", "E-SLHDSA", "E-KPQC-KEM", "E-KPQC-SIG", "E-FNDSA1024", "E-HBS")
 PROFILES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scan", "profiles.json")
 
 
@@ -128,19 +128,29 @@ WRITEOPS = re.compile(r"ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generat
 ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|PSS|ASN1)?\s*\(|\.encrypt\s*\(|"
                             r"\bEncrypt(?:OAEP|PKCS1v15)\s*\(|generate_private_key|\bGenerateKey\s*\(|\.generate\s*\(|"
                             r"createSign\s*\(|publicEncrypt\s*\(|generateKeyPair(?:Sync)?\s*\(|"
-                            r"\bjwt\.encode\s*\(|\.SignedString\s*\(|\.signWith\s*\(|\bCreateCertificate\s*\(")
+                            r"\bjwt\.encode\s*\(|\.SignedString\s*\(|\.signWith\s*\(|\bCreateCertificate\s*\(|"
+                            r"(^|[^A-Za-z0-9_])(createRandom|fromPhrase|fromMnemonic|fromEncryptedJson(Sync)?|privateKeyToAccount|"
+                            r"mnemonicToAccount|hdKeyToAccount|generatePrivateKey|makeRandom|fromWIF|fromSecretKey|fromSeed|signTransaction|"
+                            r"sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)\s*\(|[Aa]ccounts?\.create\s*\(|"
+                            r"coincurve\.PrivateKey\s*\(|new\s+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)\s*\(|"
+                            r"(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)\s*\(|"
+                            r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(")
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
-HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d|p-?256|p-?384")
+HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k(?![a-z]))")
+# secp256k1 (Bitcoin, Ethereum) is in no hybrid key-exchange group, so it never counts as the classical half.
+SECP256K1 = re.compile(r"(?i)secp256k1|(?<![a-z0-9])k256(?![a-z0-9])|p-?256k(?![a-z0-9])")
 # A bare curve name (secp256r1, P-256) may be a signature curve, so hybrid_ok also needs a key-exchange
 # trace (HYB_KEX) in the window.
 HYB_KEX = re.compile(r"(?i)x25519|x448|\bxdh\b|ecdh|keyagreement|diffie|\.exchange\s*\(|derive_?key\s*\(|\bdh\s*\(")
-HYB_CURVE = re.compile(r"(?i)secp\d+[rk]1|\bp-?(?:256|384|521)\b|prime256v1|\bnistp\d+")
+HYB_CURVE = re.compile(r"(?i)secp\d+r1|\bp-?(?:256|384|521)\b|prime256v1|\bnistp\d+")
 HYB_NOT = re.compile(r"(?i)ecdsa|signature|initsign|initverify|\bsign\s*\(|\bverify\s*\(|\brsa|ed25519|ed448|eddsa|oaep|pkcs1")
 # Also matches lines like 'else if (...) {'. That only narrows the hybrid window (fewer allows), so it is left as is.
 FUNC_START = re.compile(r"^\s*(?:async\s+def|def|func|fn|fun|function)\b|^\s*(?:export\s+)?(?:async\s+)?function\b|"
                         r"^\s*(?:public|private|protected|internal|static|final|override|suspend|synchronized)\b[^;=]*\(|^\s*(?:class|struct)\b|"
                         r"^\s*(?:[\w$<>\[\],.?]+\s+)+[\w$]+\s*\([^;=]*\)\s*(?:throws\s+[\w$.,\s]+)?\{")
 HYB_WINDOW = 12
+SIG_USES = ("서명", "signature")
+CHAIN_NOTE = "체인 지갑"  # note cbom-scan.sh puts on wallet rows (h_chain and the ECDH import rows)
 HYBRID_REASON = "같은 함수 안 ML-KEM 결합(하이브리드 고전 성분)"
 RANK = {"block": 7, "review": 6, "allow": 5, "comment": 4, "check": 3, "scope": 2, "info": 1}
 UNRESOLVED_USE = re.compile(r"개인키|공개키|인증서|키스토어")
@@ -160,7 +170,10 @@ def in_scope(scope, tool, use):
 
 DOCSTRING = re.compile(r"(?m)^([ \t]*)[rRuUbB]?(\"\"\"|\'\'\')[\s\S]*?(?:\2|\Z)")
 CODE_KINDS = (verify.GO, verify.JS, verify.PY, verify.JAVA)
-PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon")
+PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon|fn[-_]?dsa")
+# A name below category 3 blocks, so it stays a token to look for in the code part.
+WEAK_TOKEN = re.compile(r"(?i)ml[-_]?kem[-_]?512(?![0-9])|ml[-_]?dsa[-_]?44(?![0-9])|kyber[-_]?512(?![0-9])|dilithium[-_]?2(?![0-9])|"
+                        r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?128|(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])")
 
 
 class Lines:
@@ -218,7 +231,7 @@ CBOM_WEAK_PQC = "보안레벨 3 미만(PQC)"
 # ponytail: matches names and numbers only. A size passed in a variable is not seen (cbom-scan.sh refine
 # attaches only numbers from the 3 neighbouring lines).
 FLOOR_REASON = "112비트 미만 고전 키(2036년 전 한시 허용 대상 아님)"
-FLOOR_FF = re.compile(r"(?i)(?<![a-z])(?:rsa|(?:ec[-_]?)?kc[-_]?dsa|dsa|dhe?|diffie[-_ ]?hellman|elgamal)[-_ :]?([0-9]{3,5})(?![0-9])")
+FLOOR_FF = re.compile(r"(?i)(?<![a-z])(?:rsa|(?:ec[-_]?)?kc[-_]?dsa|(?<!fn[-_])(?<!ml[-_])(?<!slh[-_])dsa|dhe?|diffie[-_ ]?hellman|elgamal)[-_ :]?([0-9]{3,5})(?![0-9])")
 FLOOR_EC = re.compile(r"(?i)(?<![a-z0-9])(?:secp1[0-9]{2}[rk][12]|sect1[0-9]{2}[rk][12]|prime192v[1-3]|p-?192|nistp192|"
                       r"brainpoolp1(?:60|92)[rt]1|ec-1[0-9]{2})(?![0-9])")
 # PQ/PQ hybrid (Korean NIS criteria draft, S2): two PQ families of one kind on one code line are only noted
@@ -256,7 +269,7 @@ def in_comment(lines, path, line, alg, note):
         return True
     if "일반 패턴" not in (note or ""):
         return False
-    toks = [x.strip().lower() for x in (alg or "").split(",") if x.strip() and not PQC_TOKEN.search(x)]
+    toks = [x.strip().lower() for x in (alg or "").split(",") if x.strip() and (WEAK_TOKEN.search(x) or not PQC_TOKEN.search(x))]
     return bool(toks) and not any(x in cv.lower() for x in toks)
 
 
@@ -276,7 +289,7 @@ def name_rule(path, text):
     return bool(LEGACY_FILE.search(path) or (text is not None and ALLOWLINE.search(code_part(text))))
 
 
-def allow_reason(path, text, alg, lines=None, line=None):
+def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
     """허용 규칙(이름 규칙·같은 줄 ML-KEM)의 사유, 아니면 None. 이름 규칙은 쓰기 경로가 아닐 때만 쓴다: 그 줄(주석 뺀 코드)에 새 키·서명·
     암호화가 있으면 안 되고(ALLOW_WRITEOPS, 모든 언어), lines·line 을 주면 아래 3줄도 본다(write_near, 허용 목록과 같은 창)."""
     if text is None:
@@ -284,14 +297,15 @@ def allow_reason(path, text, alg, lines=None, line=None):
     c = COMPOSITE.search(code_part(text))
     if c and c[1] != "44":
         return COMPOSITE_REASON
-    if name_rule(path, text) and not ALLOW_WRITEOPS.search(code_part(text)) \
+    if not chain and name_rule(path, text) and not ALLOW_WRITEOPS.search(code_part(text)) \
             and not (lines is not None and line and write_near(lines, path, line, text)):
         return LEGACY_REASONS[0] if LEGACY_FILE.search(path) else LEGACY_REASONS[1]
     if WRITEOPS.search(text):
         return None
     # ML-KEM must be in the code part: 'ECDH ... // ML-KEM-768 later' is not hybrid.
     code = code_part(text)
-    if HYBRID_LINE.search(code) and HYBRID_PART.search(f"{alg} {code}"):
+    if use not in SIG_USES and not HYB_NOT.search(code) and not SECP256K1.search(f"{alg} {code}") \
+            and not (path.endswith(".rs") and RS_IMPORT_LINE.match(code)) and HYBRID_LINE.search(code) and HYBRID_PART.search(f"{alg} {code}"):
         return "같은 줄 ML-KEM(하이브리드)"
     return None
 
@@ -315,7 +329,8 @@ def hybrid_ok(lines, path, line, text, alg=""):
     if not line or text is None:
         return False
     code = code_part(text)
-    if COMMENT_LINE.match(text) or HYB_NOT.search(code) or imported_names(path, text, lines, line):
+    if COMMENT_LINE.match(text) or HYB_NOT.search(code) or SECP256K1.search(f"{alg} {code}") or imported_names(path, text, lines, line) \
+            or (path.endswith(".rs") and RS_IMPORT_LINE.match(code)):
         return False  # imports go to import_cover: a nearby MLKEM import must not make them hybrid
     kex, curve = HYB_KEX.search(f"{alg} {code}"), HYB_CURVE.search(f"{alg} {code}")
     if not (kex or curve):
@@ -348,6 +363,9 @@ IMP_PY = re.compile(r"^\s*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+
 IMP_JS = re.compile(r"^\s*import\s+(.+?)\s+from\s+['\"][^'\"]+['\"]\s*;?\s*$")
 REQ_JS = re.compile(r"^\s*(?:const|let|var)\s+(.+?)\s*=\s*require\s*\(\s*['\"][^'\"]+['\"]\s*\)\s*;?\s*$")
 IMP_GO = re.compile(r'^\s*(?:import\s+)?(?:([\w.]+)\s+)?"([\w./-]+)"\s*$')
+IMP_RS = re.compile(r"^\s*(?:pub(?:\([\w:]+\))?\s+)?use\s+(?:::)?(\w+(?:::\w+)*)(?:::\{([^{}]*)\})?(?:\s+as\s+(\w+))?\s*;\s*$")
+RS_IMPORT_LINE = re.compile(r"^\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?(?:use|extern\s+crate)\b")
+EXT_RS = re.compile(r"^\s*extern\s+crate\s+(\w+)(?:\s+as\s+(\w+))?\s*;\s*$")
 JAVA_LIKE = re.compile(r"\.(?:java|kt|kts|scala|groovy)$")
 JS_LIKE = re.compile(r"\.(?:js|mjs|cjs|jsx|ts|tsx)$")
 
@@ -404,15 +422,47 @@ def imported_names(path, text, lines=None, line=None):
             return None
         if not t.startswith("import") and not (lines is not None and line and _go_import_block(lines, path, line)):
             return None
-        return [m[1] or m[2].rsplit("/", 1)[-1]]
+        parts = m[2].split("/")
+        # A Go major-version suffix (btcec/v2) is not the package name.
+        last = parts[-2] if len(parts) > 1 and re.fullmatch(r"v[0-9]+", parts[-1]) else parts[-1]
+        return [m[1] or last]
+    if path.endswith(".rs"):
+        t = re.sub(r"\s*::\s*", "::", re.sub(r"^\s*(?:#\[[^\]]*\]\s*)+", "", t))
+        if re.match(r"\s*pub\b", t):
+            return None  # a re-export is used elsewhere, so this file's uses cannot clear it
+        m = EXT_RS.match(t)
+        if m:
+            return None if m[2] == "_" else [m[2] or m[1]]
+        m = IMP_RS.match(t)
+        if not m:
+            return None
+        if m[2] is None:
+            return None if m[3] == "_" else [m[3] or m[1].rsplit("::", 1)[-1]]
+        out = []
+        for part in m[2].split(","):
+            w = part.split()
+            if not w:
+                continue
+            if "*" in part:
+                return None
+            name = w[-1] if len(w) == 3 and w[1] == "as" else w[0].rsplit("::", 1)[-1]
+            if name == "_":
+                return None
+            out.append(m[1].rsplit("::", 1)[-1] if name == "self" else name)
+        return out or None
     return None
 
 
-def import_cover(lines, path, line, text, allow):
+def import_cover(lines, path, line, text, allow, hybrid=True):
     """허용 줄만 쓰는 import 인가 → (몫 'allowed'|'review'|'hybrid', 허용 항목 또는 None). 아니면 None."""
     names = imported_names(path, text, lines, line)
     if not names:
         return None
+    code = code_part(text)
+    # A Rust signing import (k256::ecdsa, ed25519_dalek) is no key exchange; other languages keep the module path out
+    # of it, because @noble/curves exports x25519 from its ed25519 module.
+    if SECP256K1.search(code) or (path.endswith(".rs") and HYB_NOT.search(code)):
+        hybrid = False
     pats = [re.compile(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])") for n in names]
     kinds, entry, used = set(), None, False
     for k, t in enumerate(lines.all(path) or [], 1):
@@ -426,7 +476,7 @@ def import_cover(lines, path, line, text, allow):
         if e is not None:
             kinds.add("review" if write_near(lines, path, k, t) else "allowed")
             entry = entry or e
-        elif hybrid_ok(lines, path, k, t):
+        elif hybrid and hybrid_ok(lines, path, k, t):
             kinds.add("hybrid")
         else:
             return None
@@ -460,8 +510,10 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                 status = "block"
             elif below_floor(alg):
                 status, reason = "block", FLOOR_REASON
+            elif line and lines.get(path, line) is not None and WEAK_TOKEN.search(code_part(lines.get(path, line))):
+                status = "block"
             else:
-                reason = allow_reason(path, lines.get(path, line) if line else None, alg, lines, line)
+                reason = allow_reason(path, lines.get(path, line) if line else None, alg, lines, line, r.get("용도", ""), CHAIN_NOTE in note)
                 status = "allow" if reason else "block"
         elif threat == "미확인" and UNRESOLVED_USE.search(r.get("용도", "")) and UNRESOLVED_ALG.search(alg) and not cbom_flags(note):
             status, reason = "review", UNRESOLVED_KEY
@@ -480,7 +532,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         elif r.threat == scanmod.SHOR and below_floor(r.algorithm):
             status, reason = "block", FLOOR_REASON
         elif r.threat == scanmod.SHOR:
-            reason = allow_reason(r.path, lines.get(r.path, r.line), r.algorithm, lines, r.line)
+            reason = allow_reason(r.path, lines.get(r.path, r.line), r.algorithm, lines, r.line, r.kind)
             status = "allow" if reason else "block"
         elif r.threat == scanmod.WEAK_PQC:
             status = "block"
@@ -515,12 +567,13 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                     it["reason"] = f"{head}: {e['why'][:140]}"
                     e["allowed"].append(it["loc"])
             continue
-        if it["use"] != "base-image" and hybrid_ok(lines, path, line, text, it["alg"]):
+        if it["use"] != "base-image" and it["use"] not in SIG_USES and hybrid_ok(lines, path, line, text, it["alg"]):
             it["status"], it["reason"] = "allow", HYBRID_REASON
             continue
         e = allow.match(path, line) if allow is not None else None
         if e is None:
-            imp = import_cover(lines, path, line, text, allow) if it["use"] != "base-image" else None
+            imp = import_cover(lines, path, line, text, allow, it["use"] not in SIG_USES and not SECP256K1.search(it["alg"])) \
+                if it["use"] != "base-image" else None
             if imp is None:
                 continue
             kind, e = imp
@@ -724,7 +777,11 @@ EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem
              "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024(?![A-Za-z0-9_]))",
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
              "E-SLHDSA": r"(?i)slh[-_]?dsa[-_.]?(sha2|shake)[-_]?(192|256)",
-             "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])"}
+             "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])",
+             "E-FNDSA1024": r"(?ai)(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)1024(?![0-9a-z])",
+             "E-HBS": r"(?ai)(?<![a-z0-9])(?:xmss[-_](?:sha2|shake256)[-_](?:10|16|20)[-_](?:192|256)|"
+                      r"xmssmt[-_](?:sha2|shake256)[-_](?:20/(?:2|4)|40/(?:2|4|8)|60/(?:3|6|12))[-_](?:192|256)|"
+                      r"lms[-_](?:sha256|shake(?:256)?)[-_](?:[mn](?:24|32)[-_]h(?:5|10|15|20|25)|h(?:5|10|15|20|25)[-_]w(?:1|2|4|8)))(?![0-9a-z])"}
 API_KINDS = {"key-generation", "signature", "key-encapsulation", "key-exchange", "key-encryption"}
 
 
@@ -804,8 +861,11 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
 
     cf, co = cbom["fixed"], cbom["orig"]
     prof = PROFILES[getattr(params, "profile", DEFAULT_PROFILE)]
-    a_status = "fail" if cf["blocking"] else ("undecided" if not cf["cbom_scan_ok"] else ("review" if cf["review"] else "pass"))
-    if a_status == "review" and cf.get("unresolved") and getattr(params, "require_resolved", False):
+    # a failed scan of the original hides deleted files and allowlist hits, so it leaves a-cbom open too
+    scan_ok = cf["cbom_scan_ok"] and co["cbom_scan_ok"]
+    a_status = "fail" if cf["blocking"] else ("undecided" if not scan_ok else ("review" if cf["review"] else "pass"))
+    # an unresolved row the converted tree already shows fails REQUIRE_RESOLVED=1 whatever the original scan did
+    if a_status in ("review", "undecided") and cf.get("unresolved") and getattr(params, "require_resolved", False):
         a_status = "fail"
     kex = params.scope == "kex"
     o_paths, f_paths = {x[0] for x in files_o}, {x[0] for x in files_f}
@@ -823,6 +883,9 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     elif common < MIN_COMMON * len(o_paths):
         in_st = "undecided"
         in_act += " · 공통 파일이 절반 미만: 다른 서비스이거나 폴더 깊이가 다르다(zip 최상위 한 겹, repo 안 하위 폴더 등)"
+    elif not co["cbom_scan_ok"]:
+        in_st = "undecided"
+        in_act += " · 원본 스캔을 끝내지 못해 원본 근거와 사라진 파일을 볼 수 없다"
     elif basis == 0:
         in_st = "undecided"
         in_act += (" · 원본에서 고전 " + ("키 교환을" if kex else "공개키를") + " 하나도 못 찾았고 TLS 실측도 없다: 도구가 이 언어·"
@@ -870,7 +933,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
           + f" · 허용 {cf['allowed']} · 주석·테스트 {cf['comment_or_test']}" + (f"(시험 {cf['tests']})" if cf.get("tests") else "")
           + f" · 확인 {cf['check']}"
           + (f" · 검토 필요 {cf['review']}(" + review_kinds(cbom_items["fixed"]) + ")" if cf["review"] else "")
-          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if cf["cbom_scan_ok"] else " · cbom-scan 실패")
+          + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if scan_ok else " · 원본 cbom-scan 실패" if cf["cbom_scan_ok"] and not single else " · cbom-scan 실패")
           + (f" · 112비트 미만 고전 키 {len(floor_locs)}곳(허용 안 함)" if floor_locs else "")
           + (f" · PQ/PQ 하이브리드 {len(pqpq_locs)}곳" if pqpq_locs else "")
           + (" · REQUIRE_RESOLVED=1" if cf.get("unresolved") and getattr(params, "require_resolved", False) else ""))
@@ -941,7 +1004,8 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
                 n, shown = expect_api(cbom_items["fixed"], prof[e])
                 parts.append(shown)
                 if n < 1:
-                    st = "fail"
+                    # the API rows come from the converted tree's CBOM scan, so none found by a failed scan is not a miss
+                    st = "fail" if cf["cbom_scan_ok"] or st == "fail" else "undecided"
             elif e in ("kem", "sig"):
                 n, shown = expect_count(jf, prof[e])
                 parts.append(shown)

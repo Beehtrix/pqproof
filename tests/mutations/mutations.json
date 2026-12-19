@@ -1494,6 +1494,181 @@
    }
   },
   {
+   "id": "m32-chain-fndsa1024",
+   "title": "PROFILE=chain: a migration that signs with FN-DSA-1024 instead of ML-DSA passes c-expect (ruleset 14)",
+   "title_ko": "PROFILE=chain: ML-DSA 대신 FN-DSA-1024 로 서명하는 전환은 c-expect 통과(규칙 묶음 14)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"FN-DSA-1024\""
+    },
+    {
+     "op": "replace",
+     "file": "tools/sign_manifest.py",
+     "find": "mldsa.MLDSA65PrivateKey.generate()",
+     "replace": "falcon_1024.generate()"
+    }
+   ],
+   "env": {
+    "PROFILE": "chain"
+   },
+   "expect": {
+    "exit": 0,
+    "verdict": "pass",
+    "checks": {
+     "c-expect": "pass",
+     "c-classic": "pass",
+     "a-cbom": "pass"
+    },
+    "min": {
+     "java.fixed.expect.E-FNDSA1024": 1
+    }
+   },
+   "sarif": {
+    "absent": [
+     "c-expect"
+    ]
+   }
+  },
+  {
+   "id": "m32b-fndsa1024-default-profile",
+   "title": "The same FN-DSA-1024 migration fails c-expect under the default profile, because FIPS 206 is not out",
+   "title_ko": "같은 FN-DSA-1024 전환도 기본 프로필에서는 c-expect 실패(FIPS 206 이 아직 나오지 않음)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"FN-DSA-1024\""
+    },
+    {
+     "op": "replace",
+     "file": "tools/sign_manifest.py",
+     "find": "mldsa.MLDSA65PrivateKey.generate()",
+     "replace": "falcon_1024.generate()"
+    }
+   ],
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "c-expect": "fail",
+     "c-classic": "pass",
+     "a-cbom": "pass"
+    }
+   }
+  },
+  {
+   "id": "m32c-chain-falcon512",
+   "title": "PROFILE=chain: Falcon-512 (category 1) is not an expected signature, and c-classic and a-cbom block it as below category 3",
+   "title_ko": "PROFILE=chain: Falcon-512(보안 등급 1)는 기대 서명이 아니고, c-classic·a-cbom 이 보안레벨 3 미만으로 막음",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"Falcon-512\""
+    },
+    {
+     "op": "replace",
+     "file": "tools/sign_manifest.py",
+     "find": "mldsa.MLDSA65PrivateKey.generate()",
+     "replace": "falcon_512.generate()"
+    }
+   ],
+   "env": {
+    "PROFILE": "chain"
+   },
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "c-expect": "fail",
+     "c-classic": "fail",
+     "a-cbom": "fail"
+    }
+   }
+  },
+  {
+   "id": "m32d-chain-xmss",
+   "title": "PROFILE=chain: an SP 800-208 XMSS parameter set counts as the expected signature (ruleset 14)",
+   "title_ko": "PROFILE=chain: SP 800-208 XMSS 파라미터 세트는 기대 서명으로 셈(규칙 묶음 14)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"XMSS-SHA2_10_256\""
+    },
+    {
+     "op": "replace",
+     "file": "tools/sign_manifest.py",
+     "find": "mldsa.MLDSA65PrivateKey.generate()",
+     "replace": "xmss_sha2_10_256.generate()"
+    }
+   ],
+   "env": {
+    "PROFILE": "chain"
+   },
+   "expect": {
+    "exit": 0,
+    "verdict": "pass",
+    "checks": {
+     "c-expect": "pass",
+     "c-classic": "pass"
+    },
+    "min": {
+     "java.fixed.expect.E-HBS": 1
+    }
+   }
+  },
+  {
+   "id": "m32e-chain-bare-lms",
+   "title": "PROFILE=chain: a bare LMS name (also a learning-management or messaging term) is not counted",
+   "title_ko": "PROFILE=chain: 이름만 있는 LMS(학습 관리·문자 서비스 이름이기도 함)는 세지 않음",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"LMS\""
+    },
+    {
+     "op": "replace",
+     "file": "tools/sign_manifest.py",
+     "find": "mldsa.MLDSA65PrivateKey.generate()",
+     "replace": "lms.generate()"
+    }
+   ],
+   "env": {
+    "PROFILE": "chain"
+   },
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "c-expect": "fail"
+    }
+   }
+  },
+  {
    "id": "i01-impl-latest",
    "title": "Implementation check: answers of the latest reference versions (SMAUG-T 1.2.0, HAETAE 1.2.0)",
    "title_ko": "구현 검증: 최신 참조판(SMAUG-T 1.2.0, HAETAE 1.2.0)의 답안은 통과",

@@ -85,14 +85,14 @@
    "about_en": "LMS and XMSS (NIST SP 800-208) are allowed for signing firmware and software.",
    "about_ko": "LMS·XMSS(NIST SP 800-208)는 펌웨어·소프트웨어 서명에 쓸 수 있다.",
    "status": "gap",
-   "note_en": "PQ-Proof does not recognise LMS or XMSS, so firmware signed with them does not count as an expected signature.",
-   "note_ko": "PQ-Proof는 LMS·XMSS를 알아보지 못해, 그것으로 서명한 펌웨어는 기대 서명으로 세지 않는다.",
+   "note_en": "Under PROFILE=cnsa2 PQ-Proof does not count LMS or XMSS, so firmware signed with them does not count as an expected signature. From ruleset 14 the chain profile counts their SP 800-208 parameter-set names.",
+   "note_ko": "PROFILE=cnsa2 에서 PQ-Proof는 LMS·XMSS를 세지 않아, 그것으로 서명한 펌웨어는 기대 서명으로 세지 않는다. 규칙 묶음 14부터 chain 프로필은 SP 800-208 파라미터 세트 이름을 센다.",
    "evidence": [],
    "remaining_en": [
-    "LMS and XMSS recognition is a roadmap candidate (ROADMAP.md)."
+    "Counting LMS and XMSS under PROFILE=cnsa2 is a roadmap candidate (ROADMAP.md); the chain profile counts their SP 800-208 parameter-set names from ruleset 14."
    ],
    "remaining_ko": [
-    "LMS·XMSS 인식은 로드맵 후보다(ROADMAP.md)."
+    "PROFILE=cnsa2 에서 LMS·XMSS를 세는 것은 로드맵 후보다(ROADMAP.md). chain 프로필은 규칙 묶음 14부터 SP 800-208 파라미터 세트 이름을 센다."
    ]
   },
   {

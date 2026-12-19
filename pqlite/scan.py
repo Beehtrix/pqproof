@@ -6,7 +6,7 @@
   getInstance 호출마다 한 행. 알고리즘 이름은 인자 속 문자열, 같은 파일의 `final String 이름 = "..."` 상수,
   삼항식의 두 문자열까지 읽는다. 공급자 이름("BC" 등)은 알고리즘이 아니라 비고로 간다.
 - ML-KEM·ML-DSA·Kyber·Dilithium·SLH-DSA·Falcon 이름(식별자·문자열)은 'pqc-parameter' 행. NIST 보안레벨 3 미만
-  (ML-KEM-512, ML-DSA-44, Kyber512, Dilithium2, SLH-DSA 128)은 threat 'weak-pqc'.
+  (ML-KEM-512, ML-DSA-44, Kyber512, Dilithium2, SLH-DSA 128, Falcon-512·FN-DSA-512)은 threat 'weak-pqc'.
 - BC 공급자 등록(Security.addProvider/insertProviderAt(new BouncyCastle...Provider()))은 'provider' 행(info).
 - TLS 그룹: SSLParameters.setNamedGroups(...)와 jdk.tls.namedGroups 설정은 key-exchange 행.
 - 보탬: getInstance 인자 속 식별자는 같은 파일 대입을 중괄호 범위로 따라간다(_JavaValues: 가장 가까운 선언과
@@ -92,8 +92,8 @@ NIST_PK = "quantum-vulnerable: deprecated after 2030, disallowed after 2035 (NIS
 NIST_PQ = "includes ML-KEM-768 (NIST IR 8547, Table 5)"
 NIST_MLKEM = "ML-KEM (FIPS 203)"
 NIST_MLDSA = "ML-DSA (FIPS 204)"
-NIST_OTHER_PQ = "post-quantum (FIPS 205 SLH-DSA, FN-DSA draft, HQC)"
-NIST_WEAK_PQ = "post-quantum but below NIST security category 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128)"
+NIST_OTHER_PQ = "post-quantum (FIPS 205 SLH-DSA, SP 800-208 LMS/XMSS, FN-DSA in development, HQC)"
+NIST_WEAK_PQ = "post-quantum but below NIST security category 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512)"
 SHOR, PQC, WEAK_PQC, INFO, UNKNOWN = "shor", "pqc", "weak-pqc", "info", "unknown"
 COMPOSITE = "composite"
 NIST_KPQC = "post-quantum, Korean KpqC standard (not NIST-approved)"
@@ -294,7 +294,7 @@ J_IDENT = re.compile(r"(?<![\w.\"])([A-Z_][A-Z0-9_]*|[a-z]\w*)(?![\w(\"])")
 PROVIDERS = {"BC", "BCPQC", "BCFIPS", "BCJSSE", "SunJCE", "SunEC", "SunRsaSign", "SunJSSE", "SUN", "SunPKCS11", "SunMSCAPI",
              "XMLDSig", "SunJGSS", "SunSASL", "JdkLDAP", "JdkSASL", "SunPCSC", "Apple"}
 PQ_NAME = re.compile(r"(?i)(?<![A-Za-z0-9])(?:ml[-_]?kem[-_]?(?:512|768|1024)|ml[-_]?dsa[-_]?(?:44|65|87)|kyber(?:512|768|1024)|"
-                     r"dilithium[235]|slh[-_]?dsa(?:[-_A-Za-z0-9]|\.(?=sha2|shake))*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:512|1024)?|"
+                     r"dilithium[235]|slh[-_]?dsa(?:[-_A-Za-z0-9]|\.(?=sha2|shake))*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:padded[-_]?)?(?:512|1024)?|fn[-_]?dsa(?:[-_]?(?:512|1024))?|"
                      r"haetae[-_]?(?:2|3|5|120|180|260)?|aimer[-_]?(?:128|192|256)?[fs]?|smaug[-_]?t[-_]?(?:1|3|5)?|ntru[-_]?(?:\+|plus)(?:[-_]?\d+)?)"
                      r"(?![A-Za-z0-9])")
 BC_PROVIDER = re.compile(r"\bSecurity\s*\.\s*(?:addProvider|insertProviderAt)\s*\(\s*new\s+(BouncyCastle(?:PQC|JSSE|Fips)?Provider)\s*\(")
@@ -413,7 +413,9 @@ def _classify(name):
         if m[1] == "128":
             return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(SLH-DSA-128)"
         return name, PQC, NIST_OTHER_PQ, f"SLH-DSA-{m[1]}(FIPS 205)"
-    if re.search(r"slh[-_]?dsa|sphincs|falcon|fn[-_]?dsa|\bhqc|ntru|\blms\b|xmss", low):
+    if re.search(r"(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])", low):
+        return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(Falcon-512·FN-DSA-512)"
+    if re.search(r"slh[-_]?dsa|sphincs|falcon|fn[-_]?dsa|\bhqc|ntru|(?<![a-z])(?:lms|hss)(?![a-z])|xmss", low):
         return name, PQC, NIST_OTHER_PQ, "양자내성"
     if SHOR_ALG.search(name.strip()):
         return name, SHOR, NIST_PK, "양자 컴퓨터로 깨지는 공개키 알고리즘"

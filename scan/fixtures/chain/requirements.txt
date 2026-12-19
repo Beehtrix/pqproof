@@ -1,0 +1,5 @@
+eth-account==0.13.0
+coincurve>=20.0.0
+solders==0.21.0
+eth_keys==0.5.1
+solana==0.34.0

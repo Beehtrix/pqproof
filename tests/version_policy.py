@@ -175,7 +175,10 @@ def shipped_ruleset(doc, version):
     best = None
     for name, e in (doc.get("versions") or {}).items():
         s = semver((e or {}).get("since")) if isinstance(e, dict) else None
-        if s is not None and v is not None and s <= v and (best is None or s > best[0] or (s == best[0] and name == doc.get("current"))):
+        # Two rulesets can ship in one release (13 and 14 in 0.14.0): the current one wins, then the higher number.
+        tie = s is not None and best is not None and s == best[0] and (name == doc.get("current") or (
+            best[1] != doc.get("current") and name.isdigit() and best[1].isdigit() and int(name) > int(best[1])))
+        if s is not None and v is not None and s <= v and (best is None or s > best[0] or tie):
             best = (s, name)
     return best[1] if best else None
 

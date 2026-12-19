@@ -2,7 +2,8 @@
 # Rules are matched against "/" + the path inside the tree (e.g. /src/test/java/a/BoxTest.java). Write POSIX ERE that grep -E, awk, bash [[ =~ ]] and Python re all read the same way.
 # Lines starting with '#' and blank lines are skipped. The first remaining line is the test path rule, the second is the main source marker; later lines are ignored.
 # When the marker is in a path, only the part before it (up to the marker's first '/') is matched against the first line. So src/main/java/com/example/... is not a test even with example or test in the package name or a ...Test.java file name, while tests/it/src/main/... is.
-# examples, samples, spec, fixtures and mock(s) count only as top-level folders.
+# examples, samples, spec, fixtures, mock(s) and regress count only as top-level folders.
+# So does a top-level folder named test-*, tests-*, test_* or tests_* (test-ca/). Suffix forms are left out: ab-tests or self-tests can be product code.
 # Classic code lines on these paths are left out of the verdict and counted as tests.
-/(test|tests|__tests__|__mocks__|testdata|integrationTest|testFixtures)/|^/(spec|fixtures|mocks?|examples?|samples?)/|_test[.]go$|/test_[^/]*[.]py$|_tests?[.]py$|/tests?[.]py$|/conftest[.]py$|Tests?[.](java|kt)$|[.](test|spec|cy|e2e-spec)[.][cm]?[jt]sx?$|/test[.][cm]?[jt]sx?$|_spec[.]rb$
+/(test|tests|__tests__|__mocks__|testdata|integrationTest|testFixtures)/|^/(spec|fixtures|mocks?|examples?|samples?|regress|tests?[-_][^/]+)/|_test[.]go$|/test_[^/]*[.]py$|_tests?[.]py$|/tests?[.]py$|/tests[.]rs$|/conftest[.]py$|Tests?[.](java|kt)$|[.](test|spec|cy|e2e-spec)[.][cm]?[jt]sx?$|/test[.][cm]?[jt]sx?$|_spec[.]rb$
 /src/main/

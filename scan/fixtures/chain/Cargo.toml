@@ -1,0 +1,8 @@
+[dependencies]
+k256 = "0.13"
+secp256k1 = "0.29"
+schnorrkel = "0.11"
+alloy-signer-local = "0.8"
+
+[dependencies.solana-sdk]
+version = "2.1"

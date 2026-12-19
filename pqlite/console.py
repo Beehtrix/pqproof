@@ -201,6 +201,9 @@ _RULE_TABLE: list[tuple] = [
      r"key material that could not be opened or public-key APIs whose algorithm could not be read \1: "),
     (r"112비트 미만 고전 키 " + N + r"곳\(허용 안 함\)", r"classical keys under 112 bits \1 (never allowed)"),
     (r"PQ/PQ 하이브리드 " + N + "곳", r"PQ/PQ hybrids \1"),
+    (r"원본 cbom-scan 실패", "cbom-scan failed on the original"),
+    (r"원본 스캔을 끝내지 못해 원본 근거와 사라진 파일을 볼 수 없다",
+     "the scan of the original did not finish, so its evidence and the files that vanished cannot be read"),
     (r"cbom-scan 실패", "cbom-scan failed"),
     (r"본 파일 " + N, r"files read \1"),
     (r"원본 TLS 서버 신호 " + N + r"곳\((.*?)\)이 고친 판에서 0: TLS를 걷어 냈는지 사람이 확인\(TLS 제거는 약화다\. 일부러 앞단으로 "

@@ -80,7 +80,7 @@ GEN@@G-EDDSA@@-@@*@@Ed25519|Ed448|EdDSA|Curve25519|(^|[^A-Za-z0-9])(ed25519|ed44
 GEN@@G-X25519@@-@@*@@X25519|X448|XDH|ECDH|KeyAgreement|(^|[^A-Za-z0-9])(x25519|x448|ecdh)@@X25519/ECDH 단독(같은 줄 ML-KEM 이면 하이브리드 허용)@@[Mm][Ll][-_]?[Kk][Ee][Mm]
 GEN@@G-DH-DSA@@-@@*@@[Dd]iffie-?[Hh]ellman|"DH"|"DHE"|"DSA"|'(DH|DHE|DSA|dh|dhe|dsa)'|"(dh|dhe|dsa)"|[Kk][Cc][-_]?[Dd][Ss][Aa]|1\.2\.410\.200004\.1\.(1|8|9|21)([^0-9]|$)|1\.2\.410\.200004\.1\.100\.(2\.1|4\.)|1\.0\.14888\.3\.0\.(2|5)([^0-9]|$)|ssh-dss|ElGamal|ECIES@@DH·DSA·KCDSA·ElGamal(diffie-hellman·ssh-dss·작은따옴표 'dh', KCDSA·EC-KCDSA 이름과 OID 포함)
 GEN@@G-AES128@@-@@*@@AES-?128|AES_128|[Aa]es-?128|\.init\(128\)@@AES-128(보안레벨 1)
-GEN@@G-WEAK-PQC@@-@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?512|[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?44|[Kk][Yy][Bb][Ee][Rr][-_]?512|[Dd][Ii][Ll][Ii][Tt][Hh][Ii][Uu][Mm][-_]?2([^0-9]|$)|[Ss][Ll][Hh][-_]?[Dd][Ss][Aa][-_.]?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?128@@보안레벨 3 미만 PQC(대소문자·구분자 무관, SLH-DSA 128 은 규칙 묶음 4)
+GEN@@G-WEAK-PQC@@-@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?512|[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?44|[Kk][Yy][Bb][Ee][Rr][-_]?512|[Dd][Ii][Ll][Ii][Tt][Hh][Ii][Uu][Mm][-_]?2([^0-9]|$)|[Ss][Ll][Hh][-_]?[Dd][Ss][Aa][-_.]?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?128|(^|[^A-Za-z0-9])([Ff][Aa][Ll][Cc][Oo][Nn][-_]?([Pp][Aa][Dd][Dd][Ee][Dd][-_]?)?|[Ff][Nn][-_]?[Dd][Ss][Aa][-_]?)512([^0-9]|$)@@보안레벨 3 미만 PQC(대소문자·구분자 무관, SLH-DSA 128 은 규칙 묶음 4, Falcon-512(padded 포함)·FN-DSA-512 는 규칙 묶음 14)
 LWRITE@@LW-legacy-write@@-@@*@@ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|Files\.(write|writeString|move|copy)@@Legacy*.java 는 읽기·검증 전용이어야 함
 EXPECT@@E-MLKEM768@@kem@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?768|(^|[^A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)768([^A-Za-z0-9_]|$)@@ML-KEM-768 사용(대소문자·구분자 무관, Go crypto/mlkem 의 mlkem.*768 이름, 별칭·점 가져오기는 못 셈)
 EXPECT@@E-MLKEM1024@@kem@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?1024|(^|[^A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024([^A-Za-z0-9_]|$)@@ML-KEM-1024 사용(보안레벨 5, Go crypto/mlkem 의 mlkem.*1024 이름, 별칭·점 가져오기는 못 셈)
@@ -89,6 +89,8 @@ EXPECT@@E-MLDSA87@@sig@@*@@[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?87@@ML-DSA-87 사용(�
 EXPECT@@E-SLHDSA@@sig@@*@@[Ss][Ll][Hh][-_]?[Dd][Ss][Aa][-_.]?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?(192|256)@@SLH-DSA 192·256 사용(FIPS 205, 보안레벨 3·5, 해시 이름이 붙은 FIPS 205 이름만. SPHINCS+ 는 세지 않음)
 EXPECT@@E-KPQC-KEM@@kpqc-kem@@*@@[Ss][Mm][Aa][Uu][Gg]-?[Tt]|NTRU\+|[Nn][Tt][Rr][Uu]_?[Pp][Ll][Uu][Ss]@@KpqC KEM 사용(SMAUG-T·NTRU+, 국내 표준, NIST 비승인)
 EXPECT@@E-KPQC-SIG@@kpqc-sig@@*@@[Hh][Aa][Ee][Tt][Aa][Ee]|(^|[^A-Za-z])(AIMer|AIMER|aimer)([^a-z]|$)@@KpqC 서명 사용(HAETAE·AIMer, 국내 표준, NIST 비승인)
+EXPECT@@E-FNDSA1024@@fndsa-sig@@*@@(^|[^A-Za-z0-9])([Ff][Aa][Ll][Cc][Oo][Nn][-_]?([Pp][Aa][Dd][Dd][Ee][Dd][-_]?)?|[Ff][Nn][-_]?[Dd][Ss][Aa][-_]?)1024([^0-9A-Za-z]|$)@@FN-DSA-1024·Falcon-1024 이름(보안레벨 5, FIPS 206 은 아직 나오지 않았다. PROFILE=chain 만 센다)
+EXPECT@@E-HBS@@hbs-sig@@*@@(^|[^A-Za-z0-9])([Xx][Mm][Ss][Ss][-_]([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee]256)[-_](10|16|20)[-_](192|256)|[Xx][Mm][Ss][Ss][Mm][Tt][-_]([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee]256)[-_](20/(2|4)|40/(2|4|8)|60/(3|6|12))[-_](192|256)|[Ll][Mm][Ss][-_]([Ss][Hh][Aa]256|[Ss][Hh][Aa][Kk][Ee](256)?)[-_]([MmNn](24|32)[-_][Hh](5|10|15|20|25)|[Hh](5|10|15|20|25)[-_][Ww](1|2|4|8)))([^0-9A-Za-z]|$)@@SP 800-208 이 승인한 LMS·XMSS·XMSS^MT 파라미터 세트 이름(SHA-256·SHAKE256, 출력 192·256비트. 이름만 있는 LMS·HSS 는 세지 않는다. PROFILE=chain 만 센다)
 RULES
 export RES_RULES RES_ROOT="$ROOT" RES_TESTRE RES_MAINRE
 export RES_ALLOWLINE='[Ll][Ee][Gg][Aa][Cc][Yy]'
@@ -96,7 +98,7 @@ export RES_ALLOWLINE='[Ll][Ee][Gg][Aa][Cc][Yy]'
 # so prove.sh counts them apart for review. ML-DSA-44 composites are left out on purpose (below security level 3): they stay LEFT.
 export RES_COMPOSITE='[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?(65|87)[-_](RSA|rsa|ECDSA|ecdsa|Ed25519|ed25519|Ed448|ed448)'
 export RES_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair'
-export RES_ALLOW_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|\.sign[[:space:]]*\(|(^|[^A-Za-z0-9_])Sign(PKCS1v15|PSS|ASN1)?[[:space:]]*\(|\.encrypt[[:space:]]*\(|(^|[^A-Za-z0-9_])Encrypt(OAEP|PKCS1v15)[[:space:]]*\(|generate_private_key|(^|[^A-Za-z0-9_])GenerateKey[[:space:]]*\(|\.generate[[:space:]]*\(|createSign[[:space:]]*\(|publicEncrypt[[:space:]]*\(|generateKeyPair(Sync)?[[:space:]]*\(|(^|[^A-Za-z0-9_])jwt\.encode[[:space:]]*\(|\.SignedString[[:space:]]*\(|\.signWith[[:space:]]*\(|(^|[^A-Za-z0-9_])CreateCertificate[[:space:]]*\('
+export RES_ALLOW_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|\.sign[[:space:]]*\(|(^|[^A-Za-z0-9_])Sign(PKCS1v15|PSS|ASN1)?[[:space:]]*\(|\.encrypt[[:space:]]*\(|(^|[^A-Za-z0-9_])Encrypt(OAEP|PKCS1v15)[[:space:]]*\(|generate_private_key|(^|[^A-Za-z0-9_])GenerateKey[[:space:]]*\(|\.generate[[:space:]]*\(|createSign[[:space:]]*\(|publicEncrypt[[:space:]]*\(|generateKeyPair(Sync)?[[:space:]]*\(|(^|[^A-Za-z0-9_])jwt\.encode[[:space:]]*\(|\.SignedString[[:space:]]*\(|\.signWith[[:space:]]*\(|(^|[^A-Za-z0-9_])CreateCertificate[[:space:]]*\(|(^|[^A-Za-z0-9_])(createRandom|fromPhrase|fromMnemonic|fromEncryptedJson(Sync)?|privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey|makeRandom|fromWIF|fromSecretKey|fromSeed|signTransaction|sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)[[:space:]]*\(|[Aa]ccounts?\.create[[:space:]]*\(|coincurve\.PrivateKey[[:space:]]*\(|new[[:space:]]+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)[[:space:]]*\(|(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)[[:space:]]*\(|Keypair\.random[[:space:]]*\(|accounts\.wallet\.(create|add)[[:space:]]*\(|\.eth\.account\.decrypt[[:space:]]*\('
 
 skip_load || exit 2
 skip_dirs "$ROOT" > "$TMPD/skip" || exit 2
@@ -122,7 +124,7 @@ echo "INFO 검사 파일 ${#FILES[@]}개 · 건너뛴 키·DB·비밀 모양 파
 LC=$(grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | sed "s#^$ROOT/##" | head -20)
 if [ -n "$LC" ]; then echo "INFO 레거시 호출처(쓰기 경로에서 부르면 안 됨, 사람이 확인):"; echo "$LC" | sed 's/^/      /'; else echo "INFO 레거시 호출처 없음"; fi
 [ ${#FILES[@]} -gt 0 ] || { echo "검사할 파일 없음"; exit 2; }
-printf '%s\n' "${FILES[@]}" > "$TMPD/files"
+printf '%s\n' "${FILES[@]}" > "$TMPD/files" || exit 2
 
 # --- mask start
 MASKFN='function mskv(re, vre,   o, p) {
@@ -166,17 +168,21 @@ function mask(s,   w, v, k, b, t) {
   return MS_S
 }'
 # --- mask end
-LC_ALL=C awk -v RES_LIST="$TMPD/files" "$MASKFN"'
+LC_ALL=C awk -v RES_LIST="$TMPD/files" -v NLIST="${#FILES[@]}" "$MASKFN"'
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 function short(s) { s = trim(s); if (length(s) > 150) s = substr(s, 1, 147) "..."; return s }
-function ftype(b) {
-  if (b ~ /\.(java|js|mjs|cjs|jsx|ts|tsx|kt|kts|go|c|h|cc|cpp|cxx|hpp|hh|cs|php|scala|groovy|dart|m|mm|css|scss|gradle|jsonc|rs|swift)$/ || b ~ /^Jenkinsfile/) return "c"
+# roff or mdoc source, a formatted page (NAME(section) header), or ronn source (name(section) -- title); same test as MANHEAD in cbom-scan.sh
+function manlike(b, f) { return f ~ /^\.\\"/ || f ~ /^\047\\"([ \t\r][^\047]*)?$/ || f ~ /^\.(TH|Dd|Dt|so|nh|ig|de|ds|nr|if)([ \t\r]|$)/ || f ~ /^[A-Z][A-Z0-9_.+-]*\([0-9][A-Za-z]*\)([ \t\r]|$)/ || (b ~ /\.ronn(\.in)?$/ && f ~ /^[A-Za-z][A-Za-z0-9_.+-]*\([0-9][A-Za-z]*\) -- /) }
+function ftype(b, f) {
+  if (b ~ /\.(java|js|mjs|cjs|jsx|ts|tsx|kt|kts|go|c|h|cc|cpp|cxx|hpp|hh|cs|php|scala|groovy|dart|m|mm|css|scss|gradle|jsonc|rs|swift|sol)$/ || b ~ /^Jenkinsfile/) return "c"
   if (b ~ /\.py$/) return "py"
+  if (b ~ /\.([0-9][A-Za-z]*|ronn)(\.in)?$/ && manlike(b, f)) return "doc"
   if (b ~ /\.(sh|bash|zsh|ya?ml|toml|conf|r|rb|tf|tfvars|hcl)$/ || b ~ /^(Dockerfile|Makefile|sshd_config|ssh_config|known_hosts|authorized_keys)/) return "hashtail"
   if (b ~ /\.(properties|cfg|ini|env|example)$/ || b ~ /^(\.dockerignore|\.gitignore|\.env)/) return "hash"
   if (b ~ /\.(xml|html|htm|svg|vue)$/) return "xml"
   if (b ~ /\.sql$/) return "sql"
-  if (b ~ /\.(md|txt|adoc|rst)$/) return "doc"
+  if (b ~ /\.(md|markdown|txt|adoc|rst|pod)$/) return "doc"
+  if (b ~ /^(README|CHANGES|CHANGELOG|ChangeLog|NEWS|HISTORY|AUTHORS|CREDITS|LICENSE|LICENCE|COPYING|OVERVIEW|PROTOCOL)$/ && f !~ /^#!/) return "doc"
   return "code"
 }
 function splitc(s,   i, n, c, two, code, com, instr, q) {
@@ -228,7 +234,9 @@ function add(r, t, ln, txt) {
   if (CNT[r, t] <= 14) LOC[r, t] = LOC[r, t] (LOC[r, t] == "" ? "" : ",") ln
 }
 BEGIN {
-  while ((getline f < RES_LIST) > 0) ARGV[ARGC++] = f   # 파일 목록은 임시 파일로 받는다(인자 한도, 교차 리뷰 X08)
+  NL = 0; while ((getline f < RES_LIST) > 0) { ARGV[ARGC++] = f; NL++ }
+  if (NL != NLIST) { print "residue: the file list was lost (" NL " of " NLIST ")" > "/dev/stderr"; LOST = 1; exit 2 }
+  # 파일 목록은 임시 파일로 받는다(인자 한도, 교차 리뷰 X08)
   close(RES_LIST)
   ROOT = ENVIRON["RES_ROOT"]; ALLOWLINE = ENVIRON["RES_ALLOWLINE"]; COMPOSITE = ENVIRON["RES_COMPOSITE"]; WRITEOPS = ENVIRON["RES_WRITEOPS"]; ALLOWWR = ENVIRON["RES_ALLOW_WRITEOPS"]; TESTRE = ENVIRON["RES_TESTRE"]; MAINRE = ENVIRON["RES_MAINRE"]; MAXD = 100000
   n = split(ENVIRON["RES_RULES"], LN, "\n"); NRULE = 0
@@ -240,7 +248,7 @@ BEGIN {
 }
 FNR == 1 {
   INBLOCK = 0; INDOC = ""; REL = FILENAME; if (index(REL, ROOT "/") == 1) REL = substr(REL, length(ROOT) + 2)
-  BASE = FILENAME; sub(/.*\//, "", BASE); TYP = ftype(BASE)
+  BASE = FILENAME; sub(/.*\//, "", BASE); TYP = ftype(BASE, $0)
   TP = "/" REL; if (MAINRE != "" && match(TP, MAINRE)) TP = substr(TP, 1, RSTART); ISTEST = (TP ~ TESTRE)  # 본 소스 표시 앞부분만 본다
   ISLEG = (BASE ~ /^Legacy[A-Za-z0-9_]*\.java$/); SEEN[BASE] = 1; NFILES++
 }
@@ -264,13 +272,14 @@ FNR == 1 {
       if (k == "LWRITE") { add(r, "LEFT", FNR, s); continue }
       wr = (CODE ~ WRITEOPS)
       if (COMPOSITE != "" && ID[r] != "G-WEAK-PQC" && ID[r] != "G-AES128" && CODE ~ COMPOSITE) add(r, "ALLOW", FNR, s)   # 복합 서명(X26)
-      else if ((ISLEG || CODE ~ ALLOWLINE) && CODE !~ ALLOWWR) add(r, "ALLOW", FNR, s)
+      else if ((ISLEG || CODE ~ ALLOWLINE) && CODE !~ ALLOWWR && ID[r] != "G-WEAK-PQC") add(r, "ALLOW", FNR, s)   # names below category 3 are never allowed
       else if (!wr && ALW[r] != "" && CODE ~ ALW[r]) add(r, "ALLOW", FNR, s)   # 같은 줄 ML-KEM 도 코드에서만(주석 속 이름은 아님, X58)
       else add(r, "LEFT", FNR, s)
     } else if (COM != "" && COM ~ RE[r]) add(r, "COMMENT", FNR, s)
   }
 }
 END {
+  if (LOST) exit 2
   sL = sA = sG = 0; gL = gN = gc = ga = gm = gt = 0; lw = 0; eM = eN = 0
   print ""
   print "[1] 서비스별 전환 대상 자리(SITE 규칙이 있을 때만). 전환 뒤 전부 GONE 또는 ALLOW 여야 한다"

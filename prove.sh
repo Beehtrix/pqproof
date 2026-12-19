@@ -54,12 +54,13 @@
 #   PQ_VERIFY=<pq-verify>  --impl judge --pq-verify 가 부를 pq-verify 실행 파일. 비우면 PATH 의 pq-verify. 없으면 i-nist 는 미판정
 #   PQ_VERIFY_TIMEOUT=N    pq-verify 감사 한 번의 시간 한도(초, 기본 1800). 넘으면 프로세스 묶음째 멈추고 i-nist 는 미판정
 #   PQPROOF_LANG=en | ko   판정 명령의 화면 글 언어(기본 ko). --lang 을 주면 그것이 이긴다. 결과 폴더는 바뀌지 않는다
-#   PROFILE=nist-cat3 | cnsa2 | kpqc   알고리즘 프로필(scan/profiles.json). 기본 nist-cat3: c-expect 가 ML-KEM-768·1024, ML-DSA-65·87 을 센다.
-#                          cnsa2 는 ML-KEM-1024·ML-DSA-87 만 세고 b-tls 가 SecP384r1MLKEM1024 를 홀로 제시한다. kpqc 는 국내 KpqC 도 센다
+#   PROFILE=nist-cat3 | cnsa2 | kpqc | chain   알고리즘 프로필(scan/profiles.json). 기본 nist-cat3: c-expect 가 ML-KEM-768·1024, ML-DSA-65·87 을 센다.
+#                          cnsa2 는 ML-KEM-1024·ML-DSA-87 만 세고 b-tls 가 SecP384r1MLKEM1024 를 홀로 제시한다. kpqc 는 국내 KpqC 도 센다.
+#                          chain 은 블록체인 지갑용: sig 에 FN-DSA-1024(FIPS 206 은 아직 나오지 않음)와 SP 800-208 LMS·XMSS·XMSS^MT 파라미터 세트 이름도 센다
 # 출력 폴더의 deck.json 은 발표 자료·대시보드용 요약이다(receipt.json에서 결정적으로 만든다)
 # 진행: 단계마다 stderr 에 'pqproof: [n/6] ...' 줄과 걸린 시간을 찍는다. 맨 앞 줄은 적용 설정이고, 설정 이름 오타(REQUIRE_REVEIW 등)와
 #   모르는 PQPROOF_ 이름은 경고한다. 설정 설명(영어): guide/configuration.md
-# 종료: 0 통과 · 1 실패 · 2 사용법·입력 오류 · 3 미판정(TLS 신호가 있는데 TLS_TARGETS 없음, 대조 실패 등) · 4 도구 오류(예상 못 한 예외)
+# 종료: 0 통과 · 1 실패 · 2 사용법·입력 오류 · 3 미판정(TLS 신호가 있는데 TLS_TARGETS 없음, 대조 실패, --inventory 의 CBOM 스캔 실패 등) · 4 도구 오류(예상 못 한 예외)
 #       · 5 통과지만 검토 필요(FAIL_ON_REVIEW=1 일 때만)
 # 작업 폴더 꼴(선택): <W>/orig(원본) · <W>/repo(고친 판) · <W>/notes/unconverted.json(허용 목록) · <W>/notes/recon.json · <W>/evidence/
 #   W=<작업 폴더>; ALLOW=$W/notes/unconverted.json EXCLUDE='data/** *.db *.sqlite3 *.log' bash prove.sh $W/orig $W/repo

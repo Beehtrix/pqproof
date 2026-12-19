@@ -59,6 +59,9 @@ class ResidueAndProve(unittest.TestCase):
                          (["E-MLKEM1024"], ["E-MLDSA87"], "SecP384r1MLKEM1024"))
         self.assertEqual(rules.PROFILES["nist-cat3"]["kem"], ["E-MLKEM768", "E-MLKEM1024"])
         self.assertTrue(set(rules.PROFILES["kpqc"]["kem"]) >= {"E-MLKEM768", "E-KPQC-KEM"})
+        self.assertEqual(rules.PROFILES["chain"]["sig"], ["E-MLDSA65", "E-MLDSA87", "E-SLHDSA", "E-FNDSA1024", "E-HBS"])
+        for name in ("nist-cat3", "cnsa2", "kpqc"):
+            self.assertFalse({"E-FNDSA1024", "E-HBS"} & set(rules.PROFILES[name]["sig"]), name)
         res = {r["id"]: r["re"] for r in rulesrc.residue_rules() if r["kind"] == "EXPECT"}
         samples = ["ML-KEM-768", "mlkem768", "ML_KEM_1024", "ml-dsa-65", "MLDSA87", "SMAUG-T3", "NTRU+576", "ntruplus", "HAETAE3",
                    "AIMer128f", "disclaimer", "ML-KEM-512", "MLDSA44", "SLH-DSA-SHA2-192s", "slh_dsa_shake_256f",
@@ -66,7 +69,13 @@ class ResidueAndProve(unittest.TestCase):
                    "SLHDSA_SHA2_192s", "slhdsa.SHA2_192s", "slhdsa.SHAKE_256f", "slhdsa.SHA2_128s",
                    "mlkem.GenerateKey768", "*mlkem.EncapsulationKey768", "mlkem.NewDecapsulationKey1024", "generatekey768", "GenerateKey512",
                    "GenerateKey1024()", "rsaGenerateKey1024", "mlkem.EncapsulationKey768Old", "km.GenerateKey768()",
-                   "stdmlkem.GenerateKey768()", "x.mlkem.GenerateKey768()", "mlkem.NewGenerateKey768()", "(*mlkem.DecapsulationKey768)", "mlkem . GenerateKey768()"]
+                   "stdmlkem.GenerateKey768()", "x.mlkem.GenerateKey768()", "mlkem.NewGenerateKey768()", "(*mlkem.DecapsulationKey768)", "mlkem . GenerateKey768()",
+                   "XMSS-SHA2_10_256", "XMSSMT-SHAKE256_20/2_192", "LMS_SHA256_M32_H10", "lms_sha256_n24_h5", "LMS_SHA256_H5_W1", '"LMS"',
+                   "'HSS'", "XMSS-SHA2_10_512", "XMSS-SHAKE_10_256", "leanXMSS_SHA2_10_256", "lms_shared", "LMS_SHA256_M16_H5",
+                   "Falcon-1024", "falcon_padded_1024", "FN-DSA-1024", "fndsa1024", "falcon_1024x768", "falcon_1024.sign(m)", "falcon10240", "oqs_falcon_1024",
+                   "Falcon-512", "XMSS-SHA2_99_256", "XMSSMT-SHA2_20_256", "XMSS-SHA2_10/2_256", "LMS_SHA256_M32_H5foo",
+                   "XMSS-SHA2_10_256x128", "LMS_SHAKE256_M32_H10", "lms_shake256_n32_h5", "XMSSMT-SHAKE256_60/12_256",
+                   "LMS_SHA256_H5", "LMS_SHAKE_H5", "LMS_SHA256_H5_M16", "LMS_SHA256_H10_W4_H5_W8"]
         self.assertEqual(set(res), set(rules.EXPECT_RE), sync("EXPECT rules", "scan/residue.sh and pqlite/rules.py EXPECT_RE"))
         for rid in res:
             for s in samples:

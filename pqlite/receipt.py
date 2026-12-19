@@ -565,6 +565,11 @@ def consistency(r):
                        + (f" and {fixed.get('unresolved')} unresolved locations with require_resolved" if resolved_fail else ""))
         if by["a-cbom"] == "review" and not fixed.get("review"):
             out.append("a-cbom is review, but cbom.fixed.review is 0")
+        # from ruleset 14 a failed scan of the original leaves a-cbom undecided; older receipts keep verifying as written
+        rs = re.match(r"[0-9]+", str(r.get("ruleset_version") or ""))
+        if (by["a-cbom"] in ("pass", "review") and r["cbom"].get("orig", {}).get("cbom_scan_ok") is False
+                and ((rs and int(rs[0]) >= 14) or _tool_at_least(r, (0, 14, 0)))):
+            out.append(f"a-cbom is {by['a-cbom']}, but cbom.orig.cbom_scan_ok is false")
     if format_version(r) >= 2 and "r-review" in by and (by["r-review"] == "review") != bool(r["weakening"]["review"]):
         out.append(f"r-review is {by['r-review']}, but weakening.review has {len(r['weakening']['review'])} items")
     single = r["params"].get("mode") == "check"

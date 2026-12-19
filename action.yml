@@ -17,7 +17,7 @@ inputs:
     required: false
     default: "pair"
   profile:
-    description: "Algorithm profile: nist-cat3 (default), cnsa2 or kpqc (PROFILE)"
+    description: "Algorithm profile: nist-cat3 (default), cnsa2, kpqc or chain (PROFILE)"
     required: false
     default: ""
   converted:

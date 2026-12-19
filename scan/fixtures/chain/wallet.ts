@@ -1,0 +1,13 @@
+import { Wallet, HDNodeWallet } from 'ethers';
+import { privateKeyToAccount } from 'viem/accounts';
+import { Keypair } from '@solana/web3.js';
+const w = Wallet.createRandom();
+const v = privateKeyToAccount(pk);
+const a = web3.eth.accounts.create();
+const kp = ECPair.makeRandom();
+const s = Keypair.generate();
+const signer = new Wallet(pk, provider);
+const h = HDNodeWallet.fromPhrase(m);
+const q = web3.eth.accounts.privateKeyToAccount(pk);
+const e = new ethers.SigningKey(pk);
+const sui = Ed25519Keypair.generate();

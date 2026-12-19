@@ -159,8 +159,8 @@
    "about_en": "Security categories: ML-KEM-512, 768 and 1024 are categories 1, 3 and 5; ML-DSA-44, 65 and 87 are 2, 3 and 5 (ML-DSA-44 is reduced to category 1 if an approved RBG with less than 192 bits of security is used); SLH-DSA 128, 192 and 256 are 1, 3 and 5.",
    "about_ko": "보안 등급: ML-KEM-512·768·1024는 1·3·5, ML-DSA-44·65·87은 2·3·5(ML-DSA-44는 보안 강도 192비트 미만의 승인된 RBG를 쓰면 등급 1로 낮아진다), SLH-DSA 128·192·256은 1·3·5.",
    "status": "covered",
-   "note_en": "Below category 3 is blocked (G-WEAK-PQC, the CBOM scanner and the Java scanner: ML-KEM-512, ML-DSA-44, SLH-DSA 128). EXPECT counts category 3 and above; cnsa2 asks for category 5 only.",
-   "note_ko": "보안 등급 3 미만은 막는다(G-WEAK-PQC, CBOM 스캐너, Java 스캐너: ML-KEM-512, ML-DSA-44, SLH-DSA 128). EXPECT는 등급 3 이상만 세고, cnsa2는 등급 5만 받는다.",
+   "note_en": "Below category 3 is blocked (G-WEAK-PQC, the CBOM scanner and the Java scanner: ML-KEM-512, ML-DSA-44, SLH-DSA 128 and, from ruleset 14, Falcon-512 or FN-DSA-512). EXPECT counts category 3 and above; cnsa2 asks for category 5 only.",
+   "note_ko": "보안 등급 3 미만은 막는다(G-WEAK-PQC, CBOM 스캐너, Java 스캐너: ML-KEM-512, ML-DSA-44, SLH-DSA 128, 규칙 묶음 14부터 Falcon-512·FN-DSA-512). EXPECT는 등급 3 이상만 세고, cnsa2는 등급 5만 받는다.",
    "evidence": [
     {
      "file": "scan/residue.sh",

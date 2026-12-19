@@ -276,5 +276,140 @@ class SlhDsaOidNames(unittest.TestCase):
         self.assertEqual(rows["gen-192s.crt:1"]["pr"], "참고")
 
 
+class LostTempFolder(unittest.TestCase):
+    """A lost or replaced $TMP used to end with exit 0 and a short or empty table, which prove.py read as a clean scan."""
+    SCRIPT = SlhDsaOidNames.SCRIPT
+    FIXTURES = SlhDsaOidNames.FIXTURES
+
+    def run_with(self, when, action, prefix=None, path=None, keypair=False):
+        """Run the scanner with an OPENSSL wrapper that runs `action` (sh, $T is the scanner's folder) on the call `when`."""
+        real = next((c for c in ("/opt/homebrew/bin/openssl", "/usr/local/opt/openssl/bin/openssl", shutil.which("openssl"))
+                     if c and os.access(c, os.X_OK)), None)
+        if real is None:
+            self.skipTest("no openssl")
+        with tempfile.TemporaryDirectory() as d:
+            tmp, tree, evidence = (os.path.join(d, n) for n in ("tmp", "tree", "evidence"))
+            os.mkdir(tmp)
+            os.mkdir(tree)
+            for n in ("gen-128s.crt", "gen-192s.crt"):
+                shutil.copy(self.FIXTURES / n, tree)
+            if keypair:
+                subprocess.run([real, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                                "-keyout", os.path.join(tree, "server.key"), "-out", os.path.join(tree, "server.crt"),
+                                "-subj", "/CN=t", "-days", "1"], capture_output=True, check=True)
+            wrapper = pathlib.Path(d, "openssl")
+            wrapper.write_text(f'#!/bin/sh\nif [ "$1" = {when} ]; then for T in "{tmp}"/cbom.*; do [ -d "$T" ] && {{ {action}; }}; done; fi\n'
+                               f'exec "{real}" "$@"\n')
+            wrapper.chmod(0o755)
+            env = {**os.environ, "OUT": evidence, "TMPDIR": tmp, "OPENSSL": str(wrapper),
+                   "SKIP_DIRS": str(self.FIXTURES.parent / "skip-dirs"), "TEST_PATHS": str(self.FIXTURES.parent / "test-paths.ere")}
+            if path:
+                env["PATH"] = path + os.pathsep + env["PATH"]
+            cmd = (prefix or [os.environ.get("BASH", "bash")]) + [str(self.SCRIPT), tree]
+            out = subprocess.run(cmd, capture_output=True, text=True, env=env)
+            left = sorted(p.name for p in pathlib.Path(evidence).glob("cbom-*")) if os.path.isdir(evidence) else []
+            return out, left
+
+    def check_refused(self, out, left):
+        self.assertEqual(out.returncode, 2, out.stdout[-500:] + out.stderr[-1500:])
+        self.assertIn("no table written", out.stderr)
+        self.assertEqual(left, [])
+
+    def test_the_folder_removed_while_reading_a_certificate(self):
+        self.check_refused(*self.run_with("x509", 'rm -r "$T"'))
+
+    def test_the_row_file_removed_and_written_again(self):
+        # later rows are appended to a new file, so the folder is still there but the first rows are gone
+        self.check_refused(*self.run_with("x509", 'rm -f "$T/rows" "$T/seen"'))
+
+    def test_the_folder_removed_while_the_table_is_written(self):
+        # render asks openssl for its version after the rows are sorted
+        self.check_refused(*self.run_with("version", 'rm -r "$T"'))
+
+    def test_a_write_failure_counts_when_the_parent_ignores_usr1(self):
+        # a shell started with USR1 ignored cannot trap it, so the marker file is the record
+        real = shutil.which("bash")
+        out, left = self.run_with("x509", 'chmod a-w "$T/rows"', prefix=[real, "-c", "trap '' USR1; exec \"$0\" \"$@\"", real])
+        self.check_refused(out, left)
+
+    def test_a_failed_key_pair_rewrite_counts(self):
+        # pair_keys rewrites the row file in place; a cat that fails would leave it empty
+        shim = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, shim)
+        real = shutil.which("cat")
+        pathlib.Path(shim, "cat").write_text(f'#!/bin/sh\ncase "$1" in */rows2) exit 1;; esac\nexec "{real}" "$@"\n')
+        os.chmod(os.path.join(shim, "cat"), 0o755)
+        out, left = self.run_with("none", "true", path=shim, keypair=True)
+        self.check_refused(out, left)
+
+    def test_iconv_dropping_bytes_is_not_a_write_failure(self):
+        # glibc iconv -c exits 1 after dropping invalid bytes, such as a snippet cut inside a Korean character; macOS iconv exits 0
+        real = shutil.which("iconv")
+        if real is None:
+            self.skipTest("no iconv")
+        shim = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, shim)
+        pathlib.Path(shim, "iconv").write_text(f'#!/bin/sh\n"{real}" "$@"\nexit 1\n')
+        os.chmod(os.path.join(shim, "iconv"), 0o755)
+        out, left = self.run_with("none", "true", path=shim)
+        self.assertEqual(out.returncode, 0, out.stderr[-1500:])
+        self.assertEqual(len(left), 2, left)
+
+    def test_an_untouched_run_writes_the_table(self):
+        out, left = self.run_with("none", "true")
+        self.assertEqual(out.returncode, 0, out.stderr[-1500:])
+        self.assertEqual(len(left), 2, left)
+
+
+class SshdConfigManPages(unittest.TestCase):
+    def test_a_man_page_named_after_sshd_config_is_not_read_as_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            tree, evidence = os.path.join(d, "tree"), os.path.join(d, "evidence")
+            os.mkdir(tree)
+            pathlib.Path(tree, "sshd_config").write_text("HostKey /etc/ssh/ssh_host_rsa_key\n")
+            pathlib.Path(tree, "sshd_config.1").write_text("HostKey /etc/ssh/ssh_host_rsa_key\n")  # an old copy, still a config
+            pathlib.Path(tree, "sshd_config.5").write_text('.\\" man page\nHostKey /etc/ssh/ssh_host_rsa_key\n')
+            pathlib.Path(tree, "sshd_config.0").write_text("SSHD_CONFIG(5)  File Formats Manual\nHostKey /etc/ssh/ssh_host_rsa_key\n")
+            out = subprocess.run([os.environ.get("BASH", "bash"), str(SlhDsaOidNames.SCRIPT), tree], capture_output=True, text=True,
+                                 env={**os.environ, "OUT": evidence,
+                                      "SKIP_DIRS": str(SlhDsaOidNames.FIXTURES.parent / "skip-dirs"),
+                                      "TEST_PATHS": str(SlhDsaOidNames.FIXTURES.parent / "test-paths.ere")})
+            self.assertEqual(out.returncode, 0, out.stderr[-1500:])
+            found = sorted(pathlib.Path(evidence).glob("cbom-*.csv"))
+            files = {r["위치"].split(":")[0] for r in csv.DictReader(found[-1].read_text(encoding="utf-8-sig").splitlines())}
+            self.assertTrue({"sshd_config", "sshd_config.1"} <= files, files)
+            self.assertFalse(files & {"sshd_config.5", "sshd_config.0"}, files)
+
+    def test_an_sshd_config_in_a_test_path_carries_the_test_flag(self):
+        with tempfile.TemporaryDirectory() as d:
+            tree, evidence = os.path.join(d, "tree"), os.path.join(d, "evidence")
+            os.makedirs(os.path.join(tree, "regress"))
+            pathlib.Path(tree, "regress", "sshd_config").write_text("HostKeyAlgorithms ssh-rsa\nKexAlgorithms diffie-hellman-group14-sha256\n")
+            out = subprocess.run([os.environ.get("BASH", "bash"), str(SlhDsaOidNames.SCRIPT), tree], capture_output=True, text=True,
+                                 env={**os.environ, "OUT": evidence,
+                                      "SKIP_DIRS": str(SlhDsaOidNames.FIXTURES.parent / "skip-dirs"),
+                                      "TEST_PATHS": str(SlhDsaOidNames.FIXTURES.parent / "test-paths.ere")})
+            self.assertEqual(out.returncode, 0, out.stderr[-1500:])
+            rows = list(csv.DictReader(sorted(pathlib.Path(evidence).glob("cbom-*.csv"))[-1].read_text(encoding="utf-8-sig").splitlines()))
+            notes = [r["근거·비고"] for r in rows if r["위치"].startswith("regress/sshd_config:")]
+            self.assertEqual(len(notes), 2, rows)
+            self.assertTrue(all(n.startswith("테스트·예제") for n in notes), notes)
+
+    def test_a_tls_server_without_groups_in_a_test_path_carries_the_test_flag(self):
+        with tempfile.TemporaryDirectory() as d:
+            tree, evidence = os.path.join(d, "tree"), os.path.join(d, "evidence")
+            os.makedirs(os.path.join(tree, "test-ca"))
+            pathlib.Path(tree, "test-ca", "nginx.conf").write_text("server {\n  listen 443 ssl;\n  ssl_certificate a.crt;\n}\n")
+            out = subprocess.run([os.environ.get("BASH", "bash"), str(SlhDsaOidNames.SCRIPT), tree], capture_output=True, text=True,
+                                 env={**os.environ, "OUT": evidence,
+                                      "SKIP_DIRS": str(SlhDsaOidNames.FIXTURES.parent / "skip-dirs"),
+                                      "TEST_PATHS": str(SlhDsaOidNames.FIXTURES.parent / "test-paths.ere")})
+            self.assertEqual(out.returncode, 0, out.stderr[-1500:])
+            rows = list(csv.DictReader(sorted(pathlib.Path(evidence).glob("cbom-*.csv"))[-1].read_text(encoding="utf-8-sig").splitlines()))
+            grp = [r["근거·비고"] for r in rows if "그룹 지시어 없음" in r["근거·비고"]]
+            self.assertEqual(len(grp), 1, rows)
+            self.assertTrue(grp[0].startswith("테스트·예제"), grp)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -463,8 +463,8 @@
    "about_en": "Review that the change introduced no misconfiguration, unsuitable algorithm or unintended drop in security level.",
    "about_ko": "설정 오류, 부적절한 알고리즘 선택, 의도하지 않은 보안 수준 저하가 없는지 검토한다.",
    "status": "partial",
-   "note_en": "In the converted tree it blocks unexplained classical public-key lines, PQC below security level 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128) and classical keys below 112-bit strength when the key size is written. b-weakening catches TLS weakening introduced during the change, such as switching off certificate verification.",
-   "note_ko": "고친 판에 사유 없이 남은 기존 공개키 줄, 보안레벨 3 미만 PQC(ML-KEM-512, ML-DSA-44, SLH-DSA 128), 키 길이가 적힌 112비트 보안 강도 미만 기존 키를 막는다. b-weakening은 전환 중 인증서 검증 끄기 같은 TLS 약화 변경을 잡는다.",
+   "note_en": "In the converted tree it blocks unexplained classical public-key lines, PQC below security level 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512) and classical keys below 112-bit strength when the key size is written. b-weakening catches TLS weakening introduced during the change, such as switching off certificate verification.",
+   "note_ko": "고친 판에 사유 없이 남은 기존 공개키 줄, 보안레벨 3 미만 PQC(ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512), 키 길이가 적힌 112비트 보안 강도 미만 기존 키를 막는다. b-weakening은 전환 중 인증서 검증 끄기 같은 TLS 약화 변경을 잡는다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",

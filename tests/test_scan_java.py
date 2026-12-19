@@ -88,6 +88,14 @@ class JavaRules(unittest.TestCase):
         self.assertEqual(got, {"SLH-DSA-SHA2-128s": "weak-pqc", "slh_dsa_shake_128f": "weak-pqc", "SLH-DSA-SHA2-192s": "pqc",
                                "SLH-DSA-SHAKE-256f": "pqc", "SLH-DSA": "pqc"})
 
+    def test_falcon_levels_and_stateful_names(self):
+        # Falcon-512 is security level 1, so weak-pqc in every spelling liboqs uses; LMS, HSS and XMSS are post-quantum.
+        got = {n: S._classify(n)[1] for n in ("Falcon-512", "Falcon-padded-512", "FN-DSA-512", "Falcon-1024", "FN-DSA-1024",
+                                                 "LMS", "HSS", "LMS_SHA256_M32_H10", "XMSS", "Falcon-5120", "myfalcon-512")}
+        self.assertEqual(got, {"Falcon-512": "weak-pqc", "Falcon-padded-512": "weak-pqc", "FN-DSA-512": "weak-pqc",
+                               "Falcon-1024": "pqc", "FN-DSA-1024": "pqc", "LMS": "pqc", "HSS": "pqc", "LMS_SHA256_M32_H10": "pqc",
+                               "XMSS": "pqc", "Falcon-5120": "pqc", "myfalcon-512": "pqc"})
+
     def test_kcdsa_is_shor(self):
         # SEED is symmetric, so it is not in the public-key table.
         got = {n: S._classify(n)[1] for n in ("KCDSA", "EC-KCDSA", "ECKCDSA", "kcdsaWithSHA1")}
