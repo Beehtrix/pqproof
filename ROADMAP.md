@@ -50,6 +50,13 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 - `SYSTEMS=<file>` names information systems by path globs and TLS addresses and shows what is left per system (items K3 and K7 of the KISA draft guide mapping). It changes no verdict.
 - Evidence format 5 records the new fields (`systems`, `params.systems`, `tls.targets[].both`, `tls.baseline[].both`); `--verify` reads formats 1 to 5.
 
+## 0.14.0
+
+- Go `crypto/mlkem` names count for `c-expect` (ruleset 13).
+- Blockchain wallet libraries (ethers, viem, web3.js, bitcoinjs, Solana, Sui, Stellar, `eth_account`, the Rust and Go wallet crates) give blocking CBOM rows, and Falcon-512 and FN-DSA-512 are below category 3 under every profile (ruleset 14).
+- `PROFILE=chain` counts FN-DSA-1024 and the SP 800-208 LMS and XMSS parameter sets as expected signatures.
+- A CBOM scan that fails or loses rows leaves `a-cbom` undecided, and man pages, plain-text docs and top-level `regress/` and `test-*` folders are no longer counted as code. Both came from running `pqproof inventory` on three public projects.
+
 ## KISA PQC migration guide (draft)
 
 The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 25 of its items, each quoting the draft and marked covered, partial or gap. 0.13.0 covers K23 (the certificate checked apart from the key exchange) and K24 (the negotiated method on a combined offer) and helps with K3 and K7, which stay partial; the site shows the table.

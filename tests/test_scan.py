@@ -355,6 +355,19 @@ class LostTempFolder(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-1500:])
         self.assertEqual(len(left), 2, left)
 
+    def test_iconv_exit_1_with_a_short_md_is_refused(self):
+        # glibc iconv also exits 1 after a failed write; the md written first loses the end of its last row
+        real = shutil.which("iconv")
+        if real is None:
+            self.skipTest("no iconv")
+        shim = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, shim)
+        pathlib.Path(shim, "iconv").write_text(
+            f'#!/bin/sh\nif [ -e "{shim}/done" ]; then exec "{real}" "$@"; fi\n: > "{shim}/done"\n'
+            f'"{real}" "$@" > "{shim}/full"\nn=$(wc -c < "{shim}/full")\nhead -c $((n - 40)) "{shim}/full"\nexit 1\n')
+        os.chmod(os.path.join(shim, "iconv"), 0o755)
+        self.check_refused(*self.run_with("none", "true", path=shim))
+
     def test_an_untouched_run_writes_the_table(self):
         out, left = self.run_with("none", "true")
         self.assertEqual(out.returncode, 0, out.stderr[-1500:])

@@ -393,14 +393,27 @@ jobs:
           allow-list: none
           fail-on: never
 
+      - name: One tree (check mode), as in the README
+        id: check
+        uses: ./
+        with:
+          mode: check
+          converted: examples/classic
+          fail-on: never
+          sarif-file: ${{ runner.temp }}/check.sarif
+
       - name: Check outputs
         env:
           PASS_VERDICT: ${{ steps.pass.outputs.verdict }}
           PASS_HASH: ${{ steps.pass.outputs.evidence-hash }}
           FAIL_VERDICT: ${{ steps.fail.outputs.verdict }}
           FAIL_SARIF: ${{ steps.fail.outputs.sarif-file }}
+          CHECK_VERDICT: ${{ steps.check.outputs.verdict }}
+          CHECK_SARIF: ${{ steps.check.outputs.sarif-file }}
         run: |
           test "$PASS_VERDICT" = pass
+          test "$CHECK_VERDICT" = fail
+          test -s "$CHECK_SARIF"
           [[ "$PASS_HASH" =~ ^[0-9a-f]{64}$ ]]
           test "$FAIL_VERDICT" = fail
           python3 - "$FAIL_SARIF" <<'EOF'

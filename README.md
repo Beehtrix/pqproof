@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/g1mn/pqproof/actions/workflows/ci.yml"><img src="https://github.com/g1mn/pqproof/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/g1mn/pqproof/releases"><img src="https://github.com/g1mn/pqproof/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.13.0-blue" alt="PyPI"></a>
+  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.14.0-blue" alt="PyPI"></a>
   <a href="https://github.com/g1mn/pqproof/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/g1mn/pqproof"><img src="https://api.scorecard.dev/projects/github.com/g1mn/pqproof/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/16982"><img src="https://www.bestpractices.dev/projects/16982/badge" alt="OpenSSF Best Practices"></a>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>Checks that a post-quantum migration is finished, offline, and leaves evidence anyone can recompute.</b><br>
+  <b>Finds the classical public-key crypto left in your code and checks, offline, that the post-quantum migration is finished, with evidence anyone can recompute.</b><br>
   The same rules judge the code before and after, with no AI model in the verdict. It also matches KpqC implementations against pinned reference KATs without running them.
 </p>
 
@@ -37,19 +37,38 @@
 
 ```bash
 pip install pqproof
+pqproof inventory .                  # where to start: classical public-key lines per family and a CBOM, no verdict
+pqproof check .                      # the tree as it is now, with a verdict (a regression guard once migrated)
+pqproof <original> <converted>       # after the migration: judge both trees by the same rules, write the evidence folder
+pqproof --verify <output folder>     # recompute the evidence hash and every file hash
 pqproof doctor                       # what it found and what is missing
 ex=$(pqproof examples)               # the bundled before and after trees
 pqproof "$ex/classic" "$ex/pqc"       # try it: RSA and ECDSA moved to ML-KEM-768 and ML-DSA-65, a pass
-pqproof <original> <converted>       # judge your two trees, write the evidence folder
-pqproof --verify <output folder>     # recompute the evidence hash and every file hash
 SYSTEMS=systems.json pqproof <original> <converted>   # also count what is left per information system
 FAIL_ON_REVIEW=1 pqproof impl judge answers.json   # KpqC implementation check
+```
+
+In GitHub Actions the lines still left show up as code scanning alerts. Pin commit SHAs in your own workflow; the [CI guide](https://github.com/g1mn/pqproof/blob/main/guide/ci.md) has full examples.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+steps:
+  - uses: actions/checkout@v7
+  - uses: g1mn/pqproof@v0.14.0
+    id: pqproof
+    with: { mode: check, converted: ., fail-on: never }
+  - uses: github/codeql-action/upload-sarif@v4
+    if: steps.pqproof.outputs.sarif-file != ''
+    with: { sarif_file: "${{ steps.pqproof.outputs.sarif-file }}" }
 ```
 
 Guides: [Quick start](https://github.com/g1mn/pqproof/blob/main/guide/quickstart.md) · [Configuration](https://github.com/g1mn/pqproof/blob/main/guide/configuration.md) · [Allowlist](https://github.com/g1mn/pqproof/blob/main/guide/allowlist.md) · [Systems](https://github.com/g1mn/pqproof/blob/main/guide/systems.md) · [Outputs](https://github.com/g1mn/pqproof/blob/main/guide/outputs.md) · [CI](https://github.com/g1mn/pqproof/blob/main/guide/ci.md) · [Implementation check](https://github.com/g1mn/pqproof/blob/main/guide/impl.md) · [Design](https://github.com/g1mn/pqproof/blob/main/DESIGN.md) · [History](https://github.com/g1mn/pqproof/blob/main/HISTORY.md) · [Changelog](https://github.com/g1mn/pqproof/blob/main/CHANGELOG.md) · [Contributing](https://github.com/g1mn/pqproof/blob/main/CONTRIBUTING.md) · [Roadmap](https://github.com/g1mn/pqproof/blob/main/ROADMAP.md) · [Standards mappings](https://github.com/g1mn/pqproof/tree/main/mappings) · [Security](https://github.com/g1mn/pqproof/blob/main/SECURITY.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/demo.svg" alt="pqproof judging the bundled before and after trees, then re-checking the evidence" width="100%"></p>
-<p align="center"><sub>Real output of pqproof 0.13.0 with <code>--lang en</code>. Without it the console prints in Korean, the default; the result folder is the same either way.</sub></p>
+<p align="center"><sub>Real output of pqproof 0.14.0 with <code>--lang en</code>. Without it the console prints in Korean, the default; the result folder is the same either way.</sub></p>
 
 ## Contributing
 

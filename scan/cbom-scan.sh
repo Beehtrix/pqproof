@@ -874,7 +874,7 @@ probe() {
 render() {
   local s="$TMP/sorted"
   sort -t "$TAB" -k1,1n -k2,2 "$ROWS" | awk '!s[$0]++' > "$s"
-  # glibc iconv -c exits 1 after dropping invalid bytes (a snippet cut inside a character); a short table fails the row counts after render
+  # glibc iconv -c exits 1 after dropping invalid bytes (a snippet cut inside a character), and also after a failed write; the row counts and the md's final newline after render catch a short table
   utf() { if command -v iconv >/dev/null; then iconv -c -f UTF-8 -t UTF-8 || [ $? = 1 ]; else cat; fi; }
   {
     echo "# 암호 자산 목록(CBOM): ${ROOT}"
@@ -1089,7 +1089,7 @@ case "${1:-}" in
      # render ends with a pipeline, so its status says nothing about the sort or the two writes
      n=$(awk '!s[$0]++' "$ROWS" | wc -l | tr -d ' ')
      if ! tmp_ok || [ "$(wc -l < "$TMP/sorted" 2>/dev/null | tr -d ' ')" != "$n" ] || [ ! -s "$OUT/cbom-$TS.md" ] \
-        || [ "$(grep -c '^| [0-9]' "$OUT/cbom-$TS.md" 2>/dev/null)" != "$n" ] \
+        || [ "$(grep -c '^| [0-9]' "$OUT/cbom-$TS.md" 2>/dev/null)" != "$n" ] || [ -n "$(tail -c1 "$OUT/cbom-$TS.md" 2>/dev/null)" ] \
         || [ "$(wc -l < "$OUT/cbom-$TS.csv" 2>/dev/null | tr -d ' ')" != "$((n + 1))" ]; then
        rm -f "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv"; echo "cbom-scan: the table could not be written in full; no table written" >&2; exit 2
      fi

@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/g1mn/pqproof/actions/workflows/ci.yml"><img src="https://github.com/g1mn/pqproof/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/g1mn/pqproof/releases"><img src="https://github.com/g1mn/pqproof/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.13.0-blue" alt="PyPI"></a>
+  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.14.0-blue" alt="PyPI"></a>
   <a href="https://github.com/g1mn/pqproof/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/g1mn/pqproof"><img src="https://api.scorecard.dev/projects/github.com/g1mn/pqproof/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/16982"><img src="https://www.bestpractices.dev/projects/16982/badge" alt="OpenSSF Best Practices"></a>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>PQC 전환이 끝났는지 오프라인으로 확인하고, 누구나 다시 계산할 수 있는 검증 증적을 남깁니다.</b><br>
+  <b>코드에 남은 기존 공개키 암호를 찾고, PQC 전환이 끝났는지 오프라인으로 확인해 누구나 다시 계산할 수 있는 검증 증적을 남깁니다.</b><br>
   전환 전 코드와 후 코드를 같은 규칙으로 판정하며, 판정에 AI 모델을 쓰지 않습니다. KpqC 구현도 실행하지 않고 고정한 참조판 KAT와 대조합니다.
 </p>
 
@@ -37,19 +37,38 @@
 
 ```bash
 pip install pqproof
+pqproof inventory .                  # 시작점: 계열별 기존 공개키 줄과 CBOM(판정 없음)
+pqproof check .                      # 지금 트리 하나를 판정(전환 뒤에는 회귀 방지)
+pqproof <original> <converted>       # 전환 뒤: 두 트리를 같은 규칙으로 판정하고 검증 증적 폴더를 씀
+pqproof --verify <output folder>     # 증적 해시와 모든 파일 해시를 다시 계산
 pqproof doctor                       # 찾은 것과 빠진 것을 보여 줌
 ex=$(pqproof examples)               # 번들 예제(전환 전·후 트리)
 pqproof "$ex/classic" "$ex/pqc"       # 해 보기: RSA·ECDSA를 ML-KEM-768·ML-DSA-65로 바꾼 판, 통과
-pqproof <original> <converted>       # 내 두 트리를 판정하고 검증 증적 폴더를 씀
-pqproof --verify <output folder>     # 증적 해시와 모든 파일 해시를 다시 계산
 SYSTEMS=systems.json pqproof <original> <converted>   # 정보시스템별로 남은 것도 센다
 FAIL_ON_REVIEW=1 pqproof impl judge answers.json   # KpqC 구현 검증
+```
+
+GitHub Actions에서는 남은 줄이 code scanning 경고로 뜹니다. 실제 워크플로에서는 커밋 SHA로 고정하세요. 전체 예시는 [CI 안내](https://github.com/g1mn/pqproof/blob/main/guide/ci.md)에 있습니다.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+steps:
+  - uses: actions/checkout@v7
+  - uses: g1mn/pqproof@v0.14.0
+    id: pqproof
+    with: { mode: check, converted: ., fail-on: never }
+  - uses: github/codeql-action/upload-sarif@v4
+    if: steps.pqproof.outputs.sarif-file != ''
+    with: { sarif_file: "${{ steps.pqproof.outputs.sarif-file }}" }
 ```
 
 안내 문서(기여 방법 말고는 영어): [빠른 시작](https://github.com/g1mn/pqproof/blob/main/guide/quickstart.md) · [설정](https://github.com/g1mn/pqproof/blob/main/guide/configuration.md) · [허용 목록](https://github.com/g1mn/pqproof/blob/main/guide/allowlist.md) · [시스템](https://github.com/g1mn/pqproof/blob/main/guide/systems.md) · [출력](https://github.com/g1mn/pqproof/blob/main/guide/outputs.md) · [CI](https://github.com/g1mn/pqproof/blob/main/guide/ci.md) · [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md) · [설계](https://github.com/g1mn/pqproof/blob/main/DESIGN.md) · [대회 이야기](https://github.com/g1mn/pqproof/blob/main/HISTORY.md) · [변경 기록](https://github.com/g1mn/pqproof/blob/main/CHANGELOG.md) · [기여 방법](https://github.com/g1mn/pqproof/blob/main/CONTRIBUTING.ko.md) · [로드맵](https://github.com/g1mn/pqproof/blob/main/ROADMAP.md) · [기준 대응표](https://github.com/g1mn/pqproof/tree/main/mappings) · [보안 신고](https://github.com/g1mn/pqproof/blob/main/SECURITY.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/demo.ko.svg" alt="pqproof가 내장 예제의 전환 전·후 트리를 판정하고 증적을 다시 확인하는 화면" width="100%"></p>
-<p align="center"><sub>pqproof 0.13.0 실제 출력입니다. 화면은 기본이 한국어이고, <code>--lang en</code>을 주면 영어로 나옵니다(결과 폴더는 같습니다).</sub></p>
+<p align="center"><sub>pqproof 0.14.0 실제 출력입니다. 화면은 기본이 한국어이고, <code>--lang en</code>을 주면 영어로 나옵니다(결과 폴더는 같습니다).</sub></p>
 
 ## 기여
 
