@@ -1,7 +1,7 @@
 # Pass every input through env; never put ${{ inputs.* }} in a script (shell injection).
 # Never runs code from the checked trees, and makes no network or AI calls.
 name: "PQ-Proof PQC migration check"
-description: "Judge the original and the converted tree by the same rules; outputs the verdict, the evidence hash and a SARIF file."
+description: "List the classical public keys left in your code, or judge a PQC migration offline with evidence; SARIF for code scanning."
 author: "g1mn"
 branding:
   icon: "shield"

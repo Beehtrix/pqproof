@@ -10,6 +10,14 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [Unreleased]
+
+**Verdict impact (판정 영향): none.** Only descriptions change.
+
+### Changed
+
+- The package summary on PyPI (`pyproject.toml`), the Action description (`action.yml`) and the release notes start with finding the classical public-key crypto that is left, as the README does, and then the migration check.
+
 ## [0.15.0] - 2026-12-19
 
 Tool 0.15.0 (a verdict change for runs whose result folder was inside a checked tree, a new Action mode and a new default for the screen language, so MINOR), ruleset 14 (unchanged), evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).

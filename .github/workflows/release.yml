@@ -230,7 +230,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cat > notes.md <<EOF
-          PQ-Proof ${TAG}. Offline check that a PQC migration is complete, with a hashed evidence record.
+          PQ-Proof ${TAG}. Finds the classical public-key crypto left in your code and checks, offline, that a post-quantum migration is finished, with a hashed evidence record.
           See CHANGELOG.md for what changed and whether verdicts can move ("Verdict impact").
 
           - Python package: \`pip install pqproof\` (console command \`pqproof\`)
