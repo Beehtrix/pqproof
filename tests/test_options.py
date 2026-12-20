@@ -1,7 +1,9 @@
 """0.2.0 의 새 설정과 종료 코드: FAIL_ON_REVIEW·EXPECT_FROM(교차 리뷰 X30), 도구 오류 종료 4(X62), 허용 항목 만료·결재 번호·
 모르는 칸(X31), REVIEW_MAX_AGE_DAYS, 크기 한도 기록(X56), 열지 못한 키 자료와 REQUIRE_RESOLVED(X27).
 examples/ 를 임시 폴더에 복사해 prove.run 을 돌리고, 증적을 --verify 와 같은 식으로 다시 맞춰 본다."""
+import contextlib
 import datetime
+import io
 import json
 import os
 import pathlib
@@ -148,6 +150,87 @@ class Runs(unittest.TestCase):
         with mock.patch("sys.stderr"):
             self.assertEqual(prove.main(["--inventory"]), 2)
             self.assertEqual(prove.main(["--check", PQC, PQC]), 2)
+
+    def test_runs_from_inside_the_tree_do_not_read_their_own_output(self):
+        # The scanners walk the tree on disk while the run writes, so a result folder inside it was read as code: check failed on
+        # the pqc example and inventory grew on every run.
+        d = self.tree("selfscan", {})
+        here = os.getcwd()
+        params = {"ALLOW": "none", "RECON": "none"}
+        try:
+            os.chdir(d)
+            before = set(os.listdir(self.tmp))
+            runs = [prove.inventory(".", prove.Params(params), quiet=True)[0] for _ in range(2)]
+            checks = [prove.run(".", ".", prove.Params(params, mode="check"), None, None, quiet=True)[:2] for _ in range(2)]
+        finally:
+            os.chdir(here)
+        made = sorted(set(os.listdir(self.tmp)) - before)
+        self.assertEqual([n.split("-out-")[0] for n in made], ["inventory", "inventory", "proof", "proof"])
+        self.assertEqual(sorted(os.listdir(d)), sorted(os.listdir(PQC)), "nothing may be written inside the tree")
+        self.assertEqual(runs[0]["cbom"], runs[1]["cbom"])
+        self.assertEqual(runs[0]["classic_code_lines"], runs[1]["classic_code_lines"])
+        self.assertEqual([(r["verdict"], code) for r, code in checks], [("pass", 0), ("pass", 0)])
+
+    def test_output_folder_inside_a_checked_tree_is_refused(self):
+        d = self.tree("selfscan-out", {})
+        with self.assertRaises(prove.UsageError):
+            prove.inventory(d, prove.Params({}), os.path.join(d, "out"), quiet=True)
+        with self.assertRaises(prove.UsageError):
+            prove.run(CLASSIC, d, prove.Params({}), os.path.join(d, "sub", "out"), quiet=True)
+        self.assertFalse(os.path.exists(os.path.join(d, "out")) or os.path.exists(os.path.join(d, "sub")))
+        # The <W>/orig convention puts the folder under <W>/evidence, unless <W> itself is the tree being checked.
+        w = os.path.join(self.tmp, "selfscan-w")
+        os.makedirs(os.path.join(w, "evidence"))
+        shutil.copytree(CLASSIC, os.path.join(w, "orig"))
+        o = os.path.join(w, "orig")
+        self.assertEqual(os.path.dirname(prove.default_out(o, trees=(o, PQC))), os.path.join(w, "evidence"))
+        moved = prove.default_out(o, trees=(o, w))
+        self.assertEqual(os.path.realpath(os.path.dirname(moved)), os.path.realpath(self.tmp))
+        self.assertTrue(os.path.basename(moved).startswith("proof-out-"), moved)
+
+    def test_earlier_output_folders_are_named_but_still_read(self):
+        # Skipping a folder by its name would let anyone hide code under that name, so earlier results are only named.
+        files = [("proof-out-20261201-101010/receipt.json", "", 0), ("proof-out-20261201-101010/README.txt", "", 0),
+                 ("a/inventory-out-20261201-101010-2/inventory.json", "", 0), ("src/proof-out-x/receipt.json", "", 0),
+                 ("b/proof-out-20261201-101010-/receipt.json", "", 0), ("w/evidence/proof-20261201-101010/receipt.json", "", 0),
+                 ("w/notes/proof-20261201-101010/receipt.json", "", 0)]
+        found = prove.earlier_outputs(files)
+        self.assertEqual(found, ["a/inventory-out-20261201-101010-2", "proof-out-20261201-101010", "w/evidence/proof-20261201-101010"])
+        self.assertIn("proof-out-20261201-101010", prove.earlier_out_line(found, True))
+        self.assertIsNone(prove.earlier_out_line([], False))
+        old = "proof-out-20261201-101010"
+        d = self.tree("selfscan-old", {f"{old}/receipt.json": "{}\n",
+                                       f"{old}/artifacts/k.py": "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+                                                                "k = rsa.generate_private_key(65537, 2048)\n"})
+        base = prove.inventory(PQC, prove.Params({}), os.path.join(self.tmp, "out-old-base"), quiet=True)[0]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            got = prove.inventory(d, prove.Params({}), os.path.join(self.tmp, "out-old"))[0]
+        self.assertGreater(got["classic_code_lines"], base["classic_code_lines"])
+        self.assertIn(f"이전 PQ-Proof 결과 폴더와 이름이 같은 폴더가 트리 안에 있고, 코드로 읽는다: {old}", err.getvalue())
+
+    def test_output_folder_edges(self):
+        with self.assertRaises(prove.UsageError):
+            prove.out_inside_tree(os.path.join(self.tmp, "x"), (os.sep,))
+        with self.assertRaises(prove.UsageError):
+            prove.default_out(CLASSIC, "inventory", trees=(os.sep,))
+        d = self.tree("edges", {})
+        link = os.path.join(self.tmp, "edges-link")
+        os.symlink(d, link)
+        self.assertTrue(prove.within(os.path.join(link, "out", "deeper"), d))
+        self.assertFalse(prove.within(os.path.join(self.tmp, "edges-sibling"), d))
+        ro = os.path.join(self.tmp, "edges-ro")
+        os.makedirs(ro)
+        os.chmod(ro, 0o555)
+        try:
+            if os.geteuid() != 0:  # root ignores the mode bits
+                with self.assertRaises(prove.UsageError):
+                    prove.make_out(os.path.join(ro, "out"))
+            os.makedirs(os.path.join(self.tmp, "edges-made"))
+            with self.assertRaises(prove.UsageError):
+                prove.make_out(os.path.join(self.tmp, "edges-made"))
+        finally:
+            os.chmod(ro, 0o755)
 
     def failing_scan(self, marker):
         """A CBOM_SCAN that exits 2 on a tree holding `marker` and runs the real scanner on the others."""

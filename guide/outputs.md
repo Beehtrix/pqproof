@@ -2,6 +2,8 @@
 
 Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with `-2`, `-3` when two runs start in the same second; under `<W>/evidence` when the original is `<W>/orig`). A folder given in `OUT` that already exists stops the run.
 
+The folder never goes inside a tree being checked: the scanners walk the tree on disk while the run writes, so they would read it as code. When the working folder is inside a checked tree (`pqproof inventory .`, `pqproof check .`), the default folder goes next to the tree, in the parent of the outermost checked tree that holds the working folder; the same holds for `<W>/evidence` when `<W>` itself is a checked tree, and the folder is then named `proof-out-YYYYMMDD-HHMMSS`. If that parent cannot be written (a container, say), the run stops with exit 2: set `OUT`. An `OUT` inside a checked tree stops the run (exit 2). Folders inside a tree that carry a default result name (`proof-out-…`, `inventory-out-…`, `impl-out-…`, or `proof-…`, `inventory-…`, `impl-…` under an `evidence` folder) with a `receipt.json` or `inventory.json` are still read as code, since skipping a folder by its name would let anyone hide code under that name. The run names them; move them out only if PQ-Proof wrote them.
+
 ## Open first
 
 | File | For |
@@ -23,7 +25,7 @@ Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with 
 
 Re-check with `pqproof --verify <folder>`. It fails on any file that is not listed, and on a changed `README.txt`, so keep notes outside the folder.
 
-The screen output is in Korean by default and in English with `--lang en` or `PQPROOF_LANG=en` (from 0.12.0). The language changes only the screen: the folder, `receipt_id` included, is byte-identical, and the check text in `receipt.json` (`actual`) stays Korean. A screen line is printed in Korean as a whole when the English table does not know one of its phrases yet, or when a path or other value you gave is spelled like a tool phrase at that place in the line (a file named `TLS 서버·클라이언트 신호 0`, for example). One case is not caught: a value spelled exactly like a tool phrase the table does not know yet stays in an English line as if it were your value.
+The screen output is in English with `--lang en` or `PQPROOF_LANG=en` (from 0.12.0) and in Korean with `ko`. Without either it follows the locale (from 0.15.0; Korean before): Korean for a `ko` locale, `C`, `C.UTF-8`, `POSIX` or none, English for any other ([quick start](quickstart.md)). The language changes only the screen: the folder, `receipt_id` included, is byte-identical, and the check text in `receipt.json` (`actual`) stays Korean. A screen line is printed in Korean as a whole when the English table does not know one of its phrases yet, or when a path or other value you gave is spelled like a tool phrase at that place in the line (a file named `TLS 서버·클라이언트 신호 0`, for example). One case is not caught: a value spelled exactly like a tool phrase the table does not know yet stays in an English line as if it were your value.
 
 ## Before you share it
 

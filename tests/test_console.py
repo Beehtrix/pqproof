@@ -77,14 +77,62 @@ class Choose(unittest.TestCase):
         self.assertEqual(cli.split_lang(["check", "--lang", "en", "x"]), (["--lang", "en"], ["check", "x"]))
         self.assertEqual(cli.split_lang(["--lang=ko", "a", "b"]), (["--lang=ko"], ["a", "b"]))
 
+    def test_locale(self):
+        for name, want in (("ko_KR.UTF-8", "ko"), ("ko", "ko"), ("ko_KR.eucKR", "ko"), ("en_US.UTF-8", "en"), ("ja_JP.UTF-8", "en"),
+                           ("de_DE@euro", "en"), ("kok_IN", "en"), ("C.UTF-8", "ko"), ("C", "ko"), ("POSIX", "ko"), ("", "ko"),
+                           (None, "ko"), ("ko-KR", "ko"), ("KO_KR.UTF-8", "ko"), ("c.utf-8", "ko"), (" ko_KR.UTF-8 ", "ko"),
+                           ("en-US", "en")):
+            self.assertEqual(con.choose(None, None, name), want, name)
+            self.assertEqual(con.choose(None, "", name), want, name)
+        self.assertEqual(con.locale_name({"LC_ALL": "en_US.UTF-8", "LC_MESSAGES": "ko_KR.UTF-8", "LANG": "ko_KR.UTF-8"}), "en_US.UTF-8")
+        self.assertEqual(con.locale_name({"LC_ALL": "", "LC_MESSAGES": "en_GB.UTF-8", "LANG": "ko_KR.UTF-8"}), "en_GB.UTF-8")
+        self.assertEqual(con.locale_name({"LC_ALL": "C.UTF-8", "LANG": "en_US.UTF-8"}), "C.UTF-8")
+        self.assertEqual(con.locale_name({"LANG": "ko_KR.UTF-8", "LC_CTYPE": "en_US.UTF-8"}), "ko_KR.UTF-8")
+        self.assertEqual(con.locale_name({}), "")
+        self.assertEqual(con.locale_name({"LC_ALL": " ", "LANG": "ko_KR.UTF-8"}), "ko_KR.UTF-8")
+
+    def test_flag_and_env_beat_the_locale(self):
+        self.assertEqual(con.choose(None, "ko", "en_US.UTF-8"), "ko")
+        self.assertEqual(con.choose(None, "en", "C.UTF-8"), "en")
+        self.assertEqual(con.choose("ko", "en", "en_US.UTF-8"), "ko")
+        self.assertEqual(con.choose("en", None, "ko_KR.UTF-8"), "en")
+        for cli_v, env_v in (("EN", None), (None, "EN"), (None, " ko")):  # a locale never stands in for a bad value
+            with self.assertRaises(con.LangError):
+                con.choose(cli_v, env_v, "en_US.UTF-8")
+
     def test_params(self):
         self.assertEqual(prove.Params({}).lang, "ko")
         self.assertEqual(prove.Params({"PQPROOF_LANG": "en"}).lang, "en")
         self.assertEqual(prove.Params({"PQPROOF_LANG": "en"}, lang="ko").lang, "ko")
+        self.assertEqual(prove.Params({"LANG": "ko_KR.UTF-8"}).lang, "ko")
+        self.assertEqual(prove.Params({"LANG": "en_US.UTF-8"}).lang, "en")
+        self.assertEqual(prove.Params({"LANG": "C.UTF-8"}).lang, "ko")
+        self.assertEqual(prove.Params({"LANG": "ko_KR.UTF-8", "LC_ALL": "en_US.UTF-8"}).lang, "en")
+        self.assertEqual(prove.Params({"LANG": "en_US.UTF-8", "LC_ALL": "C.UTF-8"}).lang, "ko")
+        self.assertEqual(prove.Params({"LANG": "en_US.UTF-8", "PQPROOF_LANG": "ko"}).lang, "ko")
+        self.assertEqual(prove.Params({"LANG": "en_US.UTF-8"}, lang="ko").lang, "ko")
+        self.assertEqual(prove.Params({"LANG": "ko_KR.UTF-8"}, lang="en").lang, "en")
         with self.assertRaises(prove.UsageError):
             prove.Params({"PQPROOF_LANG": "jp"})
         with self.assertRaises(prove.UsageError):
             prove.Params({}, lang="jp")
+
+    def test_locale_reaches_the_screen_through_pqproof(self):
+        # pqproof copies its environment to prove.py (cli.child_env), so the locale picks the screen there too.
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from pqproof import cli; sys.exit(cli.main(sys.argv[2:]))"
+        src = os.path.dirname(os.path.dirname(os.path.abspath(cli.__file__)))
+        base = {"PATH": os.environ.get("PATH", ""), "PQPROOF_HOME": cli.tool_root()}
+        cases = (({"LANG": "en_US.UTF-8"}, "question sheet items"), ({"LANG": "ko_KR.UTF-8"}, "문제지"),
+                 ({"LANG": "C.UTF-8"}, "문제지"), ({}, "문제지"), ({"LANG": "ko_KR.UTF-8", "LC_ALL": "en_US.UTF-8"}, "question sheet items"),
+                 ({"LANG": "en_US.UTF-8", "PQPROOF_LANG": "ko"}, "문제지"))
+        with tempfile.TemporaryDirectory() as d:
+            for i, (extra, want) in enumerate(cases):
+                with self.subTest(env=extra):
+                    out = os.path.join(d, f"sheet-{i}.json")
+                    r = subprocess.run([sys.executable, "-I", "-c", code, src, "impl", "prompt", "-o", out], capture_output=True,
+                                       text=True, env=dict(base, **extra), timeout=120)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertIn(want, r.stderr)
 
     def test_bad_value_is_a_usage_error(self):
         err = io.StringIO()

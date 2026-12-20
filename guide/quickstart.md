@@ -1,6 +1,6 @@
 # Quick start
 
-PQ-Proof judges two trees, the code before a post-quantum migration and the code after it, and writes an evidence folder. This page takes about five minutes.
+PQ-Proof lists the classical public-key crypto left in your code, judges one tree, and judges two trees (the code before a post-quantum migration and after it) with an evidence folder. This page takes about five minutes.
 
 ## Install
 
@@ -16,6 +16,16 @@ Judging needs Python 3.9 or later (standard library only), bash 3.2 or later and
 | Linux, macOS | yes | yes |
 | Windows | inside WSL (`wsl --install`, then `pip install pqproof` in Ubuntu) | yes, with Python alone |
 
+## Start with your own code
+
+```bash
+cd your-repository
+pqproof inventory .        # no verdict: classical public-key lines per family and a CBOM
+uvx pqproof inventory .    # the same without installing, if you have uv
+```
+
+The console prints one summary: CBOM locations, blocking locations, public-key lines per family (`G-RSA`, `G-EC` and so on) and PQC name lines. The folder `inventory-out-YYYYMMDD-HHMMSS` lands next to the tree you checked (here the repository), not in it, and holds `inventory.json`, `tables/cbom.csv` and `tables/cbom.cdx.json` (CycloneDX 1.7). Your code is not sent anywhere or run. `pqproof check .` judges the tree as it is now, and the next sections judge a before and after pair.
+
 ## Run the bundled example
 
 The wheel carries the example trees. `examples/classic` is a small Java, Python and Go "sealer" that wraps a data key with RSA-OAEP and signs with ECDSA P-256; the Go file only wraps the key, with X25519, and signs nothing. `examples/pqc` is the same code moved to ML-KEM-768 (with AES-256-GCM) and ML-DSA-65; the Go file again only wraps the key, now with ML-KEM-768.
@@ -28,7 +38,7 @@ pqproof "$ex/classic" "$ex/classic"    # nothing migrated: fail, exit 1
 
 From a clone, `bash prove.sh examples/classic examples/pqc` runs the same files.
 
-While it runs, stderr shows the applied settings and one line per step. The console then prints one line per check, in Korean by default, and the verdict:
+While it runs, stderr shows the applied settings and one line per step. The console then prints one line per check and the verdict, here in Korean:
 
 ```
 [a-input] 통과  공통 파일 7/7 · 원본 막는 위치 22 · 원본 공개키 code 28 · TLS 실측 대상 0
@@ -42,11 +52,11 @@ While it runs, stderr shows the applied settings and one line per step. The cons
 VERDICT=PASS  receipt_id=cf9e14079051…
 ```
 
-The check lines are in Korean by default (the tool was built for a Korean contest). From 0.12.0, `--lang en` or `PQPROOF_LANG=en` prints the settings, progress, check, summary and next-step lines in English, with the same result folder. The verdict line, `--verify` and SARIF (`--lang en`) are in English either way. 통과 is pass, 실패 fail, 해당 없음 not applicable, 검토 필요 needs review, 미판정 undecided. What each check means: a-input (the two trees are the same service before and after), a-cbom (no blocking classical location left in the converted tree's CBOM), b-weakening (no TLS setting weakened by the change), b-tls (a live server negotiates the hybrid group, only with `TLS_TARGETS`), c-classic (no classical public-key code left without a reason), c-expect (the expected ML-KEM and ML-DSA use is there), r-review (no verification call removed), r-allow (allowlist entries reviewed by a person). Only pass counts as passed: a check that could not run stays visible as not applicable or undecided.
+From 0.12.0, `--lang en` or `PQPROOF_LANG=en` prints the settings, progress, check, summary and next-step lines in English, and `--lang ko` or `PQPROOF_LANG=ko` in Korean, with the same result folder. Without either, from 0.15.0, the locale picks (before 0.15.0 it was Korean): the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set. A `ko` locale, `C`, `C.UTF-8`, `POSIX` or no locale gives Korean (the tool was built for a Korean contest, and GitHub's Ubuntu runners and most containers run with `C.UTF-8`); any other locale, such as `en_US.UTF-8`, gives English. The verdict line, `--verify` and SARIF (`--lang en`) are in English either way. 통과 is pass, 실패 fail, 해당 없음 not applicable, 검토 필요 needs review, 미판정 undecided. What each check means: a-input (the two trees are the same service before and after), a-cbom (no blocking classical location left in the converted tree's CBOM), b-weakening (no TLS setting weakened by the change), b-tls (a live server negotiates the hybrid group, only with `TLS_TARGETS`), c-classic (no classical public-key code left without a reason), c-expect (the expected ML-KEM and ML-DSA use is there), r-review (no verification call removed), r-allow (allowlist entries reviewed by a person). Only pass counts as passed: a check that could not run stays visible as not applicable or undecided.
 
 ## Look at the result
 
-The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). Open these first:
+The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). It is never written inside a tree being checked: when you run from inside a checked tree it lands next to that tree, and here, with the bundled trees, it lands in the folder you run from. Open these first:
 
 - `receipt.html`: the whole evidence on one page, for people.
 - `receipt.json`: the same for programs (schema in `schemas/receipt-v5.schema.json`).

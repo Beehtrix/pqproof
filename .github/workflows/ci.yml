@@ -402,6 +402,23 @@ jobs:
           fail-on: never
           sarif-file: ${{ runner.temp }}/check.sarif
 
+      # default fail-on: the classical keys in examples/classic must not fail an inventory
+      - name: Inventory mode (no verdict), gate left on
+        id: inventory
+        uses: ./
+        with:
+          mode: inventory
+          converted: examples/classic
+
+      # a usage error must fail the job in inventory mode too, so the step's outcome is checked below
+      - name: Inventory mode on a missing tree
+        id: inventory_missing
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: inventory
+          converted: examples/does-not-exist
+
       - name: Check outputs
         env:
           PASS_VERDICT: ${{ steps.pass.outputs.verdict }}
@@ -410,11 +427,23 @@ jobs:
           FAIL_SARIF: ${{ steps.fail.outputs.sarif-file }}
           CHECK_VERDICT: ${{ steps.check.outputs.verdict }}
           CHECK_SARIF: ${{ steps.check.outputs.sarif-file }}
+          INV_VERDICT: ${{ steps.inventory.outputs.verdict }}
+          INV_EXIT: ${{ steps.inventory.outputs.exit-code }}
+          INV_HASH: ${{ steps.inventory.outputs.evidence-hash }}
+          INV_SARIF: ${{ steps.inventory.outputs.sarif-file }}
+          INV_OUT: ${{ steps.inventory.outputs.output-dir }}
+          MISSING_OUTCOME: ${{ steps.inventory_missing.outcome }}
         run: |
           test "$PASS_VERDICT" = pass
           test "$CHECK_VERDICT" = fail
           test -s "$CHECK_SARIF"
           [[ "$PASS_HASH" =~ ^[0-9a-f]{64}$ ]]
+          test "$INV_VERDICT" = inventory
+          test "$INV_EXIT" = 0
+          test -z "$INV_HASH"
+          test -z "$INV_SARIF"
+          python3 -c 'import json, sys; c = json.load(open(sys.argv[1]))["cbom"]; assert c["cbom_scan_ok"] and c["blocking"] > 0, c' "$INV_OUT/inventory.json"
+          test "$MISSING_OUTCOME" = failure
           test "$FAIL_VERDICT" = fail
           python3 - "$FAIL_SARIF" <<'EOF'
           import json, sys

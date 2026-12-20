@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/g1mn/pqproof/actions/workflows/ci.yml"><img src="https://github.com/g1mn/pqproof/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/g1mn/pqproof/releases"><img src="https://github.com/g1mn/pqproof/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.14.0-blue" alt="PyPI"></a>
+  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.15.0-blue" alt="PyPI"></a>
   <a href="https://github.com/g1mn/pqproof/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/g1mn/pqproof"><img src="https://api.scorecard.dev/projects/github.com/g1mn/pqproof/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/16982"><img src="https://www.bestpractices.dev/projects/16982/badge" alt="OpenSSF Best Practices"></a>
@@ -35,9 +35,16 @@
 
 ## 빠른 시작
 
+저장소 맨 위에서 시작하세요. 코드를 밖으로 보내거나 실행하지 않고, 결과 폴더는 검사하는 폴더 옆, 여기서는 저장소 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다).
+
 ```bash
-pip install pqproof
-pqproof inventory .                  # 시작점: 계열별 기존 공개키 줄과 CBOM(판정 없음)
+uvx pqproof inventory .              # uv가 있으면 설치 없이: 계열별 기존 공개키 줄과 CBOM(판정 없음)
+pip install pqproof && pqproof inventory .   # pip로 같은 일
+```
+
+그다음(`pip install pqproof` 뒤에, 또는 앞에 `uvx`를 붙여서):
+
+```bash
 pqproof check .                      # 지금 트리 하나를 판정(전환 뒤에는 회귀 방지)
 pqproof <original> <converted>       # 전환 뒤: 두 트리를 같은 규칙으로 판정하고 검증 증적 폴더를 씀
 pqproof --verify <output folder>     # 증적 해시와 모든 파일 해시를 다시 계산
@@ -57,7 +64,7 @@ permissions:
   actions: read
 steps:
   - uses: actions/checkout@v7
-  - uses: g1mn/pqproof@v0.14.0
+  - uses: g1mn/pqproof@v0.15.0
     id: pqproof
     with: { mode: check, converted: ., fail-on: never }
   - uses: github/codeql-action/upload-sarif@v4
@@ -68,7 +75,9 @@ steps:
 안내 문서(기여 방법 말고는 영어): [빠른 시작](https://github.com/g1mn/pqproof/blob/main/guide/quickstart.md) · [설정](https://github.com/g1mn/pqproof/blob/main/guide/configuration.md) · [허용 목록](https://github.com/g1mn/pqproof/blob/main/guide/allowlist.md) · [시스템](https://github.com/g1mn/pqproof/blob/main/guide/systems.md) · [출력](https://github.com/g1mn/pqproof/blob/main/guide/outputs.md) · [CI](https://github.com/g1mn/pqproof/blob/main/guide/ci.md) · [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md) · [설계](https://github.com/g1mn/pqproof/blob/main/DESIGN.md) · [대회 이야기](https://github.com/g1mn/pqproof/blob/main/HISTORY.md) · [변경 기록](https://github.com/g1mn/pqproof/blob/main/CHANGELOG.md) · [기여 방법](https://github.com/g1mn/pqproof/blob/main/CONTRIBUTING.ko.md) · [로드맵](https://github.com/g1mn/pqproof/blob/main/ROADMAP.md) · [기준 대응표](https://github.com/g1mn/pqproof/tree/main/mappings) · [보안 신고](https://github.com/g1mn/pqproof/blob/main/SECURITY.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/demo.ko.svg" alt="pqproof가 내장 예제의 전환 전·후 트리를 판정하고 증적을 다시 확인하는 화면" width="100%"></p>
-<p align="center"><sub>pqproof 0.14.0 실제 출력입니다. 화면은 기본이 한국어이고, <code>--lang en</code>을 주면 영어로 나옵니다(결과 폴더는 같습니다).</sub></p>
+<p align="center"><sub>pqproof 0.15.0 실제 출력입니다. <code>--lang</code>을 주지 않으면 화면은 로캘을 따릅니다. 한국어·C·POSIX 로캘이면 한국어, 그 밖이면 영어로 나옵니다(결과 폴더는 같습니다).</sub></p>
+
+PQ-Proof를 한 번이라도 돌려 보셨다면, 원하실 때 [Show and tell](https://github.com/g1mn/pqproof/discussions/categories/show-and-tell)에 무엇에 돌렸는지 한 줄 남겨 주세요. "Go 서비스에 inventory, 잘못 잡은 곳 2곳" 정도면 됩니다. 안 맞았던 점도 좋습니다. 다음에 손볼 곳을 정할 때 참고하고, 회사 이름이나 코드는 필요 없습니다.
 
 ## 기여
 

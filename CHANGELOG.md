@@ -10,6 +10,28 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [0.15.0] - 2026-12-19
+
+Tool 0.15.0 (a verdict change for runs whose result folder was inside a checked tree, a new Action mode and a new default for the screen language, so MINOR), ruleset 14 (unchanged), evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).
+
+**Verdict impact (판정 영향): yes, only for runs whose result folder was inside a tree they check** (started inside it without `OUT`, or with an `OUT` inside it). Their result folder was read as code; now the folder goes next to the tree, or the run stops with exit 2 when `OUT` is inside (Fixed below). Runs whose output was outside the trees, which includes every golden case and every CI example, give the same verdict, statuses and counts. The Action can now report `error` where 0.14.0 reported the verdict of another run's folder (Security below). The other entries change only the screen or add an option, and the result folder of the same run stays byte-identical.
+
+### Added
+
+- `action.yml`: `mode: inventory` runs `pqproof inventory` on `converted`, so a team that has not migrated yet can add the Action to CI without a failed job. Classical keys never fail the job; a scan that did not finish gives `verdict` `undecided` and a usage or tool error gives `error`, and `fail-on` handles both as in the other modes. `sarif-file` stays empty, `output-dir` holds `inventory.json` and the CBOM tables, and the job summary shows the CBOM and blocking location counts and the public-key code lines per family ([guide/ci.md](guide/ci.md#github-action)).
+
+### Changed
+
+- Without `--lang` or `PQPROOF_LANG`, the judging commands (two trees, `check`, `inventory`, `impl`) take the screen language from the locale, the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set: a `ko` locale, `C`, `C.UTF-8`, `POSIX` or none stays Korean, so GitHub's Ubuntu runners and most containers print what they printed before, and any other locale (`en_US.UTF-8`, for one) now prints English. `--lang` and `PQPROOF_LANG` still win and still take only `en` or `ko`; `sarif --lang` is unchanged.
+
+### Fixed
+
+- A run started inside the tree it checks (`pqproof inventory .`, `pqproof check .`, or `pqproof ../original .`) wrote its result folder into that tree, and the scanners, which walk the tree on disk while the run writes, read the folder as code. `check .` failed on the bundled pqc example, a second run blocked on the first run's files, and `inventory .` counted more on every run. The default result folder now goes next to the tree (in the parent of the outermost checked tree that holds the working folder), and an `OUT` inside a checked tree stops the run with exit 2. Result folders that earlier runs left inside a tree are still read as code, because skipping a folder by its name would let anyone hide code under that name; the run names them and asks you to move them out only if PQ-Proof wrote them. A result folder that cannot be created (a read-only parent, or a name that appeared in the meantime) now stops the run with exit 2 instead of a tool error (exit 4), in `impl judge` too; the file system root is refused as a tree; and when `<W>` of the `<W>/orig` layout is itself a checked tree, the folder goes next to `<W>` as `proof-out-YYYYMMDD-HHMMSS`.
+
+### Security
+
+- `action.yml`: after a run that wrote no evidence (exit 2, for example an `output-dir` that already existed), pair and check read a `receipt.json` left in `output-dir` and reported its verdict, and the SARIF step converted it, so a folder from another run could report pass (with `fail-on: never` the job went on; with the default it failed on the exit code, but the SARIF and the `verdict` output still said pass). Now an `output-dir` that already exists is refused before the run and nothing in it is read, results are read only after exits that write them (0, 1, 3 or 5; 0 or 3 for inventory), the SARIF step converts only evidence this run wrote, `output-dir` is empty when this run did not make the folder, and `fail-on` is checked before the scan. The job summary shows check text as code, so a file name in it cannot add links or HTML.
+
 ## [0.14.0] - 2026-12-19
 
 Tool 0.14.0 (rule changes and a new profile, so MINOR), rulesets 13 and 14 (new; 14 is the current one), evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).

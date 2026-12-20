@@ -173,6 +173,7 @@ def main(argv):
                                                                      "CLASSIC", "RESIDUE", "EXTRA_EV", "OUT")}
             env.update({k: v for k, v in extra.items() if v})
             env["OUT"] = out
+            env["PQPROOF_LANG"] = "ko"  # KEY_LINE picks Korean screen lines; the locale would otherwise pick the language
             argv_p = ["bash", PROVE_SH, o, f]
             code, so, se, secs = sh(argv_p, env=env)
             vcode, vso, _, _ = sh(["bash", PROVE_SH, "--verify", out])

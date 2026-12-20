@@ -37,6 +37,12 @@ def raw(obj):
     return json.dumps(obj, ensure_ascii=False).encode("utf-8")
 
 
+def ko_env(**kw):
+    """The environment for a judging run whose Korean screen lines a test reads: without PQPROOF_LANG the locale would pick the
+    language (English under en_US.UTF-8, as on GitHub's macOS runners)."""
+    return dict(os.environ, PQPROOF_LANG="ko", **kw)
+
+
 class Load(unittest.TestCase):
     def test_good_file(self):
         defs = S.load(raw(DEFS))
@@ -489,7 +495,7 @@ class Run(unittest.TestCase):
             with self.subTest(py):
                 out = os.path.join(os.path.dirname(tree), f"out-{len(os.listdir(os.path.dirname(tree)))}")
                 run = subprocess.run(["bash", str(PROOF / "prove.sh"), tree, tree], capture_output=True, text=True,
-                                     env=dict(os.environ, PYTHON=py, OUT=out), timeout=600)
+                                     env=ko_env(PYTHON=py, OUT=out), timeout=600)
                 self.assertIn("검증 증적 다시 확인: ok", run.stdout, run.stdout[-3000:])
                 self.assertIn(b"; system=prod`", pathlib.Path(out, "tables", "cbom-fixed.cdx.json").read_bytes())
                 ver = subprocess.run(["bash", str(PROOF / "prove.sh"), "--verify", out], capture_output=True, text=True,
@@ -512,7 +518,7 @@ class Run(unittest.TestCase):
             with self.subTest(py):
                 out = os.path.join(os.path.dirname(tree), f"out-{len(os.listdir(os.path.dirname(tree)))}")
                 run = subprocess.run(["bash", str(PROOF / "prove.sh"), tree, tree], capture_output=True, text=True,
-                                     env=dict(os.environ, PYTHON=py, OUT=out, SYSTEMS=sys_file), timeout=600)
+                                     env=ko_env(PYTHON=py, OUT=out, SYSTEMS=sys_file), timeout=600)
                 self.assertIn("검증 증적 다시 확인: ok", run.stdout, run.stdout[-3000:])
                 table = list(csv.reader(io.StringIO(pathlib.Path(out, "tables", "cbom-fixed.csv").read_text(encoding="utf-8-sig"))))
                 got = {row[0]: row[-1] for row in table[1:] if row[0].startswith(("k.pem:12", "tools/key#2"))}
@@ -552,7 +558,7 @@ class Run(unittest.TestCase):
             for with_sys in (True, False):
                 with self.subTest(py=py, systems=with_sys):
                     out = os.path.join(os.path.dirname(tree), f"out-{len(os.listdir(os.path.dirname(tree)))}")
-                    env = dict(os.environ, PYTHON=py, OUT=out, **({"SYSTEMS": sys_file} if with_sys else {}))
+                    env = ko_env(PYTHON=py, OUT=out, **({"SYSTEMS": sys_file} if with_sys else {}))
                     run = subprocess.run(["bash", str(PROOF / "prove.sh"), tree, tree], capture_output=True, text=True, env=env, timeout=600)
                     self.assertIn("검증 증적 다시 확인: ok", run.stdout, run.stdout[-3000:])
                     table = list(csv.reader(io.StringIO(pathlib.Path(out, "tables", "cbom-fixed.csv").read_text(encoding="utf-8-sig"))))
@@ -628,7 +634,7 @@ class Run(unittest.TestCase):
         out = os.path.join(os.path.dirname(tree), "out")
         t = time.monotonic()
         run = subprocess.run(["bash", str(PROOF / "prove.sh"), tree, tree], capture_output=True, text=True,
-                             env=dict(os.environ, OUT=out, SYSTEMS=sys_file), timeout=600)
+                             env=ko_env(OUT=out, SYSTEMS=sys_file), timeout=600)
         ver = subprocess.run(["bash", str(PROOF / "prove.sh"), "--verify", out], capture_output=True, text=True, timeout=600)
         took = time.monotonic() - t
         self.assertIn("검증 증적 다시 확인: ok", run.stdout, run.stdout[-3000:])
@@ -972,7 +978,7 @@ class LiveTls(unittest.TestCase):
                 for py in dict.fromkeys(pythons):
                     with self.subTest(py):
                         out = os.path.join(d, f"out-{len(os.listdir(d))}")
-                        env = dict(os.environ, PYTHON=py, OUT=out, EXPECT="tls", SYSTEMS=sys_file, TLS_TARGETS=f"{target} {target}")
+                        env = ko_env(PYTHON=py, OUT=out, EXPECT="tls", SYSTEMS=sys_file, TLS_TARGETS=f"{target} {target}")
                         run = subprocess.run(["bash", str(PROOF / "prove.sh"), pqc, pqc], capture_output=True, text=True, env=env,
                                              timeout=600)
                         self.assertEqual(run.returncode, 0, run.stdout[-3000:] + run.stderr[-2000:])

@@ -2,12 +2,13 @@
 # Check row text stays Korean in the evidence (pqlite/rules.py is in the rule set hash). English is made at print time from RULES; a line that cannot be fully translated is printed whole in Korean, so no line mixes the two.
 # Hangul in user values is never translated: known path values are masked first and leftover Hangul is checked outside the masks. Free text fields (why, what, reviewed_by) are not masked: a short value would hide the tool phrase with the same letters.
 # Imports no other pqlite module: tests/mutations/run_mutations.py loads this file alone.
-"""Console language for PQ-Proof judging commands: Korean by default, English with --lang en or PQPROOF_LANG=en."""
+"""Console language for PQ-Proof judging commands: --lang, then PQPROOF_LANG, then the locale (Korean when the language code is ko, C or POSIX, or with no locale; English otherwise)."""
 import re
 
 LANGS = ("ko", "en")
 DEFAULT = "ko"
 ENV = "PQPROOF_LANG"
+LOCALE_VARS = ("LC_ALL", "LC_MESSAGES", "LANG")
 HANGUL = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]")
 STATUS_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정", "na": "해당 없음", "review": "검토 필요", "check": "확인"}
 STATUS_EN = {"pass": "pass", "fail": "fail", "na": "not applicable", "review": "needs review", "undecided": "undecided", "check": "check"}
@@ -23,18 +24,32 @@ class LangError(ValueError):
     pass
 
 
-def choose(cli=None, env=None):
-    """--lang 값(cli)과 환경 변수 PQPROOF_LANG 값(env) → 'ko' 또는 'en'. 둘 다 있으면 --lang 이 이긴다. 값은 글자 그대로 'en'·'ko'
-    만 받고(대문자·앞뒤 공백도 LangError, 문서와 sarif 의 --lang 과 같게), 비어 있는 환경 변수는 주지 않은 것으로 본다."""
+def choose(cli=None, env=None, locale=None):
+    """--lang value (cli), PQPROOF_LANG value (env) and locale name (locale, from locale_name) -> 'ko' or 'en', in that order of precedence.
+    --lang and PQPROOF_LANG take exactly 'en' or 'ko' (case and spaces are errors, as with sarif --lang); an empty variable
+    counts as unset. The locale is a hint, never an error."""
     if cli is not None:
         if cli not in LANGS:
             raise LangError(f"--lang 은 en 또는 ko: {cli!r} (--lang takes en or ko)")
         return cli
-    if not env:
-        return DEFAULT
-    if env not in LANGS:
-        raise LangError(f"{ENV} 는 en 또는 ko: {env!r} ({ENV} takes en or ko)")
-    return env
+    if env:
+        if env not in LANGS:
+            raise LangError(f"{ENV} 는 en 또는 ko: {env!r} ({ENV} takes en or ko)")
+        return env
+    return lang_of_locale(locale)
+
+
+def locale_name(environ):
+    """The locale that names the message language, in POSIX order: the first non-empty LC_ALL, LC_MESSAGES, LANG."""
+    return next((environ[k].strip() for k in LOCALE_VARS if (environ.get(k) or "").strip()), "")
+
+
+def lang_of_locale(name):
+    # C, POSIX and no locale stay Korean: GitHub's Ubuntu runners and most containers run with C.UTF-8, and their logs
+    # were Korean before the locale was read. Only the language code counts, so kok_IN (Konkani) is not Korean.
+    # The code is compared without case, and '-' separates it too (ko-KR, KO_KR.UTF-8).
+    code = re.split("[-_.@]", (name or "").strip(), maxsplit=1)[0].lower()
+    return DEFAULT if code in ("", "ko", "c", "posix") else "en"
 
 
 def split_arg(argv):

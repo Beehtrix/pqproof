@@ -348,11 +348,11 @@ class Runner:
         return dst
 
     def prove(self, orig, fixed, out, env_extra, mode="pair"):
-        # PQPROOF_LANG is dropped too: stdout_contains and stdout_regex expect the default Korean output.
+        # PQPROOF_LANG=ko: stdout_contains and stdout_regex expect the Korean screen, and without it the screen follows the locale
+        # (English under en_US, as on GitHub's macOS runners).
         env = {k: v for k, v in os.environ.items() if k not in ("ALLOW", "EXCLUDE", "REQUIRE_REVIEW", "TLS_TARGETS", "TLS_TARGETS_ORIG",
-                                                                "RECON", "EXPECT", "SCOPE", "CLASSIC", "OUT", "RESIDUE", "EV_NAME",
-                                                                "PQPROOF_LANG")}
-        env.update({"OUT": out, "ALLOW": "none", "RECON": "none"})
+                                                                "RECON", "EXPECT", "SCOPE", "CLASSIC", "OUT", "RESIDUE", "EV_NAME")}
+        env.update({"OUT": out, "ALLOW": "none", "RECON": "none", "PQPROOF_LANG": "ko"})
         env.update(env_extra)
         t = time.time()
         try:
@@ -518,8 +518,8 @@ class Runner:
         return path, (["--pq-verify", spec["pq_verify"]] if spec.get("pq_verify") else [])
 
     def prove_impl(self, path, extra, out, env_extra):
-        env = {k: v for k, v in os.environ.items() if k not in ("OUT", "PROFILE", "FAIL_ON_REVIEW", "EV_NAME", "PQPROOF_LANG")}
-        env.update({"OUT": out})
+        env = {k: v for k, v in os.environ.items() if k not in ("OUT", "PROFILE", "FAIL_ON_REVIEW", "EV_NAME")}
+        env.update({"OUT": out, "PQPROOF_LANG": "ko"})
         env.update(env_extra)
         sub = ["--impl"] if self.cmd[-1].endswith("prove.sh") else ["impl"]
         t = time.time()

@@ -289,7 +289,8 @@ class CaP256(unittest.TestCase):
         last = VP.last_release(V.tool_version(), (PROOF / "CHANGELOG.md").read_text(encoding="utf-8"))
         self.assertIsNotNone(last, "CHANGELOG.md has no dated release before this version")
         floor = VP.semver(last)
-        for name in ("CA_P256_SINCE", "CDX_17_SINCE", "DEV_MAIN_LINK_SINCE"):
+        # Names whose new text first ships in the release being prepared; a name leaves the list once that release is out.
+        for name in ():
             with self.subTest(name):
                 since = getattr(R, name)
                 self.assertLessEqual(since, now, f"{name} {since} is after __version__ {V.tool_version()}: "

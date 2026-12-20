@@ -56,7 +56,7 @@ The weekly `python3 -I tests/code_mutants.py --baseline` checks that the behavio
 | `action.yml`, `.github/`, `.clusterfuzzlite/` | the GitHub Action, CI, Pages, release, Scorecard, CodeQL and ClusterFuzzLite workflows, hash-pinned tool lists, Dependabot |
 | `docs/` | the site, deployed to GitHub Pages |
 
-Code comments are in Korean, and tool output is in Korean by default (English with `--lang en`); documentation is in English, with a Korean summary in DESIGN.md. README.md and CONTRIBUTING.md also have Korean copies, README.ko.md and CONTRIBUTING.ko.md: change both in the same pull request (if you do not read Korean, see "Translations" below), and `tests/test_docs.py` checks that their headings, commands, code spans, tables and links still match.
+Code comments (`#`, `//`) are in English; docstrings and a few comment blocks (the heads of `prove.sh` and `probe/tls_probe.go`, the usage lines of `scan/cbom-scan.sh`, the example workflows and the scanners' awk programs) are still Korean, and tool output is in the language of `--lang`, else `PQPROOF_LANG`, else the locale (Korean in a Korean or C locale, English in any other); documentation is in English, with a Korean summary in DESIGN.md. README.md and CONTRIBUTING.md also have Korean copies, README.ko.md and CONTRIBUTING.ko.md: change both in the same pull request (if you do not read Korean, see "Translations" below), and `tests/test_docs.py` checks that their headings, commands, code spans, tables and links still match.
 
 ## Translations
 

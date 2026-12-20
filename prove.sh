@@ -13,13 +13,14 @@
 #   bash prove.sh --unit [이름]        단위 시험(tests/, 표준 라이브러리 unittest). 'n 통과 · m 건너뜀 · k 실패'로 센다
 #   bash prove.sh sarif <출력 폴더> [-o 파일] [--uri-prefix 경로/]   검증 증적을 SARIF 2.1.0 으로(GitHub code scanning)
 #   bash prove.sh --version            도구 버전, 규칙 묶음 이름, 증적 형식(버전은 src/pqproof/__init__.py 한 곳)
-#   --lang en | ko                     판정 명령(두 트리·--check·--inventory·--impl)의 화면 글 언어. 기본 ko. 이 옵션이 PQPROOF_LANG 보다
-#                          이긴다. 화면 글만 바뀐다: 결과 폴더(receipt.json·receipt_id 포함)는 언어와 상관없이 같은 바이트다.
+#   --lang en | ko                     판정 명령(두 트리·--check·--inventory·--impl)의 화면 글 언어. 이 옵션이 PQPROOF_LANG 과 로캘보다
+#                          이긴다(아래 PQPROOF_LANG). 화면 글만 바뀐다: 결과 폴더(receipt.json·receipt_id 포함)는 언어와 상관없이 같은 바이트다.
 #                          sarif 에서는 SARIF 글의 언어다(sarif 앞뒤 어디에 두어도 된다). --verify·--unit·--selftest·--version 은 읽지 않는다
 # 건너뛴 시험은 통과로 세지 않는다. STRICT=1 이면 --unit·--selftest 에서 건너뛴 것이 하나라도 있을 때 실패(종료 1)로 끝난다(CI 가 쓴다)
 # 환경 변수(모두 선택):
 #   OUT=<출력 폴더>        기본: 원본이 <W>/orig 이고 <W>/evidence 가 있으면 <W>/evidence/proof-YYYYMMDD-HHMMSS, 아니면
-#                          ./proof-out-YYYYMMDD-HHMMSS(같은 이름이 있으면 -2, -3). OUT 으로 준 폴더가 이미 있으면 멈춘다
+#                          ./proof-out-YYYYMMDD-HHMMSS(같은 이름이 있으면 -2, -3). OUT 으로 준 폴더가 이미 있으면 멈춘다.
+#                          검사할 트리 안에는 두지 않는다: 기본 자리가 트리 안이면 가장 바깥 트리의 부모에, OUT 이 트리 안이면 멈춘다
 #   TLS_TARGETS="127.0.0.1:8443@localhost#/abs/ca.pem api.example:443 127.0.0.1:9443#tofu"   띄운 고친 판의 TLS 주소.
 #                          하이브리드 전용·옛 클라이언트·함께 제시(하이브리드 먼저, X25519,P-256,P-384 뒤) 세 번 붙는다. 함께 제시에 서버가 기존 그룹을 고르면 실패
 #                          인증서는 늘 검증한다: #/CA.pem 이면 그 CA, 없으면 시스템 신뢰 저장소와 호스트 이름. 처음 본 인증서를
@@ -53,7 +54,8 @@
 #   MAX_FILE_MIB=N         scan.py·약화·허용 검사가 읽는 파일 크기 한도(기본 1). 넘은 코드·설정 파일은 a-input 검토 필요로 적는다
 #   PQ_VERIFY=<pq-verify>  --impl judge --pq-verify 가 부를 pq-verify 실행 파일. 비우면 PATH 의 pq-verify. 없으면 i-nist 는 미판정
 #   PQ_VERIFY_TIMEOUT=N    pq-verify 감사 한 번의 시간 한도(초, 기본 1800). 넘으면 프로세스 묶음째 멈추고 i-nist 는 미판정
-#   PQPROOF_LANG=en | ko   판정 명령의 화면 글 언어(기본 ko). --lang 을 주면 그것이 이긴다. 결과 폴더는 바뀌지 않는다
+#   PQPROOF_LANG=en | ko   판정 명령의 화면 글 언어. --lang 을 주면 그것이 이긴다. 둘 다 없으면 로캘(LC_ALL·LC_MESSAGES·LANG 중 처음
+#                          값)을 본다: 언어 코드가 ko 이거나(대소문자 무시, ko_KR·ko-KR) C·C.UTF-8·POSIX 이거나 비었으면 ko, 그 밖(en_US.UTF-8 등)은 en. 결과 폴더는 바뀌지 않는다
 #   PROFILE=nist-cat3 | cnsa2 | kpqc | chain   알고리즘 프로필(scan/profiles.json). 기본 nist-cat3: c-expect 가 ML-KEM-768·1024, ML-DSA-65·87 을 센다.
 #                          cnsa2 는 ML-KEM-1024·ML-DSA-87 만 세고 b-tls 가 SecP384r1MLKEM1024 를 홀로 제시한다. kpqc 는 국내 KpqC 도 센다.
 #                          chain 은 블록체인 지갑용: sig 에 FN-DSA-1024(FIPS 206 은 아직 나오지 않음)와 SP 800-208 LMS·XMSS·XMSS^MT 파라미터 세트 이름도 센다

@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/g1mn/pqproof/actions/workflows/ci.yml"><img src="https://github.com/g1mn/pqproof/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/g1mn/pqproof/releases"><img src="https://github.com/g1mn/pqproof/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.14.0-blue" alt="PyPI"></a>
+  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.15.0-blue" alt="PyPI"></a>
   <a href="https://github.com/g1mn/pqproof/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/g1mn/pqproof"><img src="https://api.scorecard.dev/projects/github.com/g1mn/pqproof/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/16982"><img src="https://www.bestpractices.dev/projects/16982/badge" alt="OpenSSF Best Practices"></a>
@@ -35,9 +35,16 @@
 
 ## Quick start
 
+Start at the top of your repository. Your code is not sent anywhere or run, and the result folder lands next to the folder you check, here the repository (in a container where that parent folder is read-only, set `OUT`):
+
 ```bash
-pip install pqproof
-pqproof inventory .                  # where to start: classical public-key lines per family and a CBOM, no verdict
+uvx pqproof inventory .              # with uv, no install: classical public-key lines per family and a CBOM, no verdict
+pip install pqproof && pqproof inventory .   # the same with pip
+```
+
+Then (after `pip install pqproof`, or with `uvx` in front):
+
+```bash
 pqproof check .                      # the tree as it is now, with a verdict (a regression guard once migrated)
 pqproof <original> <converted>       # after the migration: judge both trees by the same rules, write the evidence folder
 pqproof --verify <output folder>     # recompute the evidence hash and every file hash
@@ -57,7 +64,7 @@ permissions:
   actions: read
 steps:
   - uses: actions/checkout@v7
-  - uses: g1mn/pqproof@v0.14.0
+  - uses: g1mn/pqproof@v0.15.0
     id: pqproof
     with: { mode: check, converted: ., fail-on: never }
   - uses: github/codeql-action/upload-sarif@v4
@@ -68,7 +75,9 @@ steps:
 Guides: [Quick start](https://github.com/g1mn/pqproof/blob/main/guide/quickstart.md) · [Configuration](https://github.com/g1mn/pqproof/blob/main/guide/configuration.md) · [Allowlist](https://github.com/g1mn/pqproof/blob/main/guide/allowlist.md) · [Systems](https://github.com/g1mn/pqproof/blob/main/guide/systems.md) · [Outputs](https://github.com/g1mn/pqproof/blob/main/guide/outputs.md) · [CI](https://github.com/g1mn/pqproof/blob/main/guide/ci.md) · [Implementation check](https://github.com/g1mn/pqproof/blob/main/guide/impl.md) · [Design](https://github.com/g1mn/pqproof/blob/main/DESIGN.md) · [History](https://github.com/g1mn/pqproof/blob/main/HISTORY.md) · [Changelog](https://github.com/g1mn/pqproof/blob/main/CHANGELOG.md) · [Contributing](https://github.com/g1mn/pqproof/blob/main/CONTRIBUTING.md) · [Roadmap](https://github.com/g1mn/pqproof/blob/main/ROADMAP.md) · [Standards mappings](https://github.com/g1mn/pqproof/tree/main/mappings) · [Security](https://github.com/g1mn/pqproof/blob/main/SECURITY.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/demo.svg" alt="pqproof judging the bundled before and after trees, then re-checking the evidence" width="100%"></p>
-<p align="center"><sub>Real output of pqproof 0.14.0 with <code>--lang en</code>. Without it the console prints in Korean, the default; the result folder is the same either way.</sub></p>
+<p align="center"><sub>Real output of pqproof 0.15.0 with <code>--lang en</code>. Without it the console follows the locale: Korean for a Korean, C or POSIX locale, English for any other. The result folder is the same either way.</sub></p>
+
+Tried PQ-Proof on something? If you like, leave a line in [Show and tell](https://github.com/g1mn/pqproof/discussions/categories/show-and-tell) about what you ran it on, for example "inventory on a Go service, two false hits". What did not fit is just as useful. It helps decide what to work on next, and no company name or code is needed.
 
 ## Contributing
 

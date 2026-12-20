@@ -1,5 +1,7 @@
 # Implementation check
 
+Looking for the classical public-key crypto left in your code rather than checking a KpqC implementation? Start with `pqproof inventory .` ([Quick start](quickstart.md#start-with-your-own-code)).
+
 `pqproof impl` (from 0.3.0; `bash prove.sh --impl` in a clone) checks a KpqC implementation (SMAUG-T, NTRU+, HAETAE, AIMer) against pinned reference KAT versions and says which version it matches. With `--pq-verify` it also puts an audit of a NIST PQC library (ML-KEM, ML-DSA, SLH-DSA) by pq-verify, a separate tool you install, into the same evidence.
 
 PQ-Proof does not build or run your implementation. It writes a question sheet, your own harness answers it, and PQ-Proof compares the answers with the reference KAT. The result reads "matches the KAT of reference version X". It is not a conformance test or a certification, and it does not replace a KCMVP validation.
