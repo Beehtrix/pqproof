@@ -12,7 +12,11 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ## [Unreleased]
 
-**Verdict impact (판정 영향): none.** Only descriptions change.
+**Verdict impact (판정 영향): none.** Only descriptions change, and the new script under `tools/` changes no rule or verdict.
+
+### Added
+
+- `tools/rejudge.py`: re-run the trees of a past evidence folder under another algorithm profile (`--profile`), with one line per folder: old profile and verdict, new profile and verdict, and the new evidence folder. Each folder is checked with `pqproof --verify` first, and the trees are hashed with the skip rules the run used before and after the run; a tree that is missing, changed or changes during the run is skipped with the reason. A folder input is read after its hash check. A zip input needs the original zip, checked against its recorded SHA-256, since the unpacked copy under `in/` leaves out the links in the zip. The allowlist is restored from the evidence copy only; disabled settings stay off; a folder that used a custom `RESIDUE` script (or `java.residue_kind` `custom`), `TLS_TARGETS`, `SYSTEMS` or a `RECON` file is skipped with the reason. Format 1 and 2 folder inputs are replayed from a copy of the files the hash covered, under `<out>.in`. The output folder and `<out>.in` are claimed, so a failed replay removes only folders it created. Usage is in [guide/outputs.md](guide/outputs.md#re-judge-under-another-profile).
 
 ### Changed
 

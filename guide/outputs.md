@@ -27,6 +27,18 @@ Re-check with `pqproof --verify <folder>`. It fails on any file that is not list
 
 The screen output is in English with `--lang en` or `PQPROOF_LANG=en` (from 0.12.0) and in Korean with `ko`. Without either it follows the locale (from 0.15.0; Korean before): Korean for a `ko` locale, `C`, `C.UTF-8`, `POSIX` or none, English for any other ([quick start](quickstart.md)). The language changes only the screen: the folder, `receipt_id` included, is byte-identical, and the check text in `receipt.json` (`actual`) stays Korean. A screen line is printed in Korean as a whole when the English table does not know one of its phrases yet, or when a path or other value you gave is spelled like a tool phrase at that place in the line (a file named `TLS 서버·클라이언트 신호 0`, for example). One case is not caught: a value spelled exactly like a tool phrase the table does not know yet stays in an English line as if it were your value.
 
+## Re-judge under another profile
+
+`tools/rejudge.py` runs the trees of a past evidence folder again under another algorithm profile, after checking that the trees have not changed:
+
+```bash
+python3 -I tools/rejudge.py <evidence folder>... --profile cnsa2 [--out <folder>]
+```
+
+Each folder prints one line: old profile and verdict, new profile and verdict, and the new evidence folder. The old evidence folder and the rule files are not touched.
+
+Each folder is checked with `pqproof --verify` first, so an edited receipt is skipped and the old verdict on the line is the verified one. The trees named by the receipt are hashed with the skip rules the run used (the `artifacts/skip-dirs` copy in the evidence) before and after the run; a tree that is missing, changed or changes during the run is skipped with the reason. A folder input is read after its hash check. A zip input needs the original zip, checked against its recorded SHA-256, because the unpacked copy under `in/` leaves out the links in the zip. The allowlist is restored from its copy in the evidence (`artifacts/allow-list.json`); settings that were off stay off. A folder is skipped, with the reason on its line, when it used a custom `RESIDUE` script (or a `java.residue_kind` of `custom`), `TLS_TARGETS`, `SYSTEMS` or a `RECON` file, or when `--out` points inside the old evidence folder or a listed input tree. Format 1 and 2 folder inputs are replayed from a copy of the files the hash covered, kept under `<out>.in`. The output folder and `<out>.in` are claimed, so a failed replay removes only folders it created. A folder that is skipped does not stop the others.
+
 ## Before you share it
 
 - Absolute paths on your machine: the input folders, the tools and the output folder in `receipt.json` and `receipt.html`, and the scanned folder and command line at the top of each CBOM report.
