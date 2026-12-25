@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
@@ -481,7 +481,7 @@ class Rejudge(unittest.TestCase):
         self.assertIn("impl", why)
         self.assertEqual(keep, [])
 
-    def test_real_golden_format1_and_format2_folders_are_read(self):
+    def test_real_golden_format1_and_format2_folders_stop_at_missing_input_path(self):
         for name in ("f1-public-a", "f2-v0.1.0"):
             with self.subTest(fixture=name):
                 d = os.path.join(self.tmp, "golden-" + name)
@@ -591,6 +591,118 @@ class Rejudge(unittest.TestCase):
             self.assertTrue(why and "in/" in why, why)
         shutil.rmtree(ev, ignore_errors=True)
         shutil.rmtree(outside, ignore_errors=True)
+
+    def test_zip_root_must_be_under_real_in_folder(self):
+        # 증적 안에 있지만 in/ 아래가 아닌 실제 폴더와, 밖을 가리키는 in 링크는 거부한다
+        ev = os.path.join(self.tmp, "existing-ev")
+        os.makedirs(os.path.join(ev, "in"), exist_ok=True)
+        os.makedirs(os.path.join(ev, "artifacts"), exist_ok=True)
+        inp = {"kind": "zip", "root": "in/../artifacts", "path": "", "zip_sha256": "0" * 64}
+        tree, run_in, why = rj.tree_path(ev, inp, "orig")
+        self.assertIsNone(tree)
+        self.assertTrue(why and "in/" in why, why)
+        outside = os.path.join(self.tmp, "linked-outside")
+        os.makedirs(os.path.join(outside, "app"), exist_ok=True)
+        ev_link = os.path.join(self.tmp, "link-ev")
+        os.makedirs(ev_link)
+        os.symlink(outside, os.path.join(ev_link, "in"))
+        inp = {"kind": "zip", "root": "in/app", "path": "", "zip_sha256": "0" * 64}
+        tree, run_in, why = rj.tree_path(ev_link, inp, "orig")
+        self.assertIsNone(tree)
+        self.assertTrue(why and "in/" in why, why)
+        shutil.rmtree(ev, ignore_errors=True)
+        shutil.rmtree(outside, ignore_errors=True)
+        shutil.rmtree(ev_link, ignore_errors=True)
+
+    def test_pass_with_pending_review_prints_the_note(self):
+        out = os.path.join(self.tmp, "pending-note-out")
+        real = prove.run
+        seen = {}
+
+        def with_pending(*a, **k):
+            r, code, dest = real(*a, **k)
+            r["verdict"] = "pass"
+            r["allowlist"]["unreviewed"] = 2
+            seen["note"] = rj.rc.pending_note(r, en=True)
+            return r, code, dest
+
+        prove.run = with_pending
+        try:
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache={})
+        finally:
+            prove.run = real
+            shutil.rmtree(out, ignore_errors=True)
+        self.assertTrue(ok, line)
+        self.assertEqual(seen["note"], "2 allowed entries not yet reviewed by a person")
+        self.assertIn(f"cnsa2 pass ({seen['note']})", line)
+
+    def test_control_and_direction_chars_are_escaped_on_one_line(self):
+        self.assertNotIn("\u2028", rj._safe("a\u2028b"))
+        for ch in ("\u202a", "\u202e", "\u2066", "\u2069", "\u200f", "\ufeff"):
+            self.assertEqual(rj._safe("a" + ch + "b"), "a" + repr(ch)[1:-1] + "b")
+
+    def test_unknown_profile_is_a_usage_error(self):
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            rj.main([self.evidence, "--profile", "nope"])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("PROFILE", err.getvalue())
+
+    def test_nul_in_receipt_path_does_not_hide_the_next_guard(self):
+        # inputs.orig.path 에 NUL 이 있어도 그 폴더의 inputs.fixed.path 보호는 살아 있어야 한다
+        ev_mod = os.path.join(self.tmp, "ev-nul")
+        shutil.copytree(self.evidence, ev_mod)
+        base = json.loads(pathlib.Path(self.evidence, "receipt.json").read_text(encoding="utf-8"))
+        bad = json.loads(json.dumps(base))
+        bad["inputs"]["orig"]["path"] = self.orig + "\x00x"
+        bad["inputs"]["fixed"]["path"] = self.fixed
+        real = rj.load_receipt
+        rj.load_receipt = lambda folder: bad if os.path.abspath(folder) == ev_mod else real(folder)
+        target = os.path.join(self.fixed, "new-nul")
+        try:
+            code, text = self._main(ev_mod, self.evidence, "--profile", "cnsa2", "--out", target)
+        finally:
+            rj.load_receipt = real
+            shutil.rmtree(target, ignore_errors=True)
+            shutil.rmtree(target + ".in", ignore_errors=True)
+            shutil.rmtree(ev_mod, ignore_errors=True)
+        self.assertEqual(code, 2, text)
+        self.assertIn("멈춘다", text)
+        self.assertFalse(os.path.exists(target))
+
+    def test_default_out_stays_outside_every_evidence_folder_in_the_batch(self):
+        ev_a = os.path.join(self.tmp, "ev-default-a")
+        ev_b = os.path.join(self.tmp, "ev-default-b")
+        shutil.copytree(self.evidence, ev_a)
+        shutil.copytree(self.evidence, ev_b)
+        old = os.getcwd()
+        made = []
+        try:
+            os.chdir(ev_a)
+            code, text = self._main(ev_a, "--profile", "cnsa2")
+            lines = [x for x in text.splitlines() if x.strip()]
+            self.assertEqual(code, 0, text)
+            self.assertEqual(len(lines), 1, text)
+            out_a = lines[0].rsplit("  ", 1)[-1]
+            made.append(out_a)
+            self.assertFalse(prove.within(out_a, ev_a))
+            os.chdir(ev_b)
+            code, text = self._main(ev_a, ev_b, "--profile", "cnsa2")
+            lines = [x for x in text.splitlines() if x.strip()]
+            self.assertEqual(code, 0, text)
+            self.assertEqual(len(lines), 2, text)
+            for line in lines:
+                out = line.rsplit("  ", 1)[-1]
+                made.append(out)
+                self.assertFalse(prove.within(out, ev_a), line)
+                self.assertFalse(prove.within(out, ev_b), line)
+        finally:
+            os.chdir(old)
+            for p in made:
+                shutil.rmtree(p, ignore_errors=True)
+                shutil.rmtree(p + ".in", ignore_errors=True)
+            shutil.rmtree(ev_a, ignore_errors=True)
+            shutil.rmtree(ev_b, ignore_errors=True)
 
 
 if __name__ == "__main__":

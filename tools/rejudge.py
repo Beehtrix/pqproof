@@ -69,9 +69,12 @@ def tree_path(folder, inp, side):
     if inp.get("kind") == "zip":
         root = inp.get("root") or ""
         tree = os.path.join(folder, *root.split("/")) if root else ""
-        # startswith("in/") 만으로는 in/../../x 가 통과한다. 실제 경로가 증적 안 in/ 아래인지 확인한다
+        # startswith("in/") 만으로는 in/../../x 가 통과한다. 실제 경로가 <증적>/in 아래인지 확인하고,
+        # in 이 증적 밖을 가리키는 링크면 in/../artifacts 같은 경로가 통과하므로 함께 거부한다
+        in_dir = os.path.join(folder, "in")
         if (not root.startswith("in/") or not os.path.isdir(tree) or os.path.islink(tree)
-                or not prove.within(tree, folder)):
+                or os.path.realpath(in_dir) != os.path.join(os.path.realpath(folder), "in")
+                or not prove.within(tree, in_dir)):
             return None, None, f"inputs.{side}: zip 입력을 푼 트리 {root} 가 증적 안 in/ 아래에 없다"
         want = inp.get("zip_sha256")
         if not path or not want or not os.path.isfile(path) or os.path.islink(path) or prove.sha256_file(path) != want:
@@ -213,7 +216,9 @@ def _safe(text):
     out = []
     for ch in str(text):
         code = ord(ch)
-        if ch in "\n\r\t" or code < 32 or code == 127 or 0x80 <= code <= 0x9f:
+        if (ch in "\n\r\t" or code < 32 or code == 127 or 0x80 <= code <= 0x9f
+                or 0x200b <= code <= 0x200f or 0x2028 <= code <= 0x202e or 0x2060 <= code <= 0x2069
+                or code == 0xfeff):
             out.append(repr(ch)[1:-1])
         else:
             out.append(ch)
@@ -315,7 +320,11 @@ def _rejudge(folder, receipt, profile, out, quiet, cache):
                 raise ValueError(f"입력 트리가 판정 중에 바뀌었다: {why2}")
             old_rs = receipt.get("ruleset_version")
             new_rs = new_r.get("ruleset_version")
-            line = f"{folder}: {old_profile} {old_verdict} → {params.profile} {new_r['verdict']}"
+            new_verdict = new_r["verdict"]
+            note = rc.pending_note(new_r, en=True)
+            if note:
+                new_verdict += f" ({note})"
+            line = f"{folder}: {old_profile} {old_verdict} → {params.profile} {new_verdict}"
             if old_rs != new_rs:
                 line += f" [ruleset {old_rs if old_rs is not None else '?'} → {new_rs}]"
             line += f"  {out}"
@@ -339,7 +348,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     profile = a.profile.strip().lower()
     if profile not in rules.PROFILES:
-        sys.exit(f"PROFILE은 {', '.join(rules.PROFILES)} 중 하나: {a.profile!r}")
+        ap.error(f"PROFILE은 {', '.join(rules.PROFILES)} 중 하나: {a.profile!r}")
     if a.out:
         out = os.path.abspath(a.out)
         for raw_ev in a.evidence:
@@ -354,10 +363,17 @@ def main(argv=None):
                     guards += keep
             except Exception:  # noqa: BLE001, S110  읽을 수 없는 폴더는 아래 반복에서 건너뛴다
                 pass
-            try:
-                blocked = any(prove.within(out, g) for g in guards if g)
-            except (OSError, ValueError):
-                continue  # 잘못된 --out 은 아래 반복에서 그 폴더만 건너뛰고 나머지를 계속 판정한다
+            blocked = False
+            for g in guards:
+                if not g:
+                    continue
+                try:
+                    hit = prove.within(out, g)
+                except (OSError, ValueError):
+                    continue  # 경로 하나(잘못된 --out 이나 NUL 이 든 영수증 경로)가 다른 보호 경로 확인을 막지 않는다
+                if hit:
+                    blocked = True
+                    break
             if blocked:
                 print(_safe(f"{ev}: 출력 폴더가 증적 폴더나 그 입력 트리 안이다. 아무것도 쓰지 않고 멈춘다: {out}"))
                 return 2
@@ -370,7 +386,9 @@ def main(argv=None):
             receipt = load_receipt(folder)
             orig, _fixed, why, keep = check_trees(folder, receipt)
             if not why:
-                dest = dest_out(a.out, a.evidence, i, folder, orig, trees=keep)
+                # 기본 출력 폴더는 이 배치의 모든 증적 폴더와 입력 트리 바깥에 둔다(시작 위치가 다른 증적 안이어도)
+                all_ev = [os.path.abspath(x) for x in a.evidence]
+                dest = dest_out(a.out, a.evidence, i, folder, orig, trees=list(keep) + all_ev)
         except Exception as e:  # noqa: BLE001  한 폴더가 이상해도 나머지는 계속 판정한다
             why = str(e) or type(e).__name__
         if why:
