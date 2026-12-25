@@ -14,11 +14,15 @@ A folder whose receipt used a custom ``RESIDUE`` script (``tools[]`` version or
 ``java.residue_kind``), ``TLS_TARGETS``, ``SYSTEMS`` or a ``RECON`` file, or
 whose allowlist copy is missing, is skipped with the reason. The allowlist is
 restored from its copy in the evidence (``artifacts/allow-list.json``); settings
-that were off stay off. Format 1 and 2 folder inputs are replayed from a copy of
-the files the hash covered, kept under ``<out>.in``.
+that were off stay off. For format 1 and 2 inputs, the tree file list from the
+old hash walk is compared with the current skip rules: the original tree is
+replayed when the lists are the same, and skipped with the reason when they
+differ.
 
 Each folder prints one line: old profile and verdict, new profile and verdict,
-and the new evidence folder. The new output folder and ``<out>.in`` are claimed
+and the new evidence folder. When the old and new ruleset numbers differ, the
+line also prints both. The replay uses the current rules, the current test path
+list and today's date for allowlist expiry. The new output folder is claimed
 before the replay; a failed replay removes only folders this run created. The
 old evidence folder and the rule files are not touched.
 """
@@ -67,7 +71,7 @@ def tree_path(folder, inp, side):
         tree = os.path.join(folder, *root.split("/")) if root else ""
         # startswith("in/") 만으로는 in/../../x 가 통과한다. 실제 경로가 증적 안 in/ 아래인지 확인한다
         if (not root.startswith("in/") or not os.path.isdir(tree) or os.path.islink(tree)
-                or not inside(tree, os.path.join(folder, "in"))):
+                or not prove.within(tree, folder)):
             return None, None, f"inputs.{side}: zip 입력을 푼 트리 {root} 가 증적 안 in/ 아래에 없다"
         want = inp.get("zip_sha256")
         if not path or not want or not os.path.isfile(path) or os.path.islink(path) or prove.sha256_file(path) != want:
@@ -79,23 +83,9 @@ def tree_path(folder, inp, side):
     return path, path, None
 
 
-def copy_checked(tree, files, dest):
-    """해시를 잰 파일 목록(상대 경로)만 dest 로 복사한다. 링크는 링크로 둔다."""
-    for rel, _digest, _size in files:
-        src, dst = os.path.join(tree, *rel.split("/")), os.path.join(dest, *rel.split("/"))
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if os.path.islink(src):
-            os.symlink(os.readlink(src), dst)
-        else:
-            shutil.copyfile(src, dst)
-    os.makedirs(dest, exist_ok=True)
-
-
-def check_tree(folder, receipt, side, keepdir=None):
+def check_tree(folder, receipt, side):
     """트리가 증적에 적힌 해시와 같으면 (해시를 잰 트리, prove.run 입력), 아니면 (None, None, 까닭). 바뀐 트리는 판정하지 않는다.
-    형식 1·2 증적은 해시가 하위 target 같은 폴더를 건너뛰지만 prove.run 은 건너뛰지 않는다. keepdir 를 주면 해시를 잰 파일만
-    keepdir/<side> 로 복사해 다시 재고, 그 사본을 prove.run 입력으로 쓴다(해시가 덮지 않은 파일이 판정에 들어가지 않게).
-    사본은 새 증적 옆(<out>.in)에 남아 새 영수증이 가리키는 경로가 이어진다. 해시를 잰 트리는 원래 경로 그대로 돌려준다."""
+    형식 1·2 증적은 예전 해시와 지금 skip 규칙의 파일 목록이 다르면 건너뛴다(같으면 원래 트리를 그대로 다시 판정한다)."""
     inputs = receipt.get("inputs") or {}
     if side not in inputs or not isinstance(inputs[side], dict):
         return None, None, f"inputs.{side} 칸이 없다"
@@ -112,27 +102,26 @@ def check_tree(folder, receipt, side, keepdir=None):
     want = inp.get("tree_sha256")
     if got != want:
         return None, None, f"inputs.{side}: 트리 해시가 다르다(지금 {got}, 증적은 {want})"
-    if keepdir and skip == rc.LEGACY and run_in == tree:
-        copy = os.path.join(keepdir, side)
-        copy_checked(tree, files, copy)
-        if rc.tree_sha256(rc.tree_files(copy, skip)) != want:
-            return None, None, f"inputs.{side}: 복사한 사본의 트리 해시가 다르다"
-        run_in = copy
+    if rc.format_version(receipt) < 3:
+        current = rc.tree_files(tree, prove.skipdirs.load())
+        if current != files:
+            return None, None, (f"inputs.{side}: 예전 해시의 파일 목록과 지금 skip 규칙의 파일 목록이 달라 다시 판정하지 않는다"
+                                f"(예전 {len(files)}개, 지금 {len(current)}개)")
     return tree, run_in, None
 
 
-def check_trees(folder, receipt, keepdir=None):
+def check_trees(folder, receipt):
     """(원본 입력, 고친 판 입력, 까닭, 보호할 경로 목록)."""
     mode = (receipt.get("params") or {}).get("mode") or "pair"
     if mode == "impl":
         return None, None, "params.mode 가 impl 이라 두 트리 다시 판정 대상이 아니다", []
-    orig, o_in, why = check_tree(folder, receipt, "orig", keepdir)
+    orig, o_in, why = check_tree(folder, receipt, "orig")
     if why:
         return None, None, why, []
-    fixed, f_in, why = check_tree(folder, receipt, "fixed", keepdir)
+    fixed, f_in, why = check_tree(folder, receipt, "fixed")
     if why:
         return None, None, why, []
-    return o_in, f_in, None, [orig, fixed, o_in, f_in]
+    return o_in, f_in, None, list(dict.fromkeys(x for x in (orig, fixed, o_in, f_in) if x))
 
 
 def listed_paths(folder, receipt):
@@ -219,20 +208,32 @@ def unique_out(base):
     return path
 
 
+def _safe(text):
+    """한 줄로 찍을 글: 제어 문자는 \\n 같은 풀어 쓴 꼴로 바꾼다."""
+    out = []
+    for ch in str(text):
+        code = ord(ch)
+        if ch in "\n\r\t" or code < 32 or code == 127 or 0x80 <= code <= 0x9f:
+            out.append(repr(ch)[1:-1])
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def inside(path, parent):
-    """path 가 parent 와 같거나 그 안이다(심볼릭 링크를 푼 실제 경로로 본다)."""
+    """path 가 parent 와 같거나 그 안이다(문자열 비교: 지운 폴더 안 캐시 항목을 버릴 때만 쓴다)."""
     a, b = os.path.realpath(path), os.path.realpath(parent)
     return a == b or a.startswith(b.rstrip(os.sep) + os.sep)
 
 
-def dest_out(out, folders, index, evidence, orig):
+def dest_out(out, folders, index, evidence, orig, trees=()):
     """이 증적에 쓸 새 출력 폴더 경로(만들지는 않는다. 아직 없어야 한다)."""
     if out and len(folders) == 1:
         return os.path.abspath(out)
     if out:
         name = os.path.basename(os.path.abspath(evidence)) or f"rejudge-{index + 1}"
         return unique_out(os.path.join(os.path.abspath(out), name))
-    return prove.default_out(orig, prefix="rejudge")
+    return prove.default_out(orig, prefix="rejudge", trees=trees)
 
 
 def _drop_cache(cache, paths):
@@ -257,72 +258,77 @@ def rejudge(folder, profile, out=None, quiet=False, cache=None):
         receipt = load_receipt(folder)
         return _rejudge(folder, receipt, profile, out, quiet, cache)
     except _EXC as e:
-        return False, f"{folder}: 건너뜀: {e}", None
+        return False, _safe(f"{folder}: 건너뜀: {e}"), None
 
 
 def _rejudge(folder, receipt, profile, out, quiet, cache):
     cleanup = []  # 이번 실행이 만든 폴더만 실패 때 지운다
+    success = False
     try:
-        orig, fixed, why, keep = check_trees(folder, receipt)
-        if why:
-            return False, f"{folder}: 건너뜀: {why}", None
-        if out is None:
-            raise ValueError("출력 폴더가 없다")
-        out = os.path.abspath(out)
-        for guard in [folder] + keep:
-            if inside(out, guard) or inside(out + ".in", guard):
-                return False, f"{folder}: 건너뜀: 출력 폴더가 예전 증적이나 입력 트리 안이다: {out}", None
-        if os.path.lexists(out):
-            raise ValueError(f"출력 폴더가 이미 있다(덮어쓰지 않음): {out}")
-        if os.path.lexists(out + ".in"):
-            raise ValueError(f"사본 폴더가 이미 있다(덮어쓰지 않음): {out}.in")
-        keepdir = out + ".in" if rc.format_version(receipt) < 3 else None
-        if keepdir:
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-            try:
-                os.mkdir(keepdir)  # 사본 폴더를 먼저 잡아 둔다(다른 실행이 만든 폴더를 지우지 않게)
-            except FileExistsError:
-                raise ValueError(f"사본 폴더가 이미 있다(덮어쓰지 않음): {keepdir}") from None
-            cleanup.append(keepdir)
-            orig, fixed, why, _ = check_trees(folder, receipt, keepdir)
-            if why:
-                raise ValueError(why)
-        p = receipt.get("params") or {}
-        mode = p.get("mode") or "pair"
-        old_profile = p.get("profile") or rules.DEFAULT_PROFILE
-        old_verdict = receipt.get("verdict") or "?"
-        params = prove.Params(params_env(folder, receipt, profile), mode="check" if mode == "check" else "pair")
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        if os.path.lexists(out):
-            raise ValueError(f"출력 폴더가 이미 있다(덮어쓰지 않음): {out}")
         try:
-            new_r, code, _ = prove.run(orig, fixed, params, out, cache, quiet=quiet)
-        except _EXC as e:
-            # prove.run 이 "이미 있다"로 거부했으면 다른 실행이 만든 폴더다. 그 밖의 실패면 이번 실행이 만든 폴더만 지운다
-            if not _exists_error(e) and os.path.isdir(out) and not os.path.islink(out):
-                cleanup.append(out)
-            raise
-        cleanup.append(out)  # 이번 실행이 만든 출력 폴더(아래 확인에 실패하면 지운다)
-        if code == 3:
-            # prove.run 종료 3: 새 증적이 스스로를 다시 확인하지 못했거나 판정이 미판정이다
-            raise ValueError("새 증적 검증이 실패했거나 판정이 미판정이다(prove.run 종료 3)")
-        if rc.format_version(receipt) >= 3:
+            orig, fixed, why, keep = check_trees(folder, receipt)
+            if why:
+                return False, _safe(f"{folder}: 건너뜀: {why}"), None
+            if out is None:
+                raise ValueError("출력 폴더가 없다")
+            out = os.path.abspath(out)
+            for guard in [folder] + keep:
+                if prove.within(out, guard):
+                    return False, _safe(f"{folder}: 건너뜀: 출력 폴더가 예전 증적이나 입력 트리 안이다: {out}"), None
+            if os.path.lexists(out):
+                raise ValueError(f"출력 폴더가 이미 있다(덮어쓰지 않음): {out}")
+            p = receipt.get("params") or {}
+            mode = p.get("mode") or "pair"
+            old_profile = p.get("profile") or rules.DEFAULT_PROFILE
+            old_verdict = receipt.get("verdict") or "?"
+            params = prove.Params(params_env(folder, receipt, profile), mode="check" if mode == "check" else "pair")
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            if os.path.lexists(out):
+                raise ValueError(f"출력 폴더가 이미 있다(덮어쓰지 않음): {out}")
+            try:
+                new_r, code, _ = prove.run(orig, fixed, params, out, cache, quiet=quiet)
+            except BaseException as e:
+                # prove.run 이 "이미 있다"로 거부했으면 다른 실행이 만든 폴더다. 그 밖의 실패면 이번 실행이 만든 폴더만 지운다
+                if not _exists_error(e) and os.path.isdir(out) and not os.path.islink(out):
+                    cleanup.append(out)
+                raise
+            cleanup.append(out)  # 이번 실행이 만든 출력 폴더(아래 확인에 실패하거나 중단되면 지운다)
+            if code == 3:
+                # prove.run 종료 3: 새 증적이 스스로를 다시 확인하지 못했거나 판정이 미판정이다. 어느 검사인지 적는다
+                undecided = [str(c.get("id") or c.get("title") or "?") for c in new_r.get("checks") or []
+                             if isinstance(c, dict) and c.get("status") == "undecided"]
+                detail = f"; 미판정 검사: {', '.join(undecided)}" if undecided else ""
+                raise ValueError(f"새 증적 검증이 실패했거나 판정이 미판정이다(prove.run 종료 3{detail})")
             # prove.run 은 지금 scan/skip-dirs 로 걷는다. 확인 때 쓴 규칙과 달라졌거나 확인 뒤 트리가 바뀌면 해시가 달라진다
             for side in ("orig", "fixed"):
-                want = ((receipt.get("inputs") or {}).get(side) or {}).get("tree_sha256")
-                got = ((new_r.get("inputs") or {}).get(side) or {}).get("tree_sha256")
+                old_in = (receipt.get("inputs") or {}).get(side) or {}
+                new_in = (new_r.get("inputs") or {}).get(side) or {}
+                want, got = old_in.get("tree_sha256"), new_in.get("tree_sha256")
                 if want and got != want:
                     raise ValueError(f"입력 트리가 확인 뒤에 바뀌었다(지금 {got}, 증적은 {want})")
-        cleanup.remove(out)
-        if keepdir:
-            cleanup.remove(keepdir)
-    except _EXC as e:
-        for path in cleanup:
-            if path and os.path.isdir(path) and not os.path.islink(path):
-                shutil.rmtree(path, ignore_errors=True)
-        _drop_cache(cache, cleanup)
-        return False, f"{folder}: 건너뜀: {e}", None
-    return True, f"{folder}: {old_profile} {old_verdict} → {params.profile} {new_r['verdict']}  {out}", out
+                want_zip, got_zip = old_in.get("zip_sha256"), new_in.get("zip_sha256")
+                if want_zip and got_zip != want_zip:
+                    raise ValueError(f"zip 파일이 확인 뒤에 바뀌었다(지금 {got_zip}, 증적은 {want_zip})")
+            # prove.run 이 해시한 뒤 스캔하는 동안 바뀐 트리와 zip 도 막는다
+            _o2, _f2, why2, _k2 = check_trees(folder, receipt)
+            if why2:
+                raise ValueError(f"입력 트리가 판정 중에 바뀌었다: {why2}")
+            old_rs = receipt.get("ruleset_version")
+            new_rs = new_r.get("ruleset_version")
+            line = f"{folder}: {old_profile} {old_verdict} → {params.profile} {new_r['verdict']}"
+            if old_rs != new_rs:
+                line += f" [ruleset {old_rs if old_rs is not None else '?'} → {new_rs}]"
+            line += f"  {out}"
+            success = True
+            return True, _safe(line), out
+        except _EXC as e:
+            return False, _safe(f"{folder}: 건너뜀: {e}"), None
+    finally:
+        if not success:
+            for path in cleanup:
+                if path and os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path, ignore_errors=True)
+            _drop_cache(cache, cleanup)
 
 
 def main(argv=None):
@@ -336,8 +342,8 @@ def main(argv=None):
         sys.exit(f"PROFILE은 {', '.join(rules.PROFILES)} 중 하나: {a.profile!r}")
     if a.out:
         out = os.path.abspath(a.out)
-        for ev in a.evidence:
-            ev = os.path.abspath(ev)
+        for raw_ev in a.evidence:
+            ev = os.path.abspath(raw_ev)
             guards = [ev]
             try:
                 receipt = load_receipt(ev)
@@ -346,33 +352,38 @@ def main(argv=None):
                 _o, _f, why, keep = check_trees(ev, receipt)
                 if not why:
                     guards += keep
-            except Exception:  # noqa: BLE001  읽을 수 없는 폴더는 아래 반복에서 건너뛴다
+            except Exception:  # noqa: BLE001, S110  읽을 수 없는 폴더는 아래 반복에서 건너뛴다
                 pass
-            if any(inside(out, g) or inside(out + ".in", g) for g in guards if g):
-                print(f"{ev}: 출력 폴더가 증적 폴더나 그 입력 트리 안이다. 아무것도 쓰지 않고 멈춘다: {out}")
+            try:
+                blocked = any(prove.within(out, g) for g in guards if g)
+            except (OSError, ValueError):
+                continue  # 잘못된 --out 은 아래 반복에서 그 폴더만 건너뛰고 나머지를 계속 판정한다
+            if blocked:
+                print(_safe(f"{ev}: 출력 폴더가 증적 폴더나 그 입력 트리 안이다. 아무것도 쓰지 않고 멈춘다: {out}"))
                 return 2
     failed = 0
-    cache = {}
-    for i, folder in enumerate(a.evidence):
+    for i, raw_folder in enumerate(a.evidence):
         # 출력 폴더 이름을 정하려면 먼저 입력을 확인한다. 실패한 폴더는 빈 출력 폴더를 남기지 않는다.
-        folder = os.path.abspath(folder)
+        folder = os.path.abspath(raw_folder)
+        why = None
         try:
             receipt = load_receipt(folder)
-            orig, _fixed, why, _keep = check_trees(folder, receipt)
+            orig, _fixed, why, keep = check_trees(folder, receipt)
             if not why:
-                dest = dest_out(a.out, a.evidence, i, folder, orig)
+                dest = dest_out(a.out, a.evidence, i, folder, orig, trees=keep)
         except Exception as e:  # noqa: BLE001  한 폴더가 이상해도 나머지는 계속 판정한다
             why = str(e) or type(e).__name__
         if why:
-            print(f"{folder}: 건너뜀: {why}")
+            print(_safe(f"{folder}: 건너뜀: {why}"))
             failed += 1
             continue
+        cache = {}  # 증적마다 새 캐시: 앞 증적의 CBOM 산출물을 다음 증적이 베끼지 않게 한다
         try:
             # 증적마다 한 줄만 찍는다(전체 보고서가 아니다)
             ok, line, _ = rejudge(folder, profile, dest, quiet=True, cache=cache)
         except Exception as e:  # noqa: BLE001
             ok, line = False, f"{folder}: 건너뜀: {str(e) or type(e).__name__}"
-        print(line)
+        print(_safe(line))
         if not ok:
             failed += 1
     return 1 if failed else 0

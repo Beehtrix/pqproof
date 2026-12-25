@@ -192,41 +192,45 @@ class Rejudge(unittest.TestCase):
         self.assertIn("멈춘다", text)
         self.assertFalse(os.path.exists(target))
 
-    def _legacy_setup(self):
+    def _legacy_setup(self, with_old_skipped_folder=True):
         tree = os.path.join(self.tmp, "legacy-tree")
-        os.makedirs(os.path.join(tree, "sub", "target"))
+        os.makedirs(os.path.join(tree, "sub", "target"), exist_ok=True)
         with open(os.path.join(tree, "A.java"), "w") as f:
             f.write("class A {}\n")
-        with open(os.path.join(tree, "sub", "target", "X.java"), "w") as f:
-            f.write("class X {}\n")
+        if with_old_skipped_folder:
+            with open(os.path.join(tree, "sub", "target", "X.java"), "w") as f:
+                f.write("class X {}\n")
         digest = rj.rc.tree_sha256(rj.rc.tree_files(tree, rj.rc.LEGACY))
         side = {"path": tree, "tree_sha256": digest}
         return tree, {"inputs": {"orig": dict(side), "fixed": dict(side)}}
 
-    def test_legacy_replay_uses_only_the_files_the_check_covered(self):
-        tree, receipt = self._legacy_setup()
+    def test_legacy_tree_is_skipped_when_old_and_current_file_lists_differ(self):
+        tree, receipt = self._legacy_setup(with_old_skipped_folder=True)
         real = rj.rc._tree_rules
         rj.rc._tree_rules = lambda folder, r: rj.rc.LEGACY
         try:
-            keepdir = os.path.join(self.tmp, "new-evidence.in")
-            checked, run_in, why = rj.check_tree(self.evidence, receipt, "orig", keepdir)
-            self.assertIsNone(why)
-            self.assertEqual(checked, tree)  # 보호할 경로에 원래 입력 경로가 남는다
-            self.assertEqual(run_in, os.path.join(keepdir, "orig"))
-            self.assertTrue(os.path.isfile(os.path.join(run_in, "A.java")))
-            self.assertFalse(os.path.exists(os.path.join(run_in, "sub", "target")))
+            checked, run_in, why = rj.check_tree(self.evidence, receipt, "orig")
+            self.assertIsNone(checked)
+            self.assertIsNone(run_in)
+            self.assertIn("파일 목록이 달라", why)
+            self.assertFalse(os.path.exists(os.path.join(tree, "new-evidence.in")))
         finally:
             rj.rc._tree_rules = real
             shutil.rmtree(tree)
-            shutil.rmtree(os.path.join(self.tmp, "new-evidence.in"), ignore_errors=True)
 
-    def test_legacy_direct_call_protects_original_tree_and_keeps_inputs(self):
-        tree, receipt = self._legacy_setup()
+    def test_legacy_matching_tree_replays_original_without_in_copy(self):
+        tree, receipt = self._legacy_setup(with_old_skipped_folder=False)
         real = (rj.rc._tree_rules, rj.load_receipt)
         rj.rc._tree_rules = lambda folder, r: rj.rc.LEGACY
         rj.load_receipt = lambda folder: receipt
         out = os.path.join(self.tmp, "legacy-new")
+        existing_in = out + ".in"
+        os.makedirs(existing_in)
+        pathlib.Path(existing_in, "mine.txt").write_text("keep\n", encoding="utf-8")
         try:
+            checked, run_in, why = rj.check_tree(self.evidence, receipt, "orig")
+            self.assertIsNone(why)
+            self.assertEqual((checked, run_in), (tree, tree))
             ok, line, new = rj.rejudge(self.evidence, "cnsa2", os.path.join(tree, "new-evidence"), quiet=True)
             self.assertFalse(ok, line)
             self.assertFalse(os.path.exists(os.path.join(tree, "new-evidence")))
@@ -235,11 +239,13 @@ class Rejudge(unittest.TestCase):
             with open(os.path.join(new, "receipt.json"), encoding="utf-8") as f:
                 inputs = json.load(f)["inputs"]
             for side in ("orig", "fixed"):
-                self.assertTrue(os.path.isfile(os.path.join(inputs[side]["path"], "A.java")), inputs[side]["path"])
+                self.assertEqual(inputs[side]["path"], tree, inputs[side]["path"])
+            self.assertTrue(pathlib.Path(existing_in, "mine.txt").is_file())
         finally:
             rj.rc._tree_rules, rj.load_receipt = real
-            for d in (tree, out, out + ".in"):
-                shutil.rmtree(d, ignore_errors=True)
+            shutil.rmtree(tree, ignore_errors=True)
+            shutil.rmtree(out, ignore_errors=True)
+            shutil.rmtree(existing_in, ignore_errors=True)
 
     def test_failed_replay_removes_its_own_output_so_retry_works(self):
         out = os.path.join(self.tmp, "partial-out")
@@ -399,6 +405,178 @@ class Rejudge(unittest.TestCase):
         self.assertFalse(ok, line)
         self.assertIn("zip", line)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "ev-zip-2")))
+
+    def test_receipt_control_chars_are_escaped_on_one_line(self):
+        base = json.loads(pathlib.Path(self.evidence, "receipt.json").read_text(encoding="utf-8"))
+        bad = json.loads(json.dumps(base))
+        bad["params"]["profile"] = "nist-cat3\nforged"
+        real = rj.load_receipt
+        rj.load_receipt = lambda folder: bad
+        out = os.path.join(self.tmp, "escaped-profile")
+        try:
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache={})
+        finally:
+            rj.load_receipt = real
+            shutil.rmtree(out, ignore_errors=True)
+        self.assertTrue(ok, line)
+        self.assertNotIn("\n", line)
+        self.assertIn("\\n", line)
+        bad_path = json.loads(json.dumps(base))
+        bad_path["inputs"]["orig"]["path"] = "bad\npath"
+        rj.load_receipt = lambda folder: bad_path
+        out2 = os.path.join(self.tmp, "escaped-path")
+        try:
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", out2, quiet=True, cache={})
+        finally:
+            rj.load_receipt = real
+            shutil.rmtree(out2, ignore_errors=True)
+        self.assertFalse(ok, line)
+        self.assertNotIn("\n", line)
+        self.assertIn("\\n", line)
+
+    def test_nul_out_skips_the_folder_and_keeps_the_batch(self):
+        bad_out = os.path.join(self.tmp, "bad\x00out")
+        code, text = self._main(self.evidence, self.evidence, "--profile", "cnsa2", "--out", bad_out)
+        self.assertEqual(code, 1, text)
+        self.assertEqual(text.count("건너뜀"), 2, text)
+
+    def test_exit3_names_the_undecided_check(self):
+        real = prove.run
+        seen = {}
+
+        def with_undecided(*a, **k):
+            receipt, code, out = real(*a, **k)
+            first = receipt["checks"][0]
+            first["status"] = "undecided"
+            seen["id"] = first["id"]
+            return receipt, 3, out
+
+        out = os.path.join(self.tmp, "undecided-out")
+        prove.run = with_undecided
+        try:
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache={})
+        finally:
+            prove.run = real
+            shutil.rmtree(out, ignore_errors=True)
+        self.assertFalse(ok, line)
+        self.assertIn(seen["id"], line)
+        self.assertIn("미판정 검사", line)
+        self.assertFalse(os.path.exists(out))
+
+    def test_receipt_refuses_systems_exclude_and_impl(self):
+        base = json.loads(pathlib.Path(self.evidence, "receipt.json").read_text(encoding="utf-8"))
+        r = json.loads(json.dumps(base))
+        r["params"]["systems"] = "systems.json"
+        with self.assertRaises(ValueError) as cm:
+            rj.params_env(self.evidence, r, "cnsa2")
+        self.assertIn("SYSTEMS", str(cm.exception))
+        r = json.loads(json.dumps(base))
+        r["params"]["exclude"] = ["bad glob"]
+        with self.assertRaises(ValueError) as cm:
+            rj.params_env(self.evidence, r, "cnsa2")
+        self.assertIn("EXCLUDE", str(cm.exception))
+        orig, fixed, why, keep = rj.check_trees(self.evidence, {"params": {"mode": "impl"}})
+        self.assertIsNone(orig)
+        self.assertIsNone(fixed)
+        self.assertIn("impl", why)
+        self.assertEqual(keep, [])
+
+    def test_real_golden_format1_and_format2_folders_are_read(self):
+        for name in ("f1-public-a", "f2-v0.1.0"):
+            with self.subTest(fixture=name):
+                d = os.path.join(self.tmp, "golden-" + name)
+                shutil.copytree(PROOF / "tests" / "golden" / "evidence" / name, d)
+                out = os.path.join(self.tmp, "golden-" + name + "-out")
+                ok, line, _ = rj.rejudge(d, "cnsa2", out, quiet=True, cache={})
+                self.assertFalse(ok, line)
+                self.assertIn("입력 경로가 없다", line)
+                self.assertFalse(os.path.exists(out))
+
+    def test_line_prints_both_ruleset_numbers_when_they_differ(self):
+        base = json.loads(pathlib.Path(self.evidence, "receipt.json").read_text(encoding="utf-8"))
+        base["ruleset_version"] = "1"
+        real = rj.load_receipt
+        rj.load_receipt = lambda folder: base
+        out = os.path.join(self.tmp, "old-ruleset-out")
+        try:
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache={})
+        finally:
+            rj.load_receipt = real
+            shutil.rmtree(out, ignore_errors=True)
+        self.assertTrue(ok, line)
+        self.assertRegex(line, r"\[ruleset 1 → \d+\]")
+
+    def test_tree_changed_during_the_run_is_skipped(self):
+        late = os.path.join(self.fixed, "late-during.java")
+        out = os.path.join(self.tmp, "late-during-out")
+        real = prove.run
+
+        def run_then_add(*a, **k):
+            result = real(*a, **k)
+            pathlib.Path(late).write_text("class Late {}\n", encoding="utf-8")
+            return result
+
+        prove.run = run_then_add
+        try:
+            ok, line, _ = rj.rejudge(self.evidence, "cnsa2", out, quiet=True, cache={})
+        finally:
+            prove.run = real
+            if os.path.exists(late):
+                os.remove(late)
+            shutil.rmtree(out, ignore_errors=True)
+        self.assertFalse(ok, line)
+        self.assertIn("바뀌었다", line)
+        self.assertFalse(os.path.exists(out))
+
+    def test_zip_changed_during_the_run_is_skipped(self):
+        zdir = os.path.join(self.tmp, "zips-during")
+        os.makedirs(zdir)
+        zo, zf = os.path.join(zdir, "orig.zip"), os.path.join(zdir, "fixed.zip")
+        for name, src in ((zo, CLASSIC), (zf, PQC)):
+            with zipfile.ZipFile(name, "w") as z:
+                for dp, _, fns in os.walk(src):
+                    for fn in fns:
+                        full = os.path.join(dp, fn)
+                        z.write(full, os.path.join("app", os.path.relpath(full, src)))
+        ev = os.path.join(self.tmp, "ev-zip-during")
+        prove.run(zo, zf, prove.Params({"ALLOW": "none", "RECON": "none"}), ev, {}, quiet=True)
+        out = os.path.join(self.tmp, "ev-zip-during-out")
+        real = prove.run
+
+        def run_then_touch_zip(*a, **k):
+            result = real(*a, **k)
+            with zipfile.ZipFile(zo, "a") as z:
+                z.writestr("app/more.txt", "x")
+            return result
+
+        prove.run = run_then_touch_zip
+        try:
+            ok, line, _ = rj.rejudge(ev, "cnsa2", out, quiet=True, cache={})
+        finally:
+            prove.run = real
+            shutil.rmtree(out, ignore_errors=True)
+            shutil.rmtree(ev, ignore_errors=True)
+            shutil.rmtree(zdir, ignore_errors=True)
+        self.assertFalse(ok, line)
+        self.assertIn("zip", line)
+        self.assertIn("바뀌었다", line)
+        self.assertFalse(os.path.exists(out))
+
+    def test_default_out_is_placed_outside_input_tree(self):
+        old = os.getcwd()
+        out = None
+        try:
+            os.chdir(self.fixed)
+            code, text = self._main(self.evidence, "--profile", "cnsa2")
+            lines = [x for x in text.splitlines() if x.strip()]
+            self.assertEqual(code, 0, text)
+            self.assertEqual(len(lines), 1, text)
+            out = lines[0].rsplit("  ", 1)[-1]
+            self.assertFalse(prove.within(out, self.fixed))
+        finally:
+            os.chdir(old)
+            if out:
+                shutil.rmtree(out, ignore_errors=True)
 
     def test_zip_root_must_stay_under_in(self):
         # in/../../x 처럼 startswith("in/") 만 통과하는 root 는 거부한다
